@@ -9,7 +9,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.1.0';
+export const APP_VERSION = '1.2.0';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
   { value: 'm²', label: 'm²' },
@@ -51,6 +51,18 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.2.0',
+    releasedAt: '2026-12-21',
+    title: 'K CRM v1.2.0 — Anında Hız, Akıllı Önbellek & Hızlı Arama',
+    highlights: [
+      'Önbellekten anında açılış, 0 ms arayüz tepkisi ve arka plan Drive senkronizasyon kuyruğu',
+      'Kısmi (delta) senkronizasyon, sekme arka plandayken duraklatma ve 5 dk sunucu ön-ısıtma',
+      'DWG / PDF cihaz önbelleği ve fotoğraf yüklerken otomatik sıkıştırma',
+      'PDF, Excel ve CAD motorlarının yalnızca kullanıldığında yüklenmesi',
+      'Tüm parola kutularında Şifreyi Göster/Gizle, kendi parolanı değiştirme, Hızlı Arama (⌘K / Ctrl+K) ve tek tıkla üye daveti kopyalama',
+    ],
+  },
   {
     version: '1.1.0',
     releasedAt: '2026-12-21',

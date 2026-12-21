@@ -1,6 +1,6 @@
-// K CRM (Kadnar Group) Service Worker v1.1.0
-// Network-first shell caching for instant updates + payloadless VAPID Web Push receiver
-const CACHE_NAME = 'k-crm-v1.1.0';
+// K CRM (Kadnar Group) Service Worker v1.2.0
+// Cache-first for immutable Vite hashed assets + network-first shell + payloadless VAPID Web Push receiver
+const CACHE_NAME = 'k-crm-v1.2.0';
 const CORE_SHELL = [
   './',
   'index.html',
@@ -52,6 +52,26 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Immutable Vite hashed bundles (/assets/*) load instantaneously from cache
+  if (url.pathname.includes('/assets/')) {
+    event.respondWith(
+      caches.open(CACHE_NAME).then((cache) =>
+        cache.match(event.request).then(
+          (cached) =>
+            cached ||
+            fetch(event.request).then((response) => {
+              if (response && response.ok) {
+                cache.put(event.request, response.clone());
+              }
+              return response;
+            }),
+        ),
+      ),
+    );
+    return;
+  }
+
+  // Network-first for HTML shell & version.json so updates activate promptly
   event.respondWith(
     fetch(event.request)
       .then((response) => {

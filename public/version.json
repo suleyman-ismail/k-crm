@@ -1,12 +1,12 @@
 {
-  "version": "1.1.0",
+  "version": "1.2.0",
   "releasedAt": "2026-12-21",
-  "title": "K CRM v1.1.0 — DWG Görüntüleyici & Ekip Görevleri",
+  "title": "K CRM v1.2.0 — Anında Hız, Akıllı Önbellek & Hızlı Arama",
   "highlights": [
-    "Uygulama içi DWG ve DXF görüntüleyici (yakınlaştırma, kaydırma, katman aç/kapat)",
-    "Alış ve satış fiyatlarında m², m³ ve Adet birim seçimi",
-    "Lojistikte sahiplik seçimi (Müşteriye Ait / Kadnar Group'a Ait / Ortak FOB)",
-    "Ekip üyeleri arasında bildirimli görev atama ve Görevler ekranı",
-    "Sadeleştirilmiş başlıklar: Müşteri Notları, Görevler ve Tutanak Geçmişi"
+    "Önbellekten anında açılış (< 0.1 sn), anında arayüz güncellemeleri ve arka plan Drive senkronizasyon kuyruğu",
+    "Sunucu alan bazlı kısmi (delta) senkronizasyon, sekme arka planda duraklatma ve 5 dk ön-ısıtma",
+    "DWG / PDF cihaz önbelleği ve fotoğraf yüklerken otomatik sıkıştırma",
+    "PDF, Excel ve CAD modüllerinin gerektiğinde yüklenmesi ile hafif açılış",
+    "Tüm parola alanlarında Şifreyi Göster/Gizle, kendi parolanı değiştirme, Cmd/Ctrl+K Hızlı Arama ve tek tıkla üye daveti kopyalama"
   ]
 }

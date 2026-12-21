@@ -261,6 +261,12 @@ export interface ChangelogRelease {
   highlights: string[];
 }
 
+export interface SyncMetadata {
+  version: number;
+  domainVersions: Record<string, number>;
+  roleKey: string;
+}
+
 export interface BootstrapPayload {
   user: UserProfile;
   users: UserProfile[];
@@ -277,4 +283,18 @@ export interface BootstrapPayload {
   activityLogs: ActivityLog[];
   backupStatus: BackupStatus;
   vapidPublicKey: string;
+  version?: number;
+  domainVersions?: Record<string, number>;
+  roleKey?: string;
+  unchanged?: boolean;
+  partial?: boolean;
+}
+
+export interface DeltaBootstrapResponse extends Partial<BootstrapPayload> {
+  user: UserProfile;
+  unchanged?: boolean;
+  partial?: boolean;
+  version?: number;
+  domainVersions?: Record<string, number>;
+  roleKey?: string;
 }

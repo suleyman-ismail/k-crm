@@ -4,10 +4,13 @@ import {
   BookOpenText,
   CalendarDays,
   CheckSquare,
+  CloudOff,
+  CloudUpload,
   LayoutDashboard,
   Moon,
   Plus,
   RefreshCw,
+  Search,
   Settings,
   Sun,
   Users,
@@ -46,10 +49,14 @@ export function AppShell({ children }: AppShellProps) {
   const setActiveTab = useCrmStore((s) => s.setActiveTab);
   const setNewCustomerModalOpen = useCrmStore((s) => s.setNewCustomerModalOpen);
   const setNotificationsDrawerOpen = useCrmStore((s) => s.setNotificationsDrawerOpen);
+  const setQuickSearchOpen = useCrmStore((s) => s.setQuickSearchOpen);
   const darkMode = useCrmStore((s) => s.darkMode);
   const toggleDarkMode = useCrmStore((s) => s.toggleDarkMode);
   const syncing = useCrmStore((s) => s.syncing);
+  const isOnline = useCrmStore((s) => s.isOnline);
+  const pendingSyncCount = useCrmStore((s) => s.pendingSyncCount);
   const hydrate = useCrmStore((s) => s.hydrate);
+  const flushPendingQueue = useCrmStore((s) => s.flushPendingQueue);
   const user = useCrmStore((s) => s.user);
   const notifications = useCrmStore((s) => s.notifications);
   const tasks = useCrmStore((s) => s.tasks);
@@ -61,26 +68,28 @@ export function AppShell({ children }: AppShellProps) {
     <div className="min-h-dvh bg-[#F5F6F8] text-zinc-900 dark:bg-[#0D0E10] dark:text-zinc-100">
       {/* Compact Top App Header */}
       <header className="sticky top-0 z-30 border-b border-zinc-200 bg-[#1D1D1D] text-white dark:border-zinc-800">
-        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-3 sm:px-6">
+        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-3 sm:gap-3 sm:px-6">
           <button
             type="button"
             onClick={() => setActiveTab('dashboard')}
             aria-label="K CRM Ana Panoya Dön"
-            className="flex items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-[#F39211]"
+            className="flex shrink-0 items-center gap-2 rounded-lg focus-visible:outline-2 focus-visible:outline-[#F39211] sm:gap-2.5"
           >
             <img
               src="./icon-192.png"
               alt="K CRM"
-              className="h-9 w-9 rounded-lg ring-1 ring-[#F39211]/60"
+              className="h-8 w-8 shrink-0 rounded-lg ring-1 ring-[#F39211]/60 sm:h-9 sm:w-9"
             />
             <div className="text-start leading-tight">
-              <div className="flex items-center gap-1.5">
-                <span className="text-sm font-extrabold tracking-tight text-white">K CRM</span>
+              <div className="flex items-center gap-1.5 whitespace-nowrap">
+                <span className="text-sm font-extrabold tracking-tight text-white whitespace-nowrap">
+                  K CRM
+                </span>
                 <span className="rounded bg-[#F39211] px-1.5 py-0.5 text-[10px] font-bold uppercase text-[#1D1D1D]">
                   B2B
                 </span>
               </div>
-              <p className="text-[11px] text-zinc-400">Kadnar Group</p>
+              <p className="text-[11px] text-zinc-400 whitespace-nowrap">Kadnar Group</p>
             </div>
           </button>
 
@@ -127,13 +136,59 @@ export function AppShell({ children }: AppShellProps) {
           </nav>
 
           {/* Right Action Controls */}
-          <div className="flex items-center gap-1">
+          <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
+            {(!isOnline || pendingSyncCount > 0) && (
+              <button
+                type="button"
+                onClick={() => void flushPendingQueue()}
+                aria-label={
+                  !isOnline
+                    ? `Çevrimdışı (${pendingSyncCount} bekleyen kayıt)`
+                    : `${pendingSyncCount} değişiklik Drive'a kaydediliyor`
+                }
+                title={
+                  !isOnline
+                    ? 'İnternet gelince değişiklikler otomatik gönderilir'
+                    : 'Değişiklikler arka planda Google Drive’a kaydediliyor'
+                }
+                className={`inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[11px] font-bold transition ${
+                  !isOnline
+                    ? 'bg-rose-500/20 text-rose-200 hover:bg-rose-500/30'
+                    : 'bg-[#F39211]/20 text-[#F39211] hover:bg-[#F39211]/30'
+                }`}
+              >
+                {!isOnline ? (
+                  <CloudOff className="h-3.5 w-3.5" />
+                ) : (
+                  <CloudUpload className="h-3.5 w-3.5 animate-pulse" />
+                )}
+                <span className="hidden sm:inline">
+                  {!isOnline ? 'Çevrimdışı' : 'Kaydediliyor'}
+                </span>
+                {pendingSyncCount > 0 && <span>({pendingSyncCount})</span>}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setQuickSearchOpen(true)}
+              aria-label="Hızlı arama aç (Ctrl+K)"
+              title="Hızlı arama (Ctrl+K / ⌘K)"
+              className="flex h-8 w-8 items-center justify-center gap-1.5 rounded-lg text-zinc-300 hover:bg-zinc-800 hover:text-white sm:h-9 sm:w-auto sm:px-2.5"
+            >
+              <Search className="h-4 w-4" />
+              <span className="hidden xl:inline text-xs font-medium text-zinc-400">Ara</span>
+              <kbd className="hidden xl:inline rounded border border-zinc-700 bg-zinc-900 px-1 py-0.5 text-[10px] font-semibold text-zinc-400">
+                ⌘K
+              </kbd>
+            </button>
+
             <button
               type="button"
               onClick={() => void hydrate(true)}
               aria-label="Verileri yenile"
               title="Verileri yenile"
-              className="flex h-9 w-9 items-center justify-center rounded-lg text-zinc-300 hover:bg-zinc-800 hover:text-white"
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-300 hover:bg-zinc-800 hover:text-white sm:h-9 sm:w-9"
             >
               <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin text-[#F39211]' : ''}`} />
             </button>
@@ -143,7 +198,7 @@ export function AppShell({ children }: AppShellProps) {
               onClick={toggleDarkMode}
               aria-label={darkMode ? 'Açık temaya geç' : 'Koyu temaya geç'}
               title={darkMode ? 'Açık tema' : 'Koyu tema'}
-              className="flex h-9 w-9 items-center justify-center rounded-lg text-zinc-300 hover:bg-zinc-800 hover:text-white"
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-300 hover:bg-zinc-800 hover:text-white sm:h-9 sm:w-9"
             >
               {darkMode ? <Sun className="h-4 w-4 text-[#F39211]" /> : <Moon className="h-4 w-4" />}
             </button>
@@ -152,11 +207,11 @@ export function AppShell({ children }: AppShellProps) {
               type="button"
               onClick={() => setNotificationsDrawerOpen(true)}
               aria-label={`Bildirimler (${unreadNotifs} okunmamış)`}
-              className="relative flex h-9 w-9 items-center justify-center rounded-lg text-zinc-300 hover:bg-zinc-800 hover:text-white"
+              className="relative flex h-8 w-8 items-center justify-center rounded-lg text-zinc-300 hover:bg-zinc-800 hover:text-white sm:h-9 sm:w-9"
             >
               <Bell className="h-4 w-4" />
               {unreadNotifs > 0 && (
-                <span className="absolute end-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#F39211] px-1 text-[10px] font-extrabold text-[#1D1D1D]">
+                <span className="absolute end-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#F39211] px-1 text-[10px] font-extrabold text-[#1D1D1D] sm:end-1 sm:top-1">
                   {unreadNotifs > 9 ? '9+' : unreadNotifs}
                 </span>
               )}
@@ -167,7 +222,7 @@ export function AppShell({ children }: AppShellProps) {
               onClick={() => setActiveTab('settings')}
               aria-label="Ayarlar ve Ekip Yönetimi"
               title={user ? `${user.fullName} · Ayarlar` : 'Ayarlar'}
-              className={`flex h-9 items-center gap-2 rounded-lg px-2.5 text-xs font-semibold transition ${
+              className={`flex h-8 items-center gap-2 rounded-lg px-2 text-xs font-semibold transition sm:h-9 sm:px-2.5 ${
                 activeTab === 'settings'
                   ? 'bg-[#F39211] text-[#1D1D1D]'
                   : 'text-zinc-200 hover:bg-zinc-800'

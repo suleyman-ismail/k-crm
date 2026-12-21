@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   BookOpen,
   ExternalLink,
@@ -6,6 +6,7 @@ import {
   FileCode2,
   FileText,
   Image as ImageIcon,
+  Loader2,
   MessageCircle,
   MessageSquarePlus,
   Pin,
@@ -17,14 +18,18 @@ import {
 } from 'lucide-react';
 import { CARD_COLORS, KADNAR_CATALOGS_2026 } from '@/domain/constants';
 import { isCadFileName } from '@/domain/cadParser';
+import { compressImageFileIfNeeded } from '@/domain/imageCompress';
 import { buildWhatsAppUrl, formatFileSize } from '@/domain/pricing';
 import { canWrite } from '@/domain/permissions';
 import { crmApi } from '@/data/apiClient';
-import { CadViewer } from '@/components/ui/CadViewer/CadViewer';
 import { ColorPicker } from '@/components/ui/ColorPicker/ColorPicker';
 import { Modal } from '@/components/ui/Modal/Modal';
 import { useCrmStore } from '@/store/useCrmStore';
 import type { CardColor, Customer, WorkspaceBucket, WorkspaceItem } from '@/types/crm';
+
+const CadViewer = lazy(() =>
+  import('@/components/ui/CadViewer/CadViewer').then((m) => ({ default: m.CadViewer })),
+);
 
 interface WorkspaceBoardProps {
   customer: Customer;
@@ -73,6 +78,7 @@ export function WorkspaceBoard({ customer, bucket }: WorkspaceBoardProps) {
   // File & CAD preview modal
   const [previewItem, setPreviewItem] = useState<WorkspaceItem | null>(null);
   const [previewBuffer, setPreviewBuffer] = useState<ArrayBuffer | null>(null);
+  const [previewFromCache, setPreviewFromCache] = useState(false);
   const [previewBlobUrl, setPreviewBlobUrl] = useState<string>('');
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState('');
@@ -87,6 +93,7 @@ export function WorkspaceBoard({ customer, bucket }: WorkspaceBoardProps) {
 
     if (!previewItem) {
       setPreviewBuffer(null);
+      setPreviewFromCache(false);
       setPreviewBlobUrl('');
       setPreviewLoading(false);
       setPreviewError('');
@@ -96,22 +103,25 @@ export function WorkspaceBoard({ customer, bucket }: WorkspaceBoardProps) {
     setPreviewLoading(true);
     setPreviewError('');
     setPreviewBuffer(null);
+    setPreviewFromCache(false);
     setPreviewBlobUrl('');
 
     crmApi
       .getWorkspaceFileBytes(previewItem)
-      .then((buf) => {
+      .then((res) => {
         if (cancelled) return;
-        if (buf) {
-          setPreviewBuffer(buf);
+        if (res?.buffer) {
+          setPreviewBuffer(res.buffer);
+          setPreviewFromCache(res.fromCache);
           if (!isCadFileName(previewItem.fileName || previewItem.title)) {
-            const blob = new Blob([buf], {
+            const blob = new Blob([res.buffer], {
               type: previewItem.mimeType || 'application/octet-stream',
             });
             createdUrl = URL.createObjectURL(blob);
             setPreviewBlobUrl(createdUrl);
           }
         } else if (previewItem.previewDataUrl) {
+          setPreviewFromCache(true);
           setPreviewBlobUrl(previewItem.previewDataUrl);
         }
       })
@@ -224,27 +234,44 @@ export function WorkspaceBoard({ customer, bucket }: WorkspaceBoardProps) {
           pushToast('error', `${file.name} 25 MB sınırını aşıyor. Drive bağlantısı olarak ekleyebilirsiniz.`);
           continue;
         }
+        const optimized = await compressImageFileIfNeeded(file);
+        const uploadFile = optimized.file;
+        const finalMime = (optimized.mimeType || 'application/octet-stream')
+          .toLowerCase()
+          .split(';')[0]
+          .trim();
+
         const dataUrl = await new Promise<string>((resolve, reject) => {
           const reader = new FileReader();
           reader.onload = () => resolve(String(reader.result ?? ''));
           reader.onerror = () => reject(new Error('Dosya okunamadı'));
-          reader.readAsDataURL(file);
+          reader.readAsDataURL(uploadFile);
         });
         const base64Data = dataUrl.split(',')[1] ?? '';
         await uploadWorkspaceFile({
           customerId: customer.id,
           bucket,
-          title: file.name,
-          content: '',
+          title: optimized.fileName,
+          content: optimized.compressed
+            ? `Otomatik optimize edildi (${formatFileSize(optimized.originalSize)} → ${formatFileSize(optimized.finalSize)})`
+            : '',
           color: bucket === 'our_doc' ? 'amber' : 'ice',
           pinned: false,
-          fileName: file.name,
-          mimeType: file.type || 'application/octet-stream',
-          fileSize: file.size,
+          fileName: optimized.fileName,
+          mimeType: finalMime,
+          fileSize: optimized.finalSize,
           base64Data,
           previewDataUrl:
-            isRasterImage(mime, file.name) || mime === 'application/pdf' ? dataUrl : undefined,
+            isRasterImage(finalMime, optimized.fileName) || finalMime === 'application/pdf'
+              ? dataUrl
+              : undefined,
         });
+        if (optimized.compressed) {
+          pushToast(
+            'info',
+            `${file.name} sıkıştırıldı: ${formatFileSize(optimized.originalSize)} → ${formatFileSize(optimized.finalSize)}`,
+          );
+        }
       }
     } catch (err) {
       pushToast('error', err instanceof Error ? err.message : 'Dosya yüklenemedi.');
@@ -705,20 +732,33 @@ export function WorkspaceBoard({ customer, bucket }: WorkspaceBoardProps) {
         title={previewItem?.title ?? 'Belge Önizleme'}
         subtitle={
           previewIsCad
-            ? 'Uygulama içi DWG / DXF çizim görüntüleyici'
-            : previewItem?.fileName || undefined
+            ? previewFromCache
+              ? 'Uygulama içi DWG / DXF görüntüleyici · Cihaz önbelleğinden anında açıldı'
+              : 'Uygulama içi DWG / DXF çizim görüntüleyici'
+            : previewFromCache && previewItem?.fileName
+              ? `${previewItem.fileName} · Cihaz önbelleğinden açıldı`
+              : previewItem?.fileName || undefined
         }
         maxWidthClass={previewIsCad ? 'max-w-5xl' : 'max-w-3xl'}
       >
         {previewItem && previewIsCad ? (
-          <CadViewer
-            fileName={previewItem.fileName || `${previewItem.title}.dwg`}
-            buffer={previewBuffer}
-            driveUrl={previewItem.driveUrl}
-            loadingFile={previewLoading}
-            loadError={previewError}
-            onSelectLocalFallback={(file) => void handleCadLocalFallback(file)}
-          />
+          <Suspense
+            fallback={
+              <div className="flex flex-col items-center justify-center gap-2 py-16 text-xs text-zinc-500">
+                <Loader2 className="h-6 w-6 animate-spin text-[#F39211]" />
+                <span>CAD görüntüleyici hazırlanıyor...</span>
+              </div>
+            }
+          >
+            <CadViewer
+              fileName={previewItem.fileName || `${previewItem.title}.dwg`}
+              buffer={previewBuffer}
+              driveUrl={previewItem.driveUrl}
+              loadingFile={previewLoading}
+              loadError={previewError}
+              onSelectLocalFallback={(file) => void handleCadLocalFallback(file)}
+            />
+          </Suspense>
         ) : previewItem ? (
           <div className="space-y-3">
             {previewLoading ? (

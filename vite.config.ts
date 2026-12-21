@@ -55,7 +55,6 @@ export default defineConfig({
         manualChunks: {
           'react-vendor': ['react', 'react-dom', 'zustand'],
           'icons-vendor': ['lucide-react'],
-          'docs-vendor': ['jspdf', 'jspdf-autotable', 'xlsx'],
         },
       },
     },

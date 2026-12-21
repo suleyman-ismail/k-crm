@@ -2,16 +2,17 @@ import type {
   ActivityLog,
   AppNotification,
   BackupStatus,
-  BootstrapPayload,
   CalendarEvent,
   Customer,
   CustomerMessage,
   CustomerStage,
   CustomerTask,
+  DeltaBootstrapResponse,
   ItemComment,
   LogisticsPayment,
   ManagementJournalEntry,
   PricingItem,
+  SyncMetadata,
   UserProfile,
   UserRole,
   WorkspaceItem,
@@ -19,11 +20,13 @@ import type {
 import { canSeeCalendarEvent, canViewCosts } from '@/domain/permissions';
 import {
   base64ToArrayBuffer,
+  clearAllLocalFileBlobs,
   deleteLocalFileBlob,
   getLocalFileBlob,
   saveLocalFileBlob,
 } from './fileStore';
 import { clearSwMeta, writeSwMeta } from './idbMeta';
+import { clearCachedSnapshot, clearMutationQueue, secureUid } from './syncCache';
 
 const LS_API_URL = 'kcrm_api_url';
 const LS_TOKEN = 'kcrm_session_token';
@@ -88,11 +91,7 @@ function writeLocalDb(db: LocalDbState): void {
 }
 
 function uid(prefix: string): string {
-  const rand =
-    typeof crypto !== 'undefined' && crypto.randomUUID
-      ? crypto.randomUUID().slice(0, 8)
-      : Math.random().toString(36).slice(2, 10);
-  return `${prefix}_${rand}`;
+  return secureUid(prefix);
 }
 
 async function sha256Hex(text: string): Promise<string> {
@@ -125,19 +124,28 @@ function stripUserSecrets(u: LocalUserRecord): UserProfile {
 }
 
 export function getConfiguredApiUrl(): string {
-  const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(LS_API_URL) : '';
+  const saved =
+    typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function'
+      ? localStorage.getItem(LS_API_URL)
+      : '';
   const envUrl = (import.meta.env.VITE_GAS_API_URL as string | undefined) ?? '';
   return (saved || envUrl || '').trim();
 }
 
 export function setConfiguredApiUrl(url: string): void {
   const trimmed = url.trim();
+  const prev = getConfiguredApiUrl();
   if (trimmed) {
     localStorage.setItem(LS_API_URL, trimmed);
     void writeSwMeta('apiUrl', trimmed);
   } else {
     localStorage.removeItem(LS_API_URL);
     void clearSwMeta('apiUrl');
+  }
+  if (prev !== trimmed) {
+    clearCachedSnapshot();
+    clearMutationQueue();
+    void clearAllLocalFileBlobs();
   }
 }
 
@@ -152,6 +160,9 @@ export function setStoredToken(token: string): void {
   } else {
     localStorage.removeItem(LS_TOKEN);
     void clearSwMeta('sessionToken');
+    clearCachedSnapshot();
+    clearMutationQueue();
+    void clearAllLocalFileBlobs();
   }
 }
 
@@ -212,6 +223,27 @@ function pushLocalNotif(
 }
 
 export const crmApi = {
+  async ping(): Promise<void> {
+    const apiUrl = getConfiguredApiUrl();
+    if (!apiUrl) return;
+    try {
+      await fetch(apiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'ping', payload: {} }),
+      });
+    } catch {
+      // Silent best-effort container pre-warm
+    }
+  },
+
+  async executeRemoteAction<T = unknown>(
+    action: string,
+    payload: Record<string, unknown>,
+  ): Promise<T> {
+    return postGas<T>(action, payload);
+  },
+
   async checkConnection(url: string): Promise<{ version: string; initialized: boolean; vapidPublicKey: string }> {
     const res = await fetch(url.trim(), {
       method: 'POST',
@@ -291,9 +323,40 @@ export const crmApi = {
     setStoredToken('');
   },
 
-  async bootstrap(): Promise<BootstrapPayload> {
+  async changePassword(currentPassword: string, newPassword: string): Promise<void> {
     if (getConfiguredApiUrl()) {
-      return postGas<BootstrapPayload>('bootstrap', {});
+      await postGas('changePassword', { currentPassword, newPassword });
+      return;
+    }
+    const db = readLocalDb();
+    const actor = getLocalActor(db);
+    const currentHash = await sha256Hex(`${actor.salt}:kcrm:${currentPassword}`);
+    if (currentHash !== actor.passwordHash) {
+      throw new Error('Mevcut parola hatalı.');
+    }
+    if (newPassword.length < 6) {
+      throw new Error('Yeni parola en az 6 karakter olmalıdır.');
+    }
+    const idx = db.users.findIndex((u) => u.id === actor.id);
+    if (idx === -1) throw new Error('Kullanıcı bulunamadı.');
+    const salt = uid('slt');
+    db.users[idx].salt = salt;
+    db.users[idx].passwordHash = await sha256Hex(`${salt}:kcrm:${newPassword}`);
+    writeLocalDb(db);
+  },
+
+  async bootstrap(syncMeta?: SyncMetadata | null): Promise<DeltaBootstrapResponse> {
+    if (getConfiguredApiUrl()) {
+      return postGas<DeltaBootstrapResponse>(
+        'bootstrap',
+        syncMeta
+          ? {
+              clientVersion: syncMeta.version,
+              clientDomains: syncMeta.domainVersions,
+              clientRoleKey: syncMeta.roleKey,
+            }
+          : {},
+      );
     }
 
     const db = readLocalDb();
@@ -645,13 +708,15 @@ export const crmApi = {
     return item;
   },
 
-  async getWorkspaceFileBytes(item: WorkspaceItem): Promise<ArrayBuffer | null> {
+  async getWorkspaceFileBytes(
+    item: WorkspaceItem,
+  ): Promise<{ buffer: ArrayBuffer; fromCache: boolean } | null> {
     const cached = await getLocalFileBlob(item.id);
-    if (cached) return cached.buffer;
+    if (cached) return { buffer: cached.buffer, fromCache: true };
 
     if (item.previewDataUrl) {
       try {
-        return base64ToArrayBuffer(item.previewDataUrl);
+        return { buffer: base64ToArrayBuffer(item.previewDataUrl), fromCache: true };
       } catch {
         return null;
       }
@@ -665,7 +730,7 @@ export const crmApi = {
       if (res?.base64Data) {
         const buf = base64ToArrayBuffer(res.base64Data);
         await saveLocalFileBlob(item.id, buf, res.fileName || item.fileName, res.mimeType || item.mimeType);
-        return buf;
+        return { buffer: buf, fromCache: false };
       }
     }
 

@@ -3,6 +3,7 @@ import type {
   ActivityLog,
   AppNotification,
   BackupStatus,
+  BootstrapPayload,
   CalendarEvent,
   Customer,
   CustomerDetailTab,
@@ -13,11 +14,25 @@ import type {
   LogisticsPayment,
   ManagementJournalEntry,
   PricingItem,
+  SyncMetadata,
   UserProfile,
   UserRole,
   WorkspaceItem,
 } from '@/types/crm';
-import { crmApi, getStoredToken } from '@/data/apiClient';
+import { crmApi, getConfiguredApiUrl, getStoredToken } from '@/data/apiClient';
+import {
+  clearCachedSnapshot,
+  clearMutationQueue,
+  computeScopeKey,
+  isLikelyNetworkError,
+  readCachedSnapshot,
+  readMutationQueue,
+  remapTempIdInQueue,
+  secureUid,
+  writeCachedSnapshot,
+  writeMutationQueue,
+  type QueuedMutation,
+} from '@/data/syncCache';
 
 export type ActiveTab = 'dashboard' | 'customers' | 'tasks' | 'calendar' | 'journal' | 'settings';
 
@@ -31,6 +46,10 @@ interface CrmStoreState {
   initialized: boolean;
   loading: boolean;
   syncing: boolean;
+  isOnline: boolean;
+  pendingSyncCount: number;
+  lastSyncedAt: string;
+  syncMeta: SyncMetadata | null;
   darkMode: boolean;
   activeTab: ActiveTab;
   selectedCustomerId: string | null;
@@ -38,6 +57,7 @@ interface CrmStoreState {
   chatDrawerOpen: boolean;
   newCustomerModalOpen: boolean;
   notificationsDrawerOpen: boolean;
+  quickSearchOpen: boolean;
   toasts: ToastNotice[];
 
   user: UserProfile | null;
@@ -58,6 +78,7 @@ interface CrmStoreState {
 
   pushToast: (kind: ToastNotice['kind'], message: string) => void;
   dismissToast: (id: string) => void;
+  setOnlineStatus: (online: boolean) => void;
   toggleDarkMode: () => void;
   setActiveTab: (tab: ActiveTab) => void;
   openCustomer: (customerId: string, openChat?: boolean, initialTab?: CustomerDetailTab) => void;
@@ -65,8 +86,10 @@ interface CrmStoreState {
   setChatDrawerOpen: (open: boolean) => void;
   setNewCustomerModalOpen: (open: boolean) => void;
   setNotificationsDrawerOpen: (open: boolean) => void;
+  setQuickSearchOpen: (open: boolean) => void;
 
-  hydrate: (silent?: boolean) => Promise<void>;
+  hydrate: (silent?: boolean, forceFull?: boolean) => Promise<void>;
+  flushPendingQueue: () => Promise<void>;
   setupLocalAdmin: (input: {
     username: string;
     password: string;
@@ -75,6 +98,7 @@ interface CrmStoreState {
   }) => Promise<void>;
   login: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
 
   createUser: (input: {
     username: string;
@@ -83,7 +107,7 @@ interface CrmStoreState {
     email: string;
     role: UserRole;
     canViewCosts: boolean;
-  }) => Promise<void>;
+  }) => Promise<UserProfile>;
   updateUser: (input: {
     id: string;
     fullName?: string;
@@ -170,292 +194,995 @@ interface CrmStoreState {
 }
 
 const initialDark =
-  typeof localStorage !== 'undefined' && localStorage.getItem('kcrm_theme') === 'dark';
+  typeof localStorage !== 'undefined' &&
+  typeof localStorage.getItem === 'function' &&
+  localStorage.getItem('kcrm_theme') === 'dark';
 
-export const useCrmStore = create<CrmStoreState>((set, get) => ({
-  initialized: false,
-  loading: false,
-  syncing: false,
-  darkMode: initialDark,
-  activeTab: 'dashboard',
-  selectedCustomerId: null,
-  selectedCustomerTab: 'notes',
-  chatDrawerOpen: false,
-  newCustomerModalOpen: false,
-  notificationsDrawerOpen: false,
-  toasts: [],
+const initialOnline = typeof navigator !== 'undefined' ? navigator.onLine !== false : true;
 
-  user: null,
-  users: [],
-  customers: [],
-  workspaceItems: [],
-  itemComments: [],
-  pricingItems: [],
-  logisticsPayments: [],
-  customerMessages: [],
-  tasks: [],
-  calendarEvents: [],
-  managementJournal: [],
-  notifications: [],
-  activityLogs: [],
-  backupStatus: {
-    lastBackupAt: '',
-    lastBackupUrl: '',
-    backupCount: 0,
-    autoSchedule: 'Her gece 03:00 (Google Drive)',
-  },
-  vapidPublicKey: '',
+const EMPTY_BACKUP_STATUS: BackupStatus = {
+  lastBackupAt: '',
+  lastBackupUrl: '',
+  backupCount: 0,
+  autoSchedule: 'Her gece 03:00 (Google Drive)',
+};
 
-  pushToast: (kind, message) => {
-    const id = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-    set((s) => ({ toasts: [...s.toasts.slice(-3), { id, kind, message }] }));
-    setTimeout(() => {
-      set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
-    }, 3600);
-  },
+let isFlushingQueue = false;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
-  dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
+function extractSnapshot(state: CrmStoreState): BootstrapPayload | null {
+  if (!state.user) return null;
+  return {
+    user: state.user,
+    users: state.users,
+    customers: state.customers,
+    workspaceItems: state.workspaceItems,
+    itemComments: state.itemComments,
+    pricingItems: state.pricingItems,
+    logisticsPayments: state.logisticsPayments,
+    customerMessages: state.customerMessages,
+    tasks: state.tasks,
+    calendarEvents: state.calendarEvents,
+    managementJournal: state.managementJournal,
+    notifications: state.notifications,
+    activityLogs: state.activityLogs,
+    backupStatus: state.backupStatus,
+    vapidPublicKey: state.vapidPublicKey,
+  };
+}
 
-  toggleDarkMode: () =>
+function persistStateSnapshot(state: CrmStoreState): void {
+  const apiUrl = getConfiguredApiUrl();
+  const token = getStoredToken();
+  if (!apiUrl || !token) return;
+  const snap = extractSnapshot(state);
+  if (!snap) return;
+  writeCachedSnapshot(apiUrl, token, snap, state.syncMeta);
+}
+
+export const useCrmStore = create<CrmStoreState>((set, get) => {
+  const reconcileTempEntity = (
+    entityKind: QueuedMutation['entityKind'],
+    tempId: string,
+    serverData: unknown,
+  ) => {
+    if (!entityKind || !tempId || !serverData || typeof serverData !== 'object') return;
+    const obj = serverData as { id?: string };
+    const realId = typeof obj.id === 'string' && obj.id ? obj.id : '';
+    if (!realId || realId === tempId) return;
+
     set((s) => {
-      const next = !s.darkMode;
-      localStorage.setItem('kcrm_theme', next ? 'dark' : 'light');
-      return { darkMode: next };
-    }),
-
-  setActiveTab: (tab) =>
-    set({ activeTab: tab, selectedCustomerId: null, selectedCustomerTab: 'notes', chatDrawerOpen: false }),
-
-  openCustomer: (customerId, openChat = false, initialTab = 'notes') =>
-    set({
-      activeTab: 'customers',
-      selectedCustomerId: customerId,
-      selectedCustomerTab: initialTab,
-      chatDrawerOpen: openChat,
-      notificationsDrawerOpen: false,
-    }),
-
-  closeCustomer: () => set({ selectedCustomerId: null, selectedCustomerTab: 'notes', chatDrawerOpen: false }),
-  setChatDrawerOpen: (open) => set({ chatDrawerOpen: open }),
-  setNewCustomerModalOpen: (open) => set({ newCustomerModalOpen: open }),
-  setNotificationsDrawerOpen: (open) => set({ notificationsDrawerOpen: open }),
-
-  hydrate: async (silent = false) => {
-    if (!getStoredToken()) {
-      set({ initialized: true, user: null, loading: false, syncing: false });
-      return;
-    }
-    set(silent ? { syncing: true } : { loading: true });
-    try {
-      const data = await crmApi.bootstrap();
-      set({
-        ...data,
-        initialized: true,
-        loading: false,
-        syncing: false,
-      });
-    } catch (err) {
-      set({ initialized: true, loading: false, syncing: false });
-      if (!silent) {
-        get().pushToast('error', err instanceof Error ? err.message : 'Veriler yüklenemedi.');
+      switch (entityKind) {
+        case 'workspaceItem':
+          return {
+            workspaceItems: s.workspaceItems.map((w) =>
+              w.id === tempId ? ({ ...w, ...(serverData as Partial<WorkspaceItem>), id: realId }) : w,
+            ),
+            itemComments: s.itemComments.map((c) =>
+              c.itemId === tempId ? { ...c, itemId: realId } : c,
+            ),
+          };
+        case 'itemComment':
+          return {
+            itemComments: s.itemComments.map((c) =>
+              c.id === tempId ? ({ ...c, ...(serverData as Partial<ItemComment>), id: realId }) : c,
+            ),
+          };
+        case 'pricingItem':
+          return {
+            pricingItems: s.pricingItems.map((p) =>
+              p.id === tempId ? ({ ...p, ...(serverData as Partial<PricingItem>), id: realId }) : p,
+            ),
+          };
+        case 'customerMessage':
+          return {
+            customerMessages: s.customerMessages.map((m) =>
+              m.id === tempId
+                ? ({ ...m, ...(serverData as Partial<CustomerMessage>), id: realId })
+                : m,
+            ),
+          };
+        case 'task':
+          return {
+            tasks: s.tasks.map((t) =>
+              t.id === tempId ? ({ ...t, ...(serverData as Partial<CustomerTask>), id: realId }) : t,
+            ),
+          };
+        case 'calendarEvent':
+          return {
+            calendarEvents: s.calendarEvents.map((e) =>
+              e.id === tempId ? ({ ...e, ...(serverData as Partial<CalendarEvent>), id: realId }) : e,
+            ),
+          };
+        case 'journalEntry':
+          return {
+            managementJournal: s.managementJournal.map((j) =>
+              j.id === tempId
+                ? ({ ...j, ...(serverData as Partial<ManagementJournalEntry>), id: realId })
+                : j,
+            ),
+          };
+        default:
+          return {};
       }
-    }
-  },
-
-  setupLocalAdmin: async (input) => {
-    set({ loading: true });
-    try {
-      await crmApi.setupLocalSuperAdmin(input);
-      await get().hydrate();
-      get().pushToast('success', 'Süper Admin hesabınız oluşturuldu. Hoş geldiniz!');
-    } catch (err) {
-      set({ loading: false });
-      throw err;
-    }
-  },
-
-  login: async (username, password) => {
-    set({ loading: true });
-    try {
-      await crmApi.login(username, password);
-      await get().hydrate();
-      get().pushToast('success', 'K CRM oturumunuz açıldı.');
-    } catch (err) {
-      set({ loading: false });
-      throw err;
-    }
-  },
-
-  logout: async () => {
-    await crmApi.logout();
-    set({
-      user: null,
-      selectedCustomerId: null,
-      chatDrawerOpen: false,
-      activeTab: 'dashboard',
     });
-  },
+    persistStateSnapshot(get());
+  };
 
-  createUser: async (input) => {
-    await crmApi.createUser(input);
-    await get().hydrate(true);
-    get().pushToast('success', `${input.fullName} ekip üyesi olarak eklendi.`);
-  },
+  const enqueueRemoteMutation = (
+    action: string,
+    payload: Record<string, unknown>,
+    opts?: { tempId?: string; entityKind?: QueuedMutation['entityKind'] },
+  ) => {
+    const apiUrl = getConfiguredApiUrl();
+    const token = getStoredToken();
+    const scopeKey = computeScopeKey(apiUrl, token);
+    if (!apiUrl || !scopeKey) return;
 
-  updateUser: async (input) => {
-    await crmApi.updateUser(input);
-    await get().hydrate(true);
-    get().pushToast('success', 'Kullanıcı yetkileri güncellendi.');
-  },
+    const current = readMutationQueue(apiUrl, token);
+    const entry: QueuedMutation = {
+      id: secureUid('mut'),
+      scopeKey,
+      action,
+      payload,
+      tempId: opts?.tempId,
+      entityKind: opts?.entityKind,
+      createdAt: new Date().toISOString(),
+      attempts: 0,
+    };
+    const next = [...current, entry];
+    writeMutationQueue(next);
+    set({ pendingSyncCount: next.length });
+    persistStateSnapshot(get());
+    void get().flushPendingQueue();
+  };
 
-  resetUserPassword: async (id, newPassword) => {
-    await crmApi.resetUserPassword(id, newPassword);
-    get().pushToast('success', 'Kullanıcı parolası sıfırlandı.');
-  },
+  return {
+    initialized: false,
+    loading: false,
+    syncing: false,
+    isOnline: initialOnline,
+    pendingSyncCount: 0,
+    lastSyncedAt: '',
+    syncMeta: null,
+    darkMode: initialDark,
+    activeTab: 'dashboard',
+    selectedCustomerId: null,
+    selectedCustomerTab: 'notes',
+    chatDrawerOpen: false,
+    newCustomerModalOpen: false,
+    notificationsDrawerOpen: false,
+    quickSearchOpen: false,
+    toasts: [],
 
-  createCustomer: async (input) => {
-    const created = await crmApi.createCustomer(input);
-    await get().hydrate(true);
-    get().pushToast('success', `${created.companyName} eklendi ve ekibe bildirim iletildi.`);
-    return created;
-  },
+    user: null,
+    users: [],
+    customers: [],
+    workspaceItems: [],
+    itemComments: [],
+    pricingItems: [],
+    logisticsPayments: [],
+    customerMessages: [],
+    tasks: [],
+    calendarEvents: [],
+    managementJournal: [],
+    notifications: [],
+    activityLogs: [],
+    backupStatus: EMPTY_BACKUP_STATUS,
+    vapidPublicKey: '',
 
-  updateCustomer: async (id, input) => {
-    await crmApi.updateCustomer(id, input);
-    await get().hydrate(true);
-    get().pushToast('success', 'Müşteri profili güncellendi.');
-  },
+    pushToast: (kind, message) => {
+      const id = secureUid('tst');
+      set((s) => ({ toasts: [...s.toasts.slice(-3), { id, kind, message }] }));
+      setTimeout(() => {
+        set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
+      }, 3600);
+    },
 
-  updateCustomerStage: async (id, stage, rejectionReason = '') => {
-    await crmApi.updateCustomerStage(id, stage, rejectionReason);
-    await get().hydrate(true);
-    get().pushToast('success', 'Müşteri aşaması güncellendi.');
-  },
+    dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
 
-  deleteCustomer: async (id) => {
-    await crmApi.deleteCustomer(id);
-    set({ selectedCustomerId: null });
-    await get().hydrate(true);
-    get().pushToast('info', 'Müşteri kaydı silindi.');
-  },
+    setOnlineStatus: (online) => {
+      set({ isOnline: online });
+      if (online && get().user && getConfiguredApiUrl()) {
+        void get()
+          .flushPendingQueue()
+          .then(() => get().hydrate(true));
+      }
+    },
 
-  saveWorkspaceItem: async (input) => {
-    await crmApi.saveWorkspaceItem(input);
-    await get().hydrate(true);
-    get().pushToast('success', 'Çalışma alanı kartı kaydedildi.');
-  },
+    toggleDarkMode: () =>
+      set((s) => {
+        const next = !s.darkMode;
+        localStorage.setItem('kcrm_theme', next ? 'dark' : 'light');
+        return { darkMode: next };
+      }),
 
-  uploadWorkspaceFile: async (input) => {
-    await crmApi.uploadWorkspaceFile(input);
-    await get().hydrate(true);
-    get().pushToast('success', `${input.fileName} çalışma alanına eklendi.`);
-  },
+    setActiveTab: (tab) =>
+      set({
+        activeTab: tab,
+        selectedCustomerId: null,
+        selectedCustomerTab: 'notes',
+        chatDrawerOpen: false,
+      }),
 
-  deleteWorkspaceItem: async (id) => {
-    await crmApi.deleteWorkspaceItem(id);
-    await get().hydrate(true);
-    get().pushToast('info', 'Kart kaldırıldı.');
-  },
+    openCustomer: (customerId, openChat = false, initialTab = 'notes') =>
+      set({
+        activeTab: 'customers',
+        selectedCustomerId: customerId,
+        selectedCustomerTab: initialTab,
+        chatDrawerOpen: openChat,
+        notificationsDrawerOpen: false,
+        quickSearchOpen: false,
+      }),
 
-  addItemComment: async (itemId, customerId, body) => {
-    await crmApi.addItemComment(itemId, customerId, body);
-    await get().hydrate(true);
-    get().pushToast('success', 'Yorum baloncuğu eklendi.');
-  },
+    closeCustomer: () =>
+      set({ selectedCustomerId: null, selectedCustomerTab: 'notes', chatDrawerOpen: false }),
+    setChatDrawerOpen: (open) => set({ chatDrawerOpen: open }),
+    setNewCustomerModalOpen: (open) => set({ newCustomerModalOpen: open }),
+    setNotificationsDrawerOpen: (open) => set({ notificationsDrawerOpen: open }),
+    setQuickSearchOpen: (open) => set({ quickSearchOpen: open }),
 
-  deleteItemComment: async (id) => {
-    await crmApi.deleteItemComment(id);
-    await get().hydrate(true);
-  },
+    flushPendingQueue: async () => {
+      const apiUrl = getConfiguredApiUrl();
+      const token = getStoredToken();
+      if (!apiUrl || !token) {
+        set({ pendingSyncCount: 0 });
+        return;
+      }
+      if (isFlushingQueue) return;
 
-  savePricingItem: async (input) => {
-    await crmApi.savePricingItem(input);
-    await get().hydrate(true);
-    get().pushToast('success', 'Fiyat kalemi kaydedildi.');
-  },
+      let queue = readMutationQueue(apiUrl, token);
+      set({ pendingSyncCount: queue.length });
+      if (queue.length === 0) return;
 
-  deletePricingItem: async (id) => {
-    await crmApi.deletePricingItem(id);
-    await get().hydrate(true);
-  },
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        set({ isOnline: false });
+        return;
+      }
 
-  saveLogisticsPayment: async (input) => {
-    await crmApi.saveLogisticsPayment(input);
-    await get().hydrate(true);
-    get().pushToast('success', 'Lojistik ve ödeme planı güncellendi.');
-  },
+      isFlushingQueue = true;
+      if (retryTimer) {
+        clearTimeout(retryTimer);
+        retryTimer = null;
+      }
 
-  sendCustomerMessage: async (customerId, body, mentions) => {
-    await crmApi.sendCustomerMessage(customerId, body, mentions);
-    await get().hydrate(true);
-  },
+      let hadServerRejection = false;
 
-  markCustomerMessagesRead: async (customerId) => {
-    await crmApi.markCustomerMessagesRead(customerId);
-    await get().hydrate(true);
-  },
+      try {
+        while (true) {
+          queue = readMutationQueue(apiUrl, token);
+          set({ pendingSyncCount: queue.length });
+          if (queue.length === 0) break;
 
-  saveTask: async (input) => {
-    const actorId = get().user?.id;
-    await crmApi.saveTask(input);
-    await get().hydrate(true);
-    const assignedOther = Boolean(input.assignedTo && actorId && input.assignedTo !== actorId);
-    get().pushToast(
-      'success',
-      assignedOther ? 'Görev atandı ve ekip üyesine bildirim gönderildi.' : 'Görev kaydedildi.',
-    );
-  },
+          const head = queue[0];
+          try {
+            const res = await crmApi.executeRemoteAction<unknown>(head.action, head.payload);
+            let remaining = readMutationQueue(apiUrl, token).filter((m) => m.id !== head.id);
 
-  toggleTask: async (id, completed) => {
-    await crmApi.toggleTask(id, completed);
-    await get().hydrate(true);
-  },
+            if (head.tempId && res && typeof res === 'object') {
+              const realId = (res as { id?: string }).id;
+              if (typeof realId === 'string' && realId && realId !== head.tempId) {
+                reconcileTempEntity(head.entityKind, head.tempId, res);
+                remaining = remapTempIdInQueue(remaining, head.tempId, realId);
+              }
+            }
 
-  deleteTask: async (id) => {
-    await crmApi.deleteTask(id);
-    await get().hydrate(true);
-  },
+            writeMutationQueue(remaining);
+            set({ pendingSyncCount: remaining.length, lastSyncedAt: new Date().toISOString() });
+          } catch (err) {
+            if (!getStoredToken()) {
+              // Session expired (401)
+              clearMutationQueue();
+              clearCachedSnapshot();
+              set({ user: null, pendingSyncCount: 0, initialized: true });
+              return;
+            }
 
-  saveCalendarEvent: async (input) => {
-    await crmApi.saveCalendarEvent(input);
-    await get().hydrate(true);
-    get().pushToast('success', 'Takvim etkinliği kaydedildi ve seçili kişilere bildirildi.');
-  },
+            if (isLikelyNetworkError(err)) {
+              const updated = readMutationQueue(apiUrl, token).map((m) =>
+                m.id === head.id
+                  ? {
+                      ...m,
+                      attempts: m.attempts + 1,
+                      lastError: err instanceof Error ? err.message : 'Bağlantı hatası',
+                    }
+                  : m,
+              );
+              writeMutationQueue(updated);
+              set({ pendingSyncCount: updated.length });
+              const delayMs = Math.min(30000, 3000 * Math.pow(2, Math.min(head.attempts, 3)));
+              retryTimer = setTimeout(() => {
+                void get().flushPendingQueue();
+              }, delayMs);
+              return;
+            }
 
-  deleteCalendarEvent: async (id) => {
-    await crmApi.deleteCalendarEvent(id);
-    await get().hydrate(true);
-    get().pushToast('info', 'Takvim etkinliği silindi.');
-  },
+            // Permanent validation / permission error from server: drop item and reconcile truth
+            const remaining = readMutationQueue(apiUrl, token).filter((m) => m.id !== head.id);
+            writeMutationQueue(remaining);
+            set({ pendingSyncCount: remaining.length });
+            hadServerRejection = true;
+            get().pushToast(
+              'error',
+              err instanceof Error
+                ? `Değişiklik reddedildi: ${err.message}`
+                : 'Sunucu değişikliği reddetti, veriler yenileniyor.',
+            );
+          }
+        }
+      } finally {
+        isFlushingQueue = false;
+      }
 
-  saveJournalEntry: async (input) => {
-    await crmApi.saveJournalEntry(input);
-    await get().hydrate(true);
-    get().pushToast('success', 'Yönetim Günlüğü kaydı kaydedildi.');
-  },
+      if (hadServerRejection) {
+        await get().hydrate(true, true);
+      } else {
+        // Refresh version vector quietly after background writes settle
+        await get().hydrate(true, false);
+      }
+    },
 
-  deleteJournalEntry: async (id) => {
-    await crmApi.deleteJournalEntry(id);
-    await get().hydrate(true);
-    get().pushToast('info', 'Günlük kaydı silindi.');
-  },
+    hydrate: async (silent = false, forceFull = false) => {
+      const token = getStoredToken();
+      const apiUrl = getConfiguredApiUrl();
 
-  markNotificationsRead: async (ids) => {
-    await crmApi.markNotificationsRead(ids);
-    await get().hydrate(true);
-  },
+      if (!token) {
+        set({
+          initialized: true,
+          user: null,
+          loading: false,
+          syncing: false,
+          syncMeta: null,
+          pendingSyncCount: 0,
+        });
+        return;
+      }
 
-  importCustomersBatch: async (customers) => {
-    const res = await crmApi.importCustomersBatch(customers);
-    await get().hydrate(true);
-    get().pushToast('success', `${res.addedCount} yeni müşteri içeri aktarıldı.`);
-    return res;
-  },
+      // Instant startup hydration from session-scoped local snapshot (< 50 ms)
+      if (!get().initialized && apiUrl) {
+        const cached = readCachedSnapshot(apiUrl, token);
+        const queued = readMutationQueue(apiUrl, token);
+        if (cached) {
+          set({
+            ...cached.payload,
+            syncMeta: cached.syncMeta,
+            pendingSyncCount: queued.length,
+            initialized: true,
+            loading: false,
+            syncing: true,
+          });
+          silent = true;
+        }
+      }
 
-  triggerBackupNow: async () => {
-    const status = await crmApi.triggerBackupNow();
-    set({ backupStatus: status });
-    get().pushToast('success', 'Yedekleme tamamlandı.');
-    return status;
-  },
-}));
+      // If there are pending offline mutations in remote mode, flush them before polling to avoid overwriting optimistic state
+      if (apiUrl && !forceFull) {
+        const queued = readMutationQueue(apiUrl, token);
+        if (queued.length > 0 && !isFlushingQueue) {
+          set({ pendingSyncCount: queued.length });
+          if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+            void get().flushPendingQueue();
+          }
+          return;
+        }
+      }
+
+      set(silent ? { syncing: true } : { loading: true });
+      try {
+        const currentMeta = forceFull ? null : get().syncMeta;
+        const data = await crmApi.bootstrap(currentMeta);
+
+        const nextMeta: SyncMetadata | null =
+          typeof data.version === 'number' && data.domainVersions && data.roleKey
+            ? {
+                version: data.version,
+                domainVersions: data.domainVersions,
+                roleKey: data.roleKey,
+              }
+            : get().syncMeta;
+
+        if (data.unchanged) {
+          set({
+            user: data.user,
+            syncMeta: nextMeta,
+            initialized: true,
+            loading: false,
+            syncing: false,
+            lastSyncedAt: new Date().toISOString(),
+          });
+          return;
+        }
+
+        if (data.partial) {
+          set((s) => ({
+            user: data.user ?? s.user,
+            users: data.users ?? s.users,
+            customers: data.customers ?? s.customers,
+            workspaceItems: data.workspaceItems ?? s.workspaceItems,
+            itemComments: data.itemComments ?? s.itemComments,
+            pricingItems: data.pricingItems ?? s.pricingItems,
+            logisticsPayments: data.logisticsPayments ?? s.logisticsPayments,
+            customerMessages: data.customerMessages ?? s.customerMessages,
+            tasks: data.tasks ?? s.tasks,
+            calendarEvents: data.calendarEvents ?? s.calendarEvents,
+            managementJournal: data.managementJournal ?? s.managementJournal,
+            notifications: data.notifications ?? s.notifications,
+            activityLogs: data.activityLogs ?? s.activityLogs,
+            backupStatus: data.backupStatus ?? s.backupStatus,
+            vapidPublicKey: data.vapidPublicKey ?? s.vapidPublicKey,
+            syncMeta: nextMeta,
+            initialized: true,
+            loading: false,
+            syncing: false,
+            lastSyncedAt: new Date().toISOString(),
+          }));
+        } else {
+          set({
+            user: data.user,
+            users: data.users ?? [],
+            customers: data.customers ?? [],
+            workspaceItems: data.workspaceItems ?? [],
+            itemComments: data.itemComments ?? [],
+            pricingItems: data.pricingItems ?? [],
+            logisticsPayments: data.logisticsPayments ?? [],
+            customerMessages: data.customerMessages ?? [],
+            tasks: data.tasks ?? [],
+            calendarEvents: data.calendarEvents ?? [],
+            managementJournal: data.managementJournal ?? [],
+            notifications: data.notifications ?? [],
+            activityLogs: data.activityLogs ?? [],
+            backupStatus: data.backupStatus ?? EMPTY_BACKUP_STATUS,
+            vapidPublicKey: data.vapidPublicKey ?? '',
+            syncMeta: nextMeta,
+            initialized: true,
+            loading: false,
+            syncing: false,
+            lastSyncedAt: new Date().toISOString(),
+          });
+        }
+
+        persistStateSnapshot(get());
+      } catch (err) {
+        if (!getStoredToken()) {
+          set({
+            initialized: true,
+            user: null,
+            loading: false,
+            syncing: false,
+            syncMeta: null,
+            pendingSyncCount: 0,
+          });
+          return;
+        }
+        set({ initialized: true, loading: false, syncing: false });
+        if (!silent) {
+          get().pushToast('error', err instanceof Error ? err.message : 'Veriler yüklenemedi.');
+        }
+      }
+    },
+
+    setupLocalAdmin: async (input) => {
+      set({ loading: true });
+      try {
+        await crmApi.setupLocalSuperAdmin(input);
+        await get().hydrate(false, true);
+        get().pushToast('success', 'Süper Admin hesabınız oluşturuldu. Hoş geldiniz!');
+      } catch (err) {
+        set({ loading: false });
+        throw err;
+      }
+    },
+
+    login: async (username, password) => {
+      set({ loading: true });
+      try {
+        await crmApi.login(username, password);
+        await get().hydrate(false, true);
+        get().pushToast('success', 'K CRM oturumunuz açıldı.');
+      } catch (err) {
+        set({ loading: false });
+        throw err;
+      }
+    },
+
+    logout: async () => {
+      if (retryTimer) {
+        clearTimeout(retryTimer);
+        retryTimer = null;
+      }
+      await crmApi.logout();
+      clearCachedSnapshot();
+      clearMutationQueue();
+      set({
+        user: null,
+        users: [],
+        customers: [],
+        workspaceItems: [],
+        itemComments: [],
+        pricingItems: [],
+        logisticsPayments: [],
+        customerMessages: [],
+        tasks: [],
+        calendarEvents: [],
+        managementJournal: [],
+        notifications: [],
+        activityLogs: [],
+        syncMeta: null,
+        pendingSyncCount: 0,
+        selectedCustomerId: null,
+        chatDrawerOpen: false,
+        quickSearchOpen: false,
+        activeTab: 'dashboard',
+      });
+    },
+
+    changePassword: async (currentPassword, newPassword) => {
+      await crmApi.changePassword(currentPassword, newPassword);
+      get().pushToast('success', 'Parolanız güncellendi. Diğer cihazlardaki oturumlar kapatıldı.');
+    },
+
+    createUser: async (input) => {
+      const created = await crmApi.createUser(input);
+      set((s) => ({ users: [...s.users.filter((u) => u.id !== created.id), created] }));
+      persistStateSnapshot(get());
+      get().pushToast('success', `${input.fullName} ekip üyesi olarak eklendi.`);
+      return created;
+    },
+
+    updateUser: async (input) => {
+      const updated = await crmApi.updateUser(input);
+      set((s) => ({
+        users: s.users.map((u) => (u.id === updated.id ? updated : u)),
+        user: s.user?.id === updated.id ? updated : s.user,
+      }));
+      persistStateSnapshot(get());
+      get().pushToast('success', 'Kullanıcı yetkileri güncellendi.');
+    },
+
+    resetUserPassword: async (id, newPassword) => {
+      await crmApi.resetUserPassword(id, newPassword);
+      get().pushToast('success', 'Kullanıcı parolası sıfırlandı.');
+    },
+
+    createCustomer: async (input) => {
+      const created = await crmApi.createCustomer(input);
+      set((s) => ({
+        customers: [created, ...s.customers.filter((c) => c.id !== created.id)],
+      }));
+      persistStateSnapshot(get());
+      get().pushToast('success', `${created.companyName} eklendi ve ekibe bildirim iletildi.`);
+      return created;
+    },
+
+    updateCustomer: async (id, input) => {
+      const now = new Date().toISOString();
+      set((s) => ({
+        customers: s.customers.map((c) => (c.id === id ? { ...c, ...input, updatedAt: now } : c)),
+      }));
+      get().pushToast('success', 'Müşteri profili güncellendi.');
+
+      if (getConfiguredApiUrl()) {
+        enqueueRemoteMutation('updateCustomer', { id, ...input });
+      } else {
+        await crmApi.updateCustomer(id, input);
+        await get().hydrate(true);
+      }
+    },
+
+    updateCustomerStage: async (id, stage, rejectionReason = '') => {
+      const now = new Date().toISOString();
+      set((s) => ({
+        customers: s.customers.map((c) =>
+          c.id === id ? { ...c, stage, rejectionReason, updatedAt: now } : c,
+        ),
+      }));
+      get().pushToast('success', 'Müşteri aşaması güncellendi.');
+
+      if (getConfiguredApiUrl()) {
+        enqueueRemoteMutation('updateCustomerStage', { id, stage, rejectionReason });
+      } else {
+        await crmApi.updateCustomerStage(id, stage, rejectionReason);
+        await get().hydrate(true);
+      }
+    },
+
+    deleteCustomer: async (id) => {
+      set((s) => ({
+        customers: s.customers.filter((c) => c.id !== id),
+        selectedCustomerId: s.selectedCustomerId === id ? null : s.selectedCustomerId,
+      }));
+      get().pushToast('info', 'Müşteri kaydı silindi.');
+
+      if (getConfiguredApiUrl()) {
+        enqueueRemoteMutation('deleteCustomer', { id });
+      } else {
+        await crmApi.deleteCustomer(id);
+        await get().hydrate(true);
+      }
+    },
+
+    saveWorkspaceItem: async (input) => {
+      const actor = get().user;
+      const now = new Date().toISOString();
+      const existing = input.id ? get().workspaceItems.find((w) => w.id === input.id) : undefined;
+      const tempId = existing?.id ?? secureUid('tmp_wrk');
+      const optimistic: WorkspaceItem = {
+        ...input,
+        id: tempId,
+        createdBy: existing?.createdBy ?? actor?.id ?? '',
+        createdAt: existing?.createdAt ?? now,
+        updatedAt: now,
+      };
+      set((s) => ({
+        workspaceItems: [optimistic, ...s.workspaceItems.filter((w) => w.id !== tempId)],
+      }));
+      get().pushToast('success', 'Çalışma alanı kartı kaydedildi.');
+
+      if (getConfiguredApiUrl()) {
+        enqueueRemoteMutation(
+          'saveWorkspaceItem',
+          { ...input, id: existing ? existing.id : undefined } as unknown as Record<string, unknown>,
+          existing ? undefined : { tempId, entityKind: 'workspaceItem' },
+        );
+      } else {
+        await crmApi.saveWorkspaceItem(input);
+        await get().hydrate(true);
+      }
+    },
+
+    uploadWorkspaceFile: async (input) => {
+      const created = await crmApi.uploadWorkspaceFile(input);
+      set((s) => ({
+        workspaceItems: [created, ...s.workspaceItems.filter((w) => w.id !== created.id)],
+      }));
+      persistStateSnapshot(get());
+      get().pushToast('success', `${input.fileName} çalışma alanına eklendi.`);
+    },
+
+    deleteWorkspaceItem: async (id) => {
+      set((s) => ({
+        workspaceItems: s.workspaceItems.filter((w) => w.id !== id),
+        itemComments: s.itemComments.filter((c) => c.itemId !== id),
+      }));
+      get().pushToast('info', 'Kart kaldırıldı.');
+
+      if (getConfiguredApiUrl()) {
+        enqueueRemoteMutation('deleteWorkspaceItem', { id });
+      } else {
+        await crmApi.deleteWorkspaceItem(id);
+        await get().hydrate(true);
+      }
+    },
+
+    addItemComment: async (itemId, customerId, body) => {
+      const actor = get().user;
+      const tempId = secureUid('tmp_cmt');
+      const optimistic: ItemComment = {
+        id: tempId,
+        itemId,
+        customerId,
+        authorId: actor?.id ?? '',
+        body: body.trim(),
+        createdAt: new Date().toISOString(),
+      };
+      set((s) => ({ itemComments: [...s.itemComments, optimistic] }));
+      get().pushToast('success', 'Yorum baloncuğu eklendi.');
+
+      if (getConfiguredApiUrl()) {
+        enqueueRemoteMutation(
+          'addItemComment',
+          { itemId, customerId, body },
+          { tempId, entityKind: 'itemComment' },
+        );
+      } else {
+        await crmApi.addItemComment(itemId, customerId, body);
+        await get().hydrate(true);
+      }
+    },
+
+    deleteItemComment: async (id) => {
+      set((s) => ({ itemComments: s.itemComments.filter((c) => c.id !== id) }));
+
+      if (getConfiguredApiUrl()) {
+        enqueueRemoteMutation('deleteItemComment', { id });
+      } else {
+        await crmApi.deleteItemComment(id);
+        await get().hydrate(true);
+      }
+    },
+
+    savePricingItem: async (input) => {
+      const now = new Date().toISOString();
+      const existing = input.id ? get().pricingItems.find((p) => p.id === input.id) : undefined;
+      const tempId = existing?.id ?? secureUid('tmp_prc');
+      const optimistic: PricingItem = {
+        ...input,
+        id: tempId,
+        updatedAt: now,
+      };
+      set((s) => ({
+        pricingItems: [...s.pricingItems.filter((p) => p.id !== tempId), optimistic],
+      }));
+      get().pushToast('success', 'Fiyat kalemi kaydedildi.');
+
+      if (getConfiguredApiUrl()) {
+        enqueueRemoteMutation(
+          'savePricingItem',
+          { ...input, id: existing ? existing.id : undefined } as unknown as Record<string, unknown>,
+          existing ? undefined : { tempId, entityKind: 'pricingItem' },
+        );
+      } else {
+        await crmApi.savePricingItem(input);
+        await get().hydrate(true);
+      }
+    },
+
+    deletePricingItem: async (id) => {
+      set((s) => ({ pricingItems: s.pricingItems.filter((p) => p.id !== id) }));
+
+      if (getConfiguredApiUrl()) {
+        enqueueRemoteMutation('deletePricingItem', { id });
+      } else {
+        await crmApi.deletePricingItem(id);
+        await get().hydrate(true);
+      }
+    },
+
+    saveLogisticsPayment: async (input) => {
+      const now = new Date().toISOString();
+      const record: LogisticsPayment = {
+        ...input,
+        id: input.id || `log_${input.customerId}`,
+        updatedAt: now,
+      };
+      set((s) => ({
+        logisticsPayments: [
+          ...s.logisticsPayments.filter((l) => l.customerId !== input.customerId),
+          record,
+        ],
+      }));
+      get().pushToast('success', 'Lojistik ve ödeme planı güncellendi.');
+
+      if (getConfiguredApiUrl()) {
+        enqueueRemoteMutation(
+          'saveLogisticsPayment',
+          input as unknown as Record<string, unknown>,
+        );
+      } else {
+        await crmApi.saveLogisticsPayment(input);
+        await get().hydrate(true);
+      }
+    },
+
+    sendCustomerMessage: async (customerId, body, mentions) => {
+      const actor = get().user;
+      const tempId = secureUid('tmp_msg');
+      const optimistic: CustomerMessage = {
+        id: tempId,
+        customerId,
+        authorId: actor?.id ?? '',
+        body: body.trim(),
+        mentions,
+        readBy: actor ? [actor.id] : [],
+        createdAt: new Date().toISOString(),
+      };
+      set((s) => ({ customerMessages: [...s.customerMessages, optimistic] }));
+
+      if (getConfiguredApiUrl()) {
+        enqueueRemoteMutation(
+          'sendCustomerMessage',
+          { customerId, body, mentions },
+          { tempId, entityKind: 'customerMessage' },
+        );
+      } else {
+        await crmApi.sendCustomerMessage(customerId, body, mentions);
+        await get().hydrate(true);
+      }
+    },
+
+    markCustomerMessagesRead: async (customerId) => {
+      const actorId = get().user?.id;
+      if (!actorId) return;
+      const hasUnread = get().customerMessages.some(
+        (m) => m.customerId === customerId && !m.readBy.includes(actorId),
+      );
+      if (!hasUnread) return;
+
+      set((s) => ({
+        customerMessages: s.customerMessages.map((m) =>
+          m.customerId === customerId && !m.readBy.includes(actorId)
+            ? { ...m, readBy: [...m.readBy, actorId] }
+            : m,
+        ),
+      }));
+
+      if (getConfiguredApiUrl()) {
+        enqueueRemoteMutation('markCustomerMessagesRead', { customerId });
+      } else {
+        await crmApi.markCustomerMessagesRead(customerId);
+        await get().hydrate(true);
+      }
+    },
+
+    saveTask: async (input) => {
+      const actorId = get().user?.id ?? '';
+      const now = new Date().toISOString();
+      const existing = input.id ? get().tasks.find((t) => t.id === input.id) : undefined;
+      const tempId = existing?.id ?? secureUid('tmp_tsk');
+      const assignedTo = input.assignedTo || actorId;
+      const optimistic: CustomerTask = {
+        id: tempId,
+        customerId: input.customerId || '',
+        title: input.title.trim(),
+        notes: input.notes,
+        dueAt: input.dueAt,
+        assignedTo,
+        notifyUsers: input.notifyUsers.length > 0 ? input.notifyUsers : [assignedTo],
+        completed: input.completed ?? existing?.completed ?? false,
+        completedAt: existing?.completedAt ?? '',
+        createdBy: existing?.createdBy ?? actorId,
+        createdAt: existing?.createdAt ?? now,
+      };
+      set((s) => ({ tasks: [optimistic, ...s.tasks.filter((t) => t.id !== tempId)] }));
+
+      const assignedOther = Boolean(input.assignedTo && actorId && input.assignedTo !== actorId);
+      get().pushToast(
+        'success',
+        assignedOther ? 'Görev atandı ve ekip üyesine bildirim gönderildi.' : 'Görev kaydedildi.',
+      );
+
+      if (getConfiguredApiUrl()) {
+        enqueueRemoteMutation(
+          'saveTask',
+          { ...input, id: existing ? existing.id : undefined } as unknown as Record<string, unknown>,
+          existing ? undefined : { tempId, entityKind: 'task' },
+        );
+      } else {
+        await crmApi.saveTask(input);
+        await get().hydrate(true);
+      }
+    },
+
+    toggleTask: async (id, completed) => {
+      const completedAt = completed ? new Date().toISOString() : '';
+      set((s) => ({
+        tasks: s.tasks.map((t) => (t.id === id ? { ...t, completed, completedAt } : t)),
+      }));
+
+      if (getConfiguredApiUrl()) {
+        enqueueRemoteMutation('toggleTask', { id, completed });
+      } else {
+        await crmApi.toggleTask(id, completed);
+        await get().hydrate(true);
+      }
+    },
+
+    deleteTask: async (id) => {
+      set((s) => ({ tasks: s.tasks.filter((t) => t.id !== id) }));
+
+      if (getConfiguredApiUrl()) {
+        enqueueRemoteMutation('deleteTask', { id });
+      } else {
+        await crmApi.deleteTask(id);
+        await get().hydrate(true);
+      }
+    },
+
+    saveCalendarEvent: async (input) => {
+      const actorId = get().user?.id ?? '';
+      const now = new Date().toISOString();
+      const existing = input.id ? get().calendarEvents.find((e) => e.id === input.id) : undefined;
+      const tempId = existing?.id ?? secureUid('tmp_cal');
+      const optimistic: CalendarEvent = {
+        ...input,
+        id: tempId,
+        createdBy: existing?.createdBy ?? actorId,
+        createdAt: existing?.createdAt ?? now,
+      };
+      set((s) => ({
+        calendarEvents: [optimistic, ...s.calendarEvents.filter((e) => e.id !== tempId)],
+      }));
+      get().pushToast('success', 'Takvim etkinliği kaydedildi ve seçili kişilere bildirildi.');
+
+      if (getConfiguredApiUrl()) {
+        enqueueRemoteMutation(
+          'saveCalendarEvent',
+          { ...input, id: existing ? existing.id : undefined } as unknown as Record<string, unknown>,
+          existing ? undefined : { tempId, entityKind: 'calendarEvent' },
+        );
+      } else {
+        await crmApi.saveCalendarEvent(input);
+        await get().hydrate(true);
+      }
+    },
+
+    deleteCalendarEvent: async (id) => {
+      set((s) => ({ calendarEvents: s.calendarEvents.filter((e) => e.id !== id) }));
+      get().pushToast('info', 'Takvim etkinliği silindi.');
+
+      if (getConfiguredApiUrl()) {
+        enqueueRemoteMutation('deleteCalendarEvent', { id });
+      } else {
+        await crmApi.deleteCalendarEvent(id);
+        await get().hydrate(true);
+      }
+    },
+
+    saveJournalEntry: async (input) => {
+      const actorId = get().user?.id ?? '';
+      const now = new Date().toISOString();
+      const existing = input.id
+        ? get().managementJournal.find((j) => j.id === input.id)
+        : undefined;
+      const tempId = existing?.id ?? secureUid('tmp_jrn');
+      const optimistic: ManagementJournalEntry = {
+        ...input,
+        id: tempId,
+        createdBy: existing?.createdBy ?? actorId,
+        createdAt: existing?.createdAt ?? now,
+        updatedAt: now,
+      };
+      set((s) => ({
+        managementJournal: [optimistic, ...s.managementJournal.filter((j) => j.id !== tempId)],
+      }));
+      get().pushToast('success', 'Yönetim Günlüğü kaydı kaydedildi.');
+
+      if (getConfiguredApiUrl()) {
+        enqueueRemoteMutation(
+          'saveJournalEntry',
+          { ...input, id: existing ? existing.id : undefined } as unknown as Record<string, unknown>,
+          existing ? undefined : { tempId, entityKind: 'journalEntry' },
+        );
+      } else {
+        await crmApi.saveJournalEntry(input);
+        await get().hydrate(true);
+      }
+    },
+
+    deleteJournalEntry: async (id) => {
+      set((s) => ({ managementJournal: s.managementJournal.filter((j) => j.id !== id) }));
+      get().pushToast('info', 'Günlük kaydı silindi.');
+
+      if (getConfiguredApiUrl()) {
+        enqueueRemoteMutation('deleteJournalEntry', { id });
+      } else {
+        await crmApi.deleteJournalEntry(id);
+        await get().hydrate(true);
+      }
+    },
+
+    markNotificationsRead: async (ids) => {
+      const actorId = get().user?.id;
+      if (!actorId) return;
+      set((s) => ({
+        notifications: s.notifications.map((n) => {
+          if (n.recipientUserId !== actorId) return n;
+          if (!ids || ids.includes(n.id)) return { ...n, read: true };
+          return n;
+        }),
+      }));
+
+      if (getConfiguredApiUrl()) {
+        enqueueRemoteMutation('markNotificationsRead', { ids });
+      } else {
+        await crmApi.markNotificationsRead(ids);
+        await get().hydrate(true);
+      }
+    },
+
+    importCustomersBatch: async (customers) => {
+      const res = await crmApi.importCustomersBatch(customers);
+      await get().hydrate(true, true);
+      get().pushToast('success', `${res.addedCount} yeni müşteri içeri aktarıldı.`);
+      return res;
+    },
+
+    triggerBackupNow: async () => {
+      const status = await crmApi.triggerBackupNow();
+      set({ backupStatus: status });
+      persistStateSnapshot(get());
+      get().pushToast('success', 'Yedekleme tamamlandı.');
+      return status;
+    },
+  };
+});

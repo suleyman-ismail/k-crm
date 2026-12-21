@@ -3,16 +3,24 @@ import {
   BellRing,
   CheckCircle2,
   CloudUpload,
+  Copy,
+  Dices,
   Download,
   ExternalLink,
+  Eye,
+  EyeOff,
   KeyRound,
   Link2,
+  Lock,
   LogOut,
   Shield,
   Smartphone,
   Sparkles,
   UserPlus,
+  X,
 } from 'lucide-react';
+import { Modal } from '@/components/ui/Modal/Modal';
+import { PasswordInput } from '@/components/ui/PasswordInput/PasswordInput';
 import { APP_VERSION, CHANGELOG_RELEASES, ROLE_LABELS } from '@/domain/constants';
 import { canAssignRole, canManageUsers } from '@/domain/permissions';
 import {
@@ -31,6 +39,29 @@ interface AdminSettingsViewProps {
   onInstallPwa: () => Promise<boolean>;
 }
 
+interface PendingInviteCard {
+  fullName: string;
+  username: string;
+  tempPassword: string;
+  mode: 'created' | 'reset';
+}
+
+function generateStrongPassword(length = 10): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#';
+  const bytes = new Uint8Array(length);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < length; i++) bytes[i] = (Date.now() + i * 37) % 256;
+  }
+  return Array.from(bytes, (b) => chars[b % chars.length]).join('');
+}
+
+function getAppShareUrl(): string {
+  if (typeof window === 'undefined') return 'https://suleyman-ismail.github.io/k-crm/';
+  return `${window.location.origin}${window.location.pathname}`;
+}
+
 export function AdminSettingsView({
   pushState,
   canInstallPwa,
@@ -43,6 +74,7 @@ export function AdminSettingsView({
   const createUser = useCrmStore((s) => s.createUser);
   const updateUser = useCrmStore((s) => s.updateUser);
   const resetUserPassword = useCrmStore((s) => s.resetUserPassword);
+  const changePassword = useCrmStore((s) => s.changePassword);
   const triggerBackupNow = useCrmStore((s) => s.triggerBackupNow);
   const logout = useCrmStore((s) => s.logout);
   const pushToast = useCrmStore((s) => s.pushToast);
@@ -57,11 +89,64 @@ export function AdminSettingsView({
   const [newRole, setNewRole] = useState<UserRole>('SALES');
   const [newCanViewCosts, setNewCanViewCosts] = useState(false);
   const [userFormErr, setUserFormErr] = useState('');
+  const [creatingUser, setCreatingUser] = useState(false);
+
+  // Ephemeral in-memory invite card shown right after user creation or password reset
+  const [inviteCard, setInviteCard] = useState<PendingInviteCard | null>(null);
+  const [showInvitePwd, setShowInvitePwd] = useState(false);
+
+  // Clean modal for resetting another user's password (replaces window.prompt)
+  const [resetModalUser, setResetModalUser] = useState<{
+    id: string;
+    fullName: string;
+    username: string;
+  } | null>(null);
+  const [resetNewPassword, setResetNewPassword] = useState('');
+  const [resetErr, setResetErr] = useState('');
+  const [resettingPwd, setResettingPwd] = useState(false);
+
+  // Own password change form (available to every signed-in user)
+  const [currentPwd, setCurrentPwd] = useState('');
+  const [ownNewPwd, setOwnNewPwd] = useState('');
+  const [ownConfirmPwd, setOwnConfirmPwd] = useState('');
+  const [ownPwdErr, setOwnPwdErr] = useState('');
+  const [changingOwnPwd, setChangingOwnPwd] = useState(false);
 
   // Drive Apps Script connection
   const [gasUrl, setGasUrl] = useState(() => getConfiguredApiUrl());
   const [testingUrl, setTestingUrl] = useState(false);
   const [backingUp, setBackingUp] = useState(false);
+
+  const copyToClipboard = async (text: string, successMessage: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      pushToast('success', successMessage);
+    } catch {
+      pushToast('error', 'Panoya kopyalanamadı; metni elle kopyalayabilirsiniz.');
+    }
+  };
+
+  const handleCopyInvite = async (card: PendingInviteCard) => {
+    const appUrl = getAppShareUrl();
+    const text = [
+      `Kadnar Group — K CRM Giriş Bilgileriniz (${card.fullName})`,
+      `Uygulama Linki: ${appUrl}`,
+      `Kullanıcı Adı: ${card.username}`,
+      `Geçici Parola: ${card.tempPassword}`,
+      'Not: İlk girişinizden sonra Ayarlar > Parola Değiştir bölümünden kendi parolanızı belirleyebilirsiniz.',
+    ].join('\n');
+    await copyToClipboard(text, `${card.fullName} için giriş linki ve bilgileri kopyalandı.`);
+  };
+
+  const handleCopyQuickLink = async (fullName: string, username: string) => {
+    const appUrl = getAppShareUrl();
+    const text = [
+      `Kadnar Group — K CRM (${fullName})`,
+      `Uygulama Linki: ${appUrl}`,
+      `Kullanıcı Adı: ${username}`,
+    ].join('\n');
+    await copyToClipboard(text, `${fullName} için K CRM giriş linki kopyalandı.`);
+  };
 
   const handleCreateUser = async (e: FormEvent) => {
     e.preventDefault();
@@ -78,8 +163,16 @@ export function AdminSettingsView({
       setUserFormErr(parsed.error.issues[0]?.message ?? 'Bilgileri kontrol edin.');
       return;
     }
+    setCreatingUser(true);
     try {
       await createUser(parsed.data);
+      setInviteCard({
+        fullName: parsed.data.fullName,
+        username: parsed.data.username,
+        tempPassword: parsed.data.password,
+        mode: 'created',
+      });
+      setShowInvitePwd(false);
       setNewUsername('');
       setNewPassword('');
       setNewFullName('');
@@ -88,13 +181,60 @@ export function AdminSettingsView({
       setNewCanViewCosts(false);
     } catch (err) {
       setUserFormErr(err instanceof Error ? err.message : 'Kullanıcı oluşturulamadı.');
+    } finally {
+      setCreatingUser(false);
     }
   };
 
-  const handleResetPwd = async (id: string, name: string) => {
-    const pwd = window.prompt(`${name} için yeni parolayı girin (en az 6 karakter):`);
-    if (!pwd || pwd.length < 6) return;
-    await resetUserPassword(id, pwd);
+  const handleSubmitResetPwd = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!resetModalUser) return;
+    setResetErr('');
+    if (resetNewPassword.length < 6) {
+      setResetErr('Yeni parola en az 6 karakter olmalıdır.');
+      return;
+    }
+    setResettingPwd(true);
+    try {
+      await resetUserPassword(resetModalUser.id, resetNewPassword);
+      setInviteCard({
+        fullName: resetModalUser.fullName,
+        username: resetModalUser.username,
+        tempPassword: resetNewPassword,
+        mode: 'reset',
+      });
+      setShowInvitePwd(false);
+      setResetModalUser(null);
+      setResetNewPassword('');
+    } catch (err) {
+      setResetErr(err instanceof Error ? err.message : 'Parola sıfırlanamadı.');
+    } finally {
+      setResettingPwd(false);
+    }
+  };
+
+  const handleChangeOwnPassword = async (e: FormEvent) => {
+    e.preventDefault();
+    setOwnPwdErr('');
+    if (ownNewPwd.length < 6) {
+      setOwnPwdErr('Yeni parola en az 6 karakter olmalıdır.');
+      return;
+    }
+    if (ownNewPwd !== ownConfirmPwd) {
+      setOwnPwdErr('Yeni parola ve tekrarı eşleşmiyor.');
+      return;
+    }
+    setChangingOwnPwd(true);
+    try {
+      await changePassword(currentPwd, ownNewPwd);
+      setCurrentPwd('');
+      setOwnNewPwd('');
+      setOwnConfirmPwd('');
+    } catch (err) {
+      setOwnPwdErr(err instanceof Error ? err.message : 'Parola değiştirilemedi.');
+    } finally {
+      setChangingOwnPwd(false);
+    }
   };
 
   const handleSaveGasUrl = async () => {
@@ -164,7 +304,7 @@ export function AdminSettingsView({
 
       {/* Team & Role Management (Admin / Super Admin Only) */}
       {isAdmin && (
-        <section className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 space-y-4">
+        <section className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
           <div className="flex items-center gap-2">
             <Shield className="h-5 w-5 text-[#F39211]" />
             <div>
@@ -177,10 +317,74 @@ export function AdminSettingsView({
             </div>
           </div>
 
-          <form onSubmit={handleCreateUser} className="rounded-xl bg-zinc-50 p-4 dark:bg-zinc-950 space-y-3">
-            <p className="inline-flex items-center gap-1.5 text-xs font-bold text-zinc-800 dark:text-zinc-200">
-              <UserPlus className="h-4 w-4 text-[#F39211]" /> Yeni Ekip Üyesi Ekle
-            </p>
+          {inviteCard && (
+            <div className="rounded-xl border border-emerald-300 bg-emerald-50/90 p-4 text-xs dark:border-emerald-800 dark:bg-emerald-950/40 space-y-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="font-bold text-emerald-950 dark:text-emerald-200">
+                    {inviteCard.mode === 'created'
+                      ? `${inviteCard.fullName} oluşturuldu — Giriş Daveti Hazır`
+                      : `${inviteCard.fullName} parolası sıfırlandı — Güncel Giriş Bilgileri`}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-emerald-800 dark:text-emerald-300">
+                    Tek tıkla kopyalayıp WhatsApp veya e-posta ile iletebilirsiniz. Bu kart kapatıldığında geçici parola tekrar gösterilmez.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setInviteCard(null)}
+                  aria-label="Davet kartını kapat"
+                  className="flex h-7 w-7 items-center justify-center rounded-lg text-emerald-800 hover:bg-emerald-100 dark:text-emerald-200 dark:hover:bg-emerald-900"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center gap-3 rounded-lg bg-white/80 px-3 py-2 text-[11px] dark:bg-zinc-900/80">
+                <span>
+                  Kullanıcı: <strong>@{inviteCard.username}</strong>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  Parola:{' '}
+                  <strong className="font-mono">
+                    {showInvitePwd ? inviteCard.tempPassword : '••••••••'}
+                  </strong>
+                  <button
+                    type="button"
+                    onClick={() => setShowInvitePwd((v) => !v)}
+                    aria-label={showInvitePwd ? 'Geçici parolayı gizle' : 'Geçici parolayı göster'}
+                    className="rounded p-0.5 text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white"
+                  >
+                    {showInvitePwd ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                  </button>
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleCopyInvite(inviteCard)}
+                  className="kcrm-orange-btn inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs"
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                  Giriş Linkini ve Bilgileri Kopyala
+                </button>
+              </div>
+            </div>
+          )}
+
+          <form onSubmit={handleCreateUser} className="space-y-3 rounded-xl bg-zinc-50 p-4 dark:bg-zinc-950">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="inline-flex items-center gap-1.5 text-xs font-bold text-zinc-800 dark:text-zinc-200">
+                <UserPlus className="h-4 w-4 text-[#F39211]" /> Yeni Ekip Üyesi Ekle
+              </p>
+              <button
+                type="button"
+                onClick={() => setNewPassword(generateStrongPassword(10))}
+                className="inline-flex items-center gap-1 rounded-lg border border-zinc-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              >
+                <Dices className="h-3.5 w-3.5 text-[#F39211]" />
+                Güçlü Parola Üret
+              </button>
+            </div>
             <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
               <input
                 type="text"
@@ -188,6 +392,7 @@ export function AdminSettingsView({
                 value={newFullName}
                 onChange={(e) => setNewFullName(e.target.value)}
                 placeholder="Ad Soyad *"
+                aria-label="Yeni kullanıcı ad soyad"
                 className="rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs dark:border-zinc-700 dark:bg-zinc-900"
               />
               <input
@@ -196,21 +401,23 @@ export function AdminSettingsView({
                 value={newUsername}
                 onChange={(e) => setNewUsername(e.target.value)}
                 placeholder="Kullanıcı adı * (örn. ahmet)"
+                aria-label="Yeni kullanıcı adı"
                 className="rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs dark:border-zinc-700 dark:bg-zinc-900"
               />
-              <input
-                type="password"
-                required
+              <PasswordInput
                 value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
+                onChange={setNewPassword}
+                required
+                autoComplete="new-password"
                 placeholder="Başlangıç Parolası * (en az 6)"
-                className="rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs dark:border-zinc-700 dark:bg-zinc-900"
+                ariaLabel="Başlangıç Parolası"
               />
               <input
                 type="email"
                 value={newEmail}
                 onChange={(e) => setNewEmail(e.target.value)}
                 placeholder="E-posta (hatırlatmalar için)"
+                aria-label="Yeni kullanıcı e-posta"
                 className="rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs dark:border-zinc-700 dark:bg-zinc-900"
               />
               <select
@@ -236,8 +443,12 @@ export function AdminSettingsView({
             </div>
             {userFormErr && <p className="text-xs font-semibold text-rose-600">{userFormErr}</p>}
             <div className="flex justify-end">
-              <button type="submit" className="kcrm-orange-btn rounded-xl px-4 py-2 text-xs">
-                Kullanıcıyı Oluştur
+              <button
+                type="submit"
+                disabled={creatingUser}
+                className="kcrm-orange-btn rounded-xl px-4 py-2 text-xs disabled:opacity-60"
+              >
+                {creatingUser ? 'Oluşturuluyor...' : 'Kullanıcıyı Oluştur'}
               </button>
             </div>
           </form>
@@ -259,62 +470,131 @@ export function AdminSettingsView({
                   </p>
                 </div>
 
-                {u.role !== 'SUPER_ADMIN' && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <select
-                      aria-label={`${u.fullName} rolünü değiştir`}
-                      value={u.role}
-                      onChange={(e) =>
-                        void updateUser({
-                          id: u.id,
-                          role: e.target.value as UserRole,
-                          canViewCosts: e.target.value === 'ADMIN' ? true : u.canViewCosts,
-                        })
-                      }
-                      className="rounded-lg border border-zinc-300 bg-white px-2 py-1 text-xs font-semibold dark:border-zinc-700 dark:bg-zinc-950"
-                    >
-                      {canAssignRole(user, 'ADMIN') && <option value="ADMIN">Admin</option>}
-                      <option value="SALES">Satış</option>
-                      <option value="VIEWER">İzleyici</option>
-                    </select>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyQuickLink(u.fullName, u.username)}
+                    aria-label={`${u.fullName} için giriş linkini kopyala`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-zinc-300 px-2.5 py-1 text-[11px] font-semibold hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    Davet Linki
+                  </button>
 
-                    {u.role !== 'ADMIN' && (
+                  {u.role !== 'SUPER_ADMIN' && (
+                    <>
+                      <select
+                        aria-label={`${u.fullName} rolünü değiştir`}
+                        value={u.role}
+                        onChange={(e) =>
+                          void updateUser({
+                            id: u.id,
+                            role: e.target.value as UserRole,
+                            canViewCosts: e.target.value === 'ADMIN' ? true : u.canViewCosts,
+                          })
+                        }
+                        className="rounded-lg border border-zinc-300 bg-white px-2 py-1 text-xs font-semibold dark:border-zinc-700 dark:bg-zinc-950"
+                      >
+                        {canAssignRole(user, 'ADMIN') && <option value="ADMIN">Admin</option>}
+                        <option value="SALES">Satış</option>
+                        <option value="VIEWER">İzleyici</option>
+                      </select>
+
+                      {u.role !== 'ADMIN' && (
+                        <button
+                          type="button"
+                          onClick={() => void updateUser({ id: u.id, canViewCosts: !u.canViewCosts })}
+                          className="rounded-lg border border-zinc-300 px-2.5 py-1 text-[11px] font-semibold hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                        >
+                          {u.canViewCosts ? 'Maliyeti Gizle' : 'Maliyet İzni Ver'}
+                        </button>
+                      )}
+
                       <button
                         type="button"
-                        onClick={() => void updateUser({ id: u.id, canViewCosts: !u.canViewCosts })}
+                        onClick={() => {
+                          setResetErr('');
+                          setResetNewPassword('');
+                          setResetModalUser({ id: u.id, fullName: u.fullName, username: u.username });
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-zinc-300 px-2.5 py-1 text-[11px] font-semibold hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                      >
+                        <KeyRound className="h-3.5 w-3.5" />
+                        Şifre Sıfırla
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => void updateUser({ id: u.id, active: !u.active })}
                         className="rounded-lg border border-zinc-300 px-2.5 py-1 text-[11px] font-semibold hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
                       >
-                        {u.canViewCosts ? 'Maliyeti Gizle' : 'Maliyet İzni Ver'}
+                        {u.active ? 'Dondur' : 'Aktifleştir'}
                       </button>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => void handleResetPwd(u.id, u.fullName)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-zinc-300 px-2.5 py-1 text-[11px] font-semibold hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
-                    >
-                      <KeyRound className="h-3.5 w-3.5" />
-                      Şifre Sıfırla
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => void updateUser({ id: u.id, active: !u.active })}
-                      className="rounded-lg border border-zinc-300 px-2.5 py-1 text-[11px] font-semibold hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
-                    >
-                      {u.active ? 'Dondur' : 'Aktifleştir'}
-                    </button>
-                  </div>
-                )}
+                    </>
+                  )}
+                </div>
               </div>
             ))}
           </div>
         </section>
       )}
 
+      {/* Own Password Change (All Signed-In Users) */}
+      <section className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="flex items-center gap-2">
+          <Lock className="h-5 w-5 text-[#F39211]" />
+          <div>
+            <h2 className="text-sm font-bold text-zinc-900 dark:text-white">
+              Kendi Parolamı Değiştir
+            </h2>
+            <p className="text-xs text-zinc-500">
+              Parolanızı değiştirdiğinizde güvenlik gereği diğer cihazlardaki oturumlarınız otomatik kapanır.
+            </p>
+          </div>
+        </div>
+        <form onSubmit={handleChangeOwnPassword} className="grid gap-2.5 sm:grid-cols-3">
+          <PasswordInput
+            value={currentPwd}
+            onChange={setCurrentPwd}
+            required
+            autoComplete="current-password"
+            placeholder="Mevcut Parola *"
+            ariaLabel="Mevcut Parola"
+          />
+          <PasswordInput
+            value={ownNewPwd}
+            onChange={setOwnNewPwd}
+            required
+            autoComplete="new-password"
+            placeholder="Yeni Parola * (en az 6)"
+            ariaLabel="Yeni Parola"
+          />
+          <PasswordInput
+            value={ownConfirmPwd}
+            onChange={setOwnConfirmPwd}
+            required
+            autoComplete="new-password"
+            placeholder="Yeni Parola (Tekrar) *"
+            ariaLabel="Yeni Parola Tekrar"
+          />
+          {ownPwdErr && (
+            <p className="sm:col-span-3 text-xs font-semibold text-rose-600">{ownPwdErr}</p>
+          )}
+          <div className="sm:col-span-3 flex justify-end">
+            <button
+              type="submit"
+              disabled={changingOwnPwd}
+              className="rounded-xl bg-[#1D1D1D] px-4 py-2 text-xs font-bold text-white hover:bg-zinc-800 disabled:opacity-60"
+            >
+              {changingOwnPwd ? 'Güncelleniyor...' : 'Parolamı Güncelle'}
+            </button>
+          </div>
+        </form>
+      </section>
+
       {/* Mobile PWA Install & Lock-Screen Push Notifications */}
       <div className="grid gap-4 lg:grid-cols-2">
-        <section className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 space-y-3">
+        <section className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
           <div className="flex items-center gap-2">
             <Smartphone className="h-5 w-5 text-[#F39211]" />
             <h2 className="text-sm font-bold text-zinc-900 dark:text-white">
@@ -344,7 +624,7 @@ export function AdminSettingsView({
             )}
           </div>
 
-          <div className="rounded-xl bg-zinc-50 p-3 text-xs text-zinc-700 dark:bg-zinc-950 dark:text-zinc-300 space-y-1">
+          <div className="space-y-1 rounded-xl bg-zinc-50 p-3 text-xs text-zinc-700 dark:bg-zinc-950 dark:text-zinc-300">
             <p className="font-bold text-zinc-900 dark:text-white">
               iPhone (iOS) Kurulum &amp; Bildirim Adımları:
             </p>
@@ -354,7 +634,7 @@ export function AdminSettingsView({
         </section>
 
         {/* Google Drive Sync & Automatic Nightly Backup */}
-        <section className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 space-y-3">
+        <section className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
           <div className="flex items-center gap-2">
             <CloudUpload className="h-5 w-5 text-emerald-600" />
             <h2 className="text-sm font-bold text-zinc-900 dark:text-white">
@@ -362,7 +642,7 @@ export function AdminSettingsView({
             </h2>
           </div>
 
-          <div className="rounded-xl bg-zinc-50 p-3 text-xs dark:bg-zinc-950 space-y-1">
+          <div className="space-y-1 rounded-xl bg-zinc-50 p-3 text-xs dark:bg-zinc-950">
             <p className="font-semibold text-zinc-800 dark:text-zinc-200">
               Plan: {backupStatus.autoSchedule}
             </p>
@@ -425,7 +705,7 @@ export function AdminSettingsView({
       </div>
 
       {/* Changelog History */}
-      <section className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 space-y-3">
+      <section className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
         <div className="flex items-center gap-2">
           <Sparkles className="h-4 w-4 text-[#F39211]" />
           <h2 className="text-sm font-bold text-zinc-900 dark:text-white">
@@ -433,7 +713,7 @@ export function AdminSettingsView({
           </h2>
         </div>
         {CHANGELOG_RELEASES.map((rel) => (
-          <div key={rel.version} className="rounded-xl bg-zinc-50 p-3.5 dark:bg-zinc-950 space-y-2">
+          <div key={rel.version} className="space-y-2 rounded-xl bg-zinc-50 p-3.5 dark:bg-zinc-950">
             <div className="flex items-center justify-between text-xs">
               <span className="font-bold text-zinc-900 dark:text-white">{rel.title}</span>
               <span className="text-zinc-500">{rel.releasedAt}</span>
@@ -449,6 +729,57 @@ export function AdminSettingsView({
           </div>
         ))}
       </section>
+
+      {/* Reset User Password Modal */}
+      <Modal
+        open={Boolean(resetModalUser)}
+        onClose={() => setResetModalUser(null)}
+        title={resetModalUser ? `${resetModalUser.fullName} — Şifre Sıfırla` : 'Şifre Sıfırla'}
+        subtitle="Kullanıcının mevcut cihaz oturumları kapatılır ve yeni geçici parola tanımlanır."
+        maxWidthClass="max-w-md"
+      >
+        <form onSubmit={handleSubmitResetPwd} className="space-y-3.5">
+          <div className="flex items-center justify-between">
+            <label htmlFor="reset-user-pwd" className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+              Yeni Parola (en az 6 karakter)
+            </label>
+            <button
+              type="button"
+              onClick={() => setResetNewPassword(generateStrongPassword(10))}
+              className="inline-flex items-center gap-1 rounded-lg border border-zinc-300 px-2 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            >
+              <Dices className="h-3.5 w-3.5 text-[#F39211]" />
+              Parola Üret
+            </button>
+          </div>
+          <PasswordInput
+            id="reset-user-pwd"
+            value={resetNewPassword}
+            onChange={setResetNewPassword}
+            required
+            autoComplete="new-password"
+            placeholder="Yeni geçici parola..."
+            ariaLabel="Sıfırlanacak kullanıcı için yeni parola"
+          />
+          {resetErr && <p className="text-xs font-semibold text-rose-600">{resetErr}</p>}
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setResetModalUser(null)}
+              className="rounded-xl border border-zinc-300 px-4 py-2 text-xs font-semibold text-zinc-700 dark:border-zinc-700 dark:text-zinc-300"
+            >
+              Vazgeç
+            </button>
+            <button
+              type="submit"
+              disabled={resettingPwd}
+              className="kcrm-orange-btn rounded-xl px-4 py-2 text-xs disabled:opacity-60"
+            >
+              {resettingPwd ? 'Sıfırlanıyor...' : 'Parolayı Sıfırla'}
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

@@ -3,7 +3,7 @@ import { FileDown, Lock, Plus, Trash2 } from 'lucide-react';
 import { PRICING_UNITS } from '@/domain/constants';
 import { calculatePricingSummary, convertToEur, formatMoney } from '@/domain/pricing';
 import { canViewCosts, canWrite } from '@/domain/permissions';
-import { generateBrandedQuotePdf, type QuoteLanguage } from '@/domain/pdfQuote';
+import type { QuoteLanguage } from '@/domain/pdfQuote';
 import { useCrmStore } from '@/store/useCrmStore';
 import type { CurrencyCode, Customer, PricingUnit } from '@/types/crm';
 
@@ -72,6 +72,7 @@ export function PricingQuotePanel({ customer }: PricingQuotePanelProps) {
   const handleGeneratePdf = async () => {
     setGeneratingPdf(true);
     try {
+      const { generateBrandedQuotePdf } = await import('@/domain/pdfQuote');
       const pdf = await generateBrandedQuotePdf({
         customer,
         pricingItems: items,

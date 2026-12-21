@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary/ErrorBoundary';
 import { NotificationsDrawer } from '@/components/ui/NotificationsDrawer/NotificationsDrawer';
+import { QuickSearchModal } from '@/components/ui/QuickSearchModal/QuickSearchModal';
 import { ToastStack } from '@/components/ui/ToastStack/ToastStack';
 import { WhatsNewModal } from '@/components/ui/WhatsNewModal/WhatsNewModal';
 import { getConfiguredApiUrl } from '@/data/apiClient';
@@ -30,6 +31,9 @@ export function App() {
   const setNewCustomerModalOpen = useCrmStore((s) => s.setNewCustomerModalOpen);
   const openCustomer = useCrmStore((s) => s.openCustomer);
   const setActiveTab = useCrmStore((s) => s.setActiveTab);
+  const setQuickSearchOpen = useCrmStore((s) => s.setQuickSearchOpen);
+  const setOnlineStatus = useCrmStore((s) => s.setOnlineStatus);
+  const flushPendingQueue = useCrmStore((s) => s.flushPendingQueue);
   const vapidPublicKey = useCrmStore((s) => s.vapidPublicKey);
   const hydrate = useCrmStore((s) => s.hydrate);
 
@@ -45,16 +49,70 @@ export function App() {
     void hydrate();
   }, [hydrate]);
 
-  // Background polling when connected to live Google Apps Script so team messages/notifs stay fresh
+  // Global Cmd/Ctrl + K Quick Search shortcut
+  useEffect(() => {
+    if (!user) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setQuickSearchOpen(!useCrmStore.getState().quickSearchOpen);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [user, setQuickSearchOpen]);
+
+  // Online / Offline listeners for automatic background queue flushing
+  useEffect(() => {
+    const handleOnline = () => setOnlineStatus(true);
+    const handleOffline = () => setOnlineStatus(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [setOnlineStatus]);
+
+  // Visibility-aware smart delta polling: pauses completely when tab is hidden, syncs instantly on return
   useEffect(() => {
     if (!user || !getConfiguredApiUrl()) return;
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        void hydrate(true);
+    let timer: number | null = null;
+
+    const startPolling = () => {
+      if (timer !== null) return;
+      timer = window.setInterval(() => {
+        if (document.visibilityState === 'visible') {
+          void hydrate(true);
+        }
+      }, 20000);
+    };
+
+    const stopPolling = () => {
+      if (timer !== null) {
+        window.clearInterval(timer);
+        timer = null;
       }
-    }, 20000);
-    return () => window.clearInterval(timer);
-  }, [user, hydrate]);
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void flushPendingQueue().then(() => hydrate(true));
+        startPolling();
+      } else {
+        stopPolling();
+      }
+    };
+
+    if (document.visibilityState === 'visible') {
+      startPolling();
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      stopPolling();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [user, hydrate, flushPendingQueue]);
 
   // Handle Service Worker deep-link navigation when user taps a phone Push notification
   useEffect(() => {
@@ -140,6 +198,7 @@ export function App() {
         onClose={() => setNewCustomerModalOpen(false)}
       />
       <ExcelImportModal open={excelImportOpen} onClose={() => setExcelImportOpen(false)} />
+      <QuickSearchModal />
       <NotificationsDrawer />
       <ToastStack />
     </ErrorBoundary>

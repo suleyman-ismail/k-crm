@@ -760,4 +760,173 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
     });
     expect(dlForged.ok).toBe(false);
   });
+
+  it('v1.2.0: supports fast ping, warmup, delta bootstrap, role-change cache invalidation, and other-session revocation on password change', () => {
+    const { ctx } = createGasHarness();
+    const setup = ctx.setupKCRM as (u: string, p: string, f: string, e: string) => unknown;
+    setup('boss', 'BossStrong#2026', 'Patron', 'boss@kadnargroup.com');
+
+    // Fast ping works without auth
+    const pingRes = callDoPost(ctx, { action: 'ping' });
+    expect(pingRes.ok).toBe(true);
+    expect((pingRes.data as { pong: boolean; version: string }).pong).toBe(true);
+    expect((pingRes.data as { version: string }).version).toBe('1.2.0');
+
+    // Warmup trigger handler works cleanly
+    const warmup = (ctx.warmupKCRM as () => { ok: boolean; rev: number })();
+    expect(warmup.ok).toBe(true);
+    expect(warmup.rev).toBeGreaterThanOrEqual(1);
+
+    // Login on two separate devices
+    const loginA = callDoPost(ctx, {
+      action: 'login',
+      payload: { username: 'boss', password: 'BossStrong#2026', deviceLabel: 'Desktop' },
+    }).data as { token: string };
+    const loginB = callDoPost(ctx, {
+      action: 'login',
+      payload: { username: 'boss', password: 'BossStrong#2026', deviceLabel: 'Phone' },
+    }).data as { token: string };
+
+    // Full bootstrap returns version + domainVersions + roleKey
+    const fullBoot = callDoPost(ctx, { action: 'bootstrap', token: loginA.token }).data as {
+      unchanged: boolean;
+      partial: boolean;
+      version: number;
+      domainVersions: Record<string, number>;
+      roleKey: string;
+      customers: unknown[];
+      tasks: unknown[];
+    };
+    expect(fullBoot.unchanged).toBe(false);
+    expect(fullBoot.partial).toBe(false);
+    expect(fullBoot.version).toBeGreaterThanOrEqual(1);
+
+    // Second bootstrap with same version & roleKey -> unchanged: true (fast cache path)
+    const unchangedBoot = callDoPost(ctx, {
+      action: 'bootstrap',
+      token: loginA.token,
+      payload: {
+        clientVersion: fullBoot.version,
+        clientDomains: fullBoot.domainVersions,
+        clientRoleKey: fullBoot.roleKey,
+      },
+    }).data as { unchanged: boolean; customers?: unknown[] };
+    expect(unchangedBoot.unchanged).toBe(true);
+    expect(unchangedBoot.customers).toBeUndefined();
+
+    // Mutate only tasks -> delta bootstrap returns partial: true with tasks but omits unchanged customers/pricingItems
+    const taskRes = callDoPost(ctx, {
+      action: 'saveTask',
+      token: loginA.token,
+      payload: { title: 'Delta test görevi', notes: '', dueAt: '', assignedTo: '', notifyUsers: [] },
+    });
+    expect(taskRes.ok).toBe(true);
+
+    const deltaBoot = callDoPost(ctx, {
+      action: 'bootstrap',
+      token: loginA.token,
+      payload: {
+        clientVersion: fullBoot.version,
+        clientDomains: fullBoot.domainVersions,
+        clientRoleKey: fullBoot.roleKey,
+      },
+    }).data as {
+      unchanged: boolean;
+      partial: boolean;
+      version: number;
+      tasks?: Array<{ title: string }>;
+      customers?: unknown[];
+      pricingItems?: unknown[];
+    };
+    expect(deltaBoot.unchanged).toBe(false);
+    expect(deltaBoot.partial).toBe(true);
+    expect(deltaBoot.version).toBeGreaterThan(fullBoot.version);
+    expect(deltaBoot.tasks?.some((t) => t.title === 'Delta test görevi')).toBe(true);
+    expect(deltaBoot.customers).toBeUndefined();
+    expect(deltaBoot.pricingItems).toBeUndefined();
+
+    // Role / cost-permission downgrade must immediately invalidate cached roleKey & strip costs
+    const salesUser = callDoPost(ctx, {
+      action: 'createUser',
+      token: loginA.token,
+      payload: {
+        username: 'satis_delta',
+        password: 'SalesStrong#2026',
+        fullName: 'Satış Delta',
+        email: 'sd@kadnargroup.com',
+        role: 'SALES',
+        canViewCosts: true,
+      },
+    }).data as { id: string };
+    const cus = callDoPost(ctx, {
+      action: 'createCustomer',
+      token: loginA.token,
+      payload: { companyName: 'Nordic Prefab', phone: '+46123456', country: 'İsveç' },
+    }).data as { id: string };
+    callDoPost(ctx, {
+      action: 'savePricingItem',
+      token: loginA.token,
+      payload: {
+        customerId: cus.id,
+        itemName: 'Sandviç Panel',
+        unit: 'm²',
+        quantity: 10,
+        supplierName: 'Gizli Tedarikçi',
+        costPrice: 25,
+        costCurrency: 'EUR',
+        sellPrice: 45,
+        sellCurrency: 'EUR',
+      },
+    });
+    const salesLogin = callDoPost(ctx, {
+      action: 'login',
+      payload: { username: 'satis_delta', password: 'SalesStrong#2026' },
+    }).data as { token: string };
+    const salesBoot1 = callDoPost(ctx, { action: 'bootstrap', token: salesLogin.token }).data as {
+      version: number;
+      domainVersions: Record<string, number>;
+      roleKey: string;
+      pricingItems: Array<{ costPrice?: number }>;
+    };
+    expect(salesBoot1.pricingItems[0].costPrice).toBe(25);
+
+    // Revoke cost viewing right -> sales client sending stale roleKey MUST get full stripped bootstrap
+    callDoPost(ctx, {
+      action: 'updateUser',
+      token: loginA.token,
+      payload: { id: salesUser.id, role: 'SALES', canViewCosts: false, active: true },
+    });
+    const salesBoot2 = callDoPost(ctx, {
+      action: 'bootstrap',
+      token: salesLogin.token,
+      payload: {
+        clientVersion: salesBoot1.version,
+        clientDomains: salesBoot1.domainVersions,
+        clientRoleKey: salesBoot1.roleKey,
+      },
+    }).data as {
+      unchanged: boolean;
+      partial: boolean;
+      pricingItems: Array<{ costPrice?: number; supplierName?: string }>;
+    };
+    expect(salesBoot2.unchanged).toBe(false);
+    expect(salesBoot2.partial).toBe(false);
+    expect(salesBoot2.pricingItems[0].costPrice).toBeUndefined();
+    expect(salesBoot2.pricingItems[0].supplierName).toBeUndefined();
+
+    // Changing own password on Device A revokes Device B's session while keeping Device A valid
+    const chgRes = callDoPost(ctx, {
+      action: 'changePassword',
+      token: loginA.token,
+      payload: { currentPassword: 'BossStrong#2026', newPassword: 'BossNewStrong#2027' },
+    });
+    expect(chgRes.ok).toBe(true);
+
+    const deviceACheck = callDoPost(ctx, { action: 'bootstrap', token: loginA.token });
+    expect(deviceACheck.ok).toBe(true);
+
+    const deviceBCheck = callDoPost(ctx, { action: 'bootstrap', token: loginB.token });
+    expect(deviceBCheck.ok).toBe(false);
+    expect(deviceBCheck.code).toBe('UNAUTHORIZED');
+  });
 });

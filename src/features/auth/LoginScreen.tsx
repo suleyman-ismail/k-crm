@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from 'react';
-import { Eye, EyeOff, Link2, Lock, ShieldCheck, User, CheckCircle2 } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link2, ShieldCheck, User, CheckCircle2 } from 'lucide-react';
+import { PasswordInput } from '@/components/ui/PasswordInput/PasswordInput';
 import {
   crmApi,
   getConfiguredApiUrl,
@@ -23,9 +24,13 @@ export function LoginScreen() {
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  // Silently wake up Google Apps Script container while user types credentials
+  useEffect(() => {
+    void crmApi.ping();
+  }, []);
 
   const handleSaveConnection = async () => {
     setError('');
@@ -192,27 +197,16 @@ export function LoginScreen() {
               >
                 Parola
               </label>
-              <div className="relative">
-                <Lock className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
-                <input
-                  id="login-password"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete={firstRun ? 'new-password' : 'current-password'}
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full rounded-xl border border-zinc-700 bg-zinc-950 py-2.5 ps-10 pe-11 text-sm text-white placeholder:text-zinc-500 focus:border-[#F39211] focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  aria-label={showPassword ? 'Parolayı gizle' : 'Parolayı göster'}
-                  className="absolute end-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-zinc-400 hover:text-white"
-                >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
+              <PasswordInput
+                id="login-password"
+                value={password}
+                onChange={setPassword}
+                required
+                showLockIcon
+                variant="dark"
+                autoComplete={firstRun ? 'new-password' : 'current-password'}
+                placeholder="••••••••"
+              />
             </div>
 
             {error && (

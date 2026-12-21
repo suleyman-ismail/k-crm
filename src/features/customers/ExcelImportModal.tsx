@@ -1,7 +1,7 @@
 import { useState, type ChangeEvent } from 'react';
 import { AlertCircle, CheckCircle2, FileSpreadsheet, Upload } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal/Modal';
-import { parseExcelOrCsvFile, type ParsedImportCustomer } from '@/domain/excelImport';
+import type { ParsedImportCustomer } from '@/domain/excelImport';
 import { useCrmStore } from '@/store/useCrmStore';
 
 interface ExcelImportModalProps {
@@ -24,6 +24,7 @@ export function ExcelImportModal({ open, onClose }: ExcelImportModalProps) {
     setError('');
     setFileName(file.name);
     try {
+      const { parseExcelOrCsvFile } = await import('@/domain/excelImport');
       const parsed = await parseExcelOrCsvFile(file, customers);
       if (parsed.length === 0) {
         setError('Dosyada içe aktarılacak firma veya müşteri satırı bulunamadı.');
