@@ -142,7 +142,7 @@ const ALLOWED_UPLOAD_MIME_TYPES = [
 let _entropyCounter = 0;
 
 const SHEET_SCHEMAS = {
-  users: ['id', 'username', 'passwordHash', 'salt', 'fullName', 'email', 'role', 'canViewCosts', 'active', 'createdAt'],
+  users: ['id', 'username', 'passwordHash', 'salt', 'fullName', 'email', 'role', 'canViewCosts', 'active', 'createdAt', 'phone'],
   sessions: ['tokenHash', 'userId', 'expiresAt', 'deviceLabel', 'createdAt'],
   push_subscriptions: ['id', 'userId', 'endpoint', 'p256dh', 'auth', 'updatedAt'],
   customers: ['id', 'companyName', 'contactName', 'phone', 'email', 'country', 'city', 'address', 'productGroup', 'stage', 'rejectionReason', 'includesInstallation', 'assignedTo', 'driveFolderId', 'driveFolderUrl', 'createdBy', 'createdAt', 'updatedAt', 'tagsJson'],
@@ -741,6 +741,7 @@ function handleCreateUser_(ss, actor, payload) {
   });
   if (existing) throw new Error('Bu kullanıcı adı zaten kayıtlı.');
 
+  const phone = validateTeamPhone_(payload.phone);
   const salt = randomHex_(16);
   const newUser = {
     id: 'usr_' + Utilities.getUuid().slice(0, 8),
@@ -749,6 +750,7 @@ function handleCreateUser_(ss, actor, payload) {
     salt: salt,
     fullName: String(payload.fullName || username).trim(),
     email: String(payload.email || '').trim(),
+    phone: phone,
     role: role,
     canViewCosts: role === 'SUPER_ADMIN' || role === 'ADMIN' ? true : Boolean(payload.canViewCosts),
     active: true,
@@ -803,10 +805,12 @@ function handleUpdateUser_(ss, actor, payload) {
   if (nextEmail.length > 120 || (nextEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail))) {
     throw new Error('Geçerli bir e-posta adresi girin.');
   }
+  const nextPhone = validateTeamPhone_(payload.phone != null ? payload.phone : target.phone);
   const updates = {
     username: nextUsername,
     fullName: nextFullName,
     email: nextEmail,
+    phone: nextPhone,
     role: role,
     canViewCosts:
       role === 'SUPER_ADMIN' || role === 'ADMIN'
@@ -853,11 +857,13 @@ function handleUpdateOwnProfile_(ss, actor, payload) {
   if (email.length > 120 || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
     throw new Error('Geçerli bir e-posta adresi girin.');
   }
+  const phone = validateTeamPhone_(req.phone != null ? req.phone : target.phone);
 
   const updates = {
     fullName: fullName,
     username: username,
     email: email,
+    phone: phone,
   };
   if (!updateRowById_(ss, 'users', actor.id, updates)) {
     throw new Error('Profil güncellenemedi.');
@@ -2557,7 +2563,15 @@ function runReminderDispatcher(nowOverride) {
     const quoteSentCustomers = readTable_(ss, 'customers').filter(function (c) {
       return String(c.stage || '') === 'quote_sent';
     });
-    if (quoteSentCustomers.length > 0) {
+    const metaRowsForStale = readTable_(ss, 'app_meta');
+    const notifiedRow = metaRowsForStale.find(function (r) { return r.key === 'staleQuoteNotifiedJson'; });
+    const prevNotifiedMap = notifiedRow ? parseJson_(notifiedRow.value, {}) : {};
+
+    if (quoteSentCustomers.length === 0) {
+      if (Object.keys(prevNotifiedMap).length > 0) {
+        setMeta_(ss, 'staleQuoteNotifiedJson', '{}');
+      }
+    } else {
       const staleThresholdMs = STALE_QUOTE_DAYS * 24 * 3600000;
       const latestByCustomer = {};
       quoteSentCustomers.forEach(function (c) {
@@ -2576,11 +2590,10 @@ function runReminderDispatcher(nowOverride) {
       readTable_(ss, 'customer_messages').forEach(function (m) { bumpLast(m.customerId, m.createdAt); });
       readTable_(ss, 'workspace_items').forEach(function (w) { bumpLast(w.customerId, w.updatedAt || w.createdAt); });
 
-      const metaRows = readTable_(ss, 'app_meta');
-      const notifiedRow = metaRows.find(function (r) { return r.key === 'staleQuoteNotifiedJson'; });
-      const prevNotifiedMap = notifiedRow ? parseJson_(notifiedRow.value, {}) : {};
       const nextNotifiedMap = {};
       const activeUsers = readTable_(ss, 'users').filter(function (u) { return toBool_(u.active); });
+      const activeUserIdSet = {};
+      activeUsers.forEach(function (u) { activeUserIdSet[u.id] = true; });
       const adminIds = activeUsers
         .filter(function (u) { return u.role === 'SUPER_ADMIN' || u.role === 'ADMIN'; })
         .map(function (u) { return u.id; });
@@ -2601,7 +2614,7 @@ function runReminderDispatcher(nowOverride) {
 
         const daysSilent = Math.floor(silentMs / (24 * 3600000));
         const targetIds = adminIds.slice();
-        if (c.assignedTo && targetIds.indexOf(c.assignedTo) === -1) {
+        if (c.assignedTo && activeUserIdSet[c.assignedTo] && targetIds.indexOf(c.assignedTo) === -1) {
           targetIds.push(c.assignedTo);
         }
         if (targetIds.length > 0) {
@@ -3021,12 +3034,26 @@ function logActivity_(ss, customerId, actorId, action, detail) {
   });
 }
 
+function validateTeamPhone_(raw) {
+  const phone = String(raw || '').trim();
+  if (!phone) return '';
+  if (phone.length > 40) {
+    throw new Error('Telefon numarası en fazla 40 karakter olabilir.');
+  }
+  const digits = normalizePhone_(phone);
+  if (digits.length < 7 || digits.length > 20) {
+    throw new Error('Geçerli bir telefon/WhatsApp numarası girin (ülke kodu ile).');
+  }
+  return phone;
+}
+
 function sanitizeUser_(u) {
   return {
     id: u.id,
     username: u.username,
     fullName: u.fullName,
     email: u.email || '',
+    phone: u.phone ? String(u.phone).trim() : '',
     role: u.role,
     canViewCosts: u.role === 'SUPER_ADMIN' || u.role === 'ADMIN' || toBool_(u.canViewCosts),
     active: toBool_(u.active),

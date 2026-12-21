@@ -13,7 +13,9 @@ import {
   Link2,
   Lock,
   LogOut,
+  MessageCircle,
   Pencil,
+  Phone,
   Shield,
   Smartphone,
   Sparkles,
@@ -24,6 +26,7 @@ import {
 import { Modal } from '@/components/ui/Modal/Modal';
 import { PasswordInput } from '@/components/ui/PasswordInput/PasswordInput';
 import { APP_VERSION, CHANGELOG_RELEASES, ROLE_LABELS } from '@/domain/constants';
+import { buildWhatsAppUrl } from '@/domain/pricing';
 import { canAssignRole, canManageUsers } from '@/domain/permissions';
 import {
   crmApi,
@@ -89,6 +92,7 @@ export function AdminSettingsView({
   const [newPassword, setNewPassword] = useState('');
   const [newFullName, setNewFullName] = useState('');
   const [newEmail, setNewEmail] = useState('');
+  const [newPhone, setNewPhone] = useState('');
   const [newRole, setNewRole] = useState<UserRole>('SALES');
   const [newCanViewCosts, setNewCanViewCosts] = useState(false);
   const [userFormErr, setUserFormErr] = useState('');
@@ -104,10 +108,12 @@ export function AdminSettingsView({
     fullName: string;
     username: string;
     email: string;
+    phone?: string;
   } | null>(null);
   const [editFullName, setEditFullName] = useState('');
   const [editUsername, setEditUsername] = useState('');
   const [editEmail, setEditEmail] = useState('');
+  const [editPhone, setEditPhone] = useState('');
   const [editErr, setEditErr] = useState('');
   const [savingEditUser, setSavingEditUser] = useState(false);
 
@@ -125,6 +131,7 @@ export function AdminSettingsView({
   const [profileFullName, setProfileFullName] = useState(() => user?.fullName ?? '');
   const [profileUsername, setProfileUsername] = useState(() => user?.username ?? '');
   const [profileEmail, setProfileEmail] = useState(() => user?.email ?? '');
+  const [profilePhone, setProfilePhone] = useState(() => user?.phone ?? '');
   const [profileErr, setProfileErr] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
 
@@ -132,7 +139,8 @@ export function AdminSettingsView({
     setProfileFullName(user?.fullName ?? '');
     setProfileUsername(user?.username ?? '');
     setProfileEmail(user?.email ?? '');
-  }, [user?.id, user?.fullName, user?.username, user?.email]);
+    setProfilePhone(user?.phone ?? '');
+  }, [user?.id, user?.fullName, user?.username, user?.email, user?.phone]);
 
   // Own password change form (available to every signed-in user)
   const [currentPwd, setCurrentPwd] = useState('');
@@ -185,6 +193,7 @@ export function AdminSettingsView({
       password: newPassword,
       fullName: newFullName,
       email: newEmail,
+      phone: newPhone,
       role: newRole,
       canViewCosts: newRole === 'ADMIN' || newRole === 'SUPER_ADMIN' ? true : newCanViewCosts,
     });
@@ -206,6 +215,7 @@ export function AdminSettingsView({
       setNewPassword('');
       setNewFullName('');
       setNewEmail('');
+      setNewPhone('');
       setNewRole('SALES');
       setNewCanViewCosts(false);
     } catch (err) {
@@ -220,11 +230,13 @@ export function AdminSettingsView({
     fullName: string;
     username: string;
     email: string;
+    phone?: string;
   }) => {
     setEditModalUser(target);
     setEditFullName(target.fullName);
     setEditUsername(target.username);
     setEditEmail(target.email);
+    setEditPhone(target.phone ?? '');
     setEditErr('');
   };
 
@@ -236,6 +248,7 @@ export function AdminSettingsView({
       fullName: editFullName,
       username: editUsername.trim().toLowerCase(),
       email: editEmail,
+      phone: editPhone,
     });
     if (!parsed.success) {
       setEditErr(parsed.error.issues[0]?.message ?? 'Bilgileri kontrol edin.');
@@ -248,6 +261,7 @@ export function AdminSettingsView({
         fullName: parsed.data.fullName,
         username: parsed.data.username.toLowerCase(),
         email: parsed.data.email,
+        phone: parsed.data.phone,
       });
       setEditModalUser(null);
     } catch (err) {
@@ -291,6 +305,7 @@ export function AdminSettingsView({
       fullName: profileFullName,
       username: profileUsername.trim().toLowerCase(),
       email: profileEmail,
+      phone: profilePhone,
     });
     if (!parsed.success) {
       setProfileErr(parsed.error.issues[0]?.message ?? 'Profil bilgilerini kontrol edin.');
@@ -302,6 +317,7 @@ export function AdminSettingsView({
         fullName: parsed.data.fullName,
         username: parsed.data.username.toLowerCase(),
         email: parsed.data.email,
+        phone: parsed.data.phone,
       });
     } catch (err) {
       setProfileErr(err instanceof Error ? err.message : 'Profil bilgileri güncellenemedi.');
@@ -413,7 +429,7 @@ export function AdminSettingsView({
           </div>
         </div>
 
-        <form onSubmit={handleSaveOwnProfile} className="grid gap-3 sm:grid-cols-3">
+        <form onSubmit={handleSaveOwnProfile} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <label
               htmlFor="own-profile-fullname"
@@ -472,13 +488,31 @@ export function AdminSettingsView({
             />
           </div>
 
+          <div>
+            <label
+              htmlFor="own-profile-phone"
+              className="mb-1 block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
+            >
+              WhatsApp / Telefon
+            </label>
+            <input
+              id="own-profile-phone"
+              type="tel"
+              value={profilePhone}
+              onChange={(e) => setProfilePhone(e.target.value)}
+              placeholder="+90 5xx xxx xx xx"
+              maxLength={40}
+              className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-900 focus:border-[#F39211] focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-white"
+            />
+          </div>
+
           {profileErr && (
-            <p role="alert" className="text-xs font-medium text-rose-600 sm:col-span-3">
+            <p role="alert" className="text-xs font-medium text-rose-600 sm:col-span-2 lg:col-span-4">
               {profileErr}
             </p>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-2 lg:col-span-4">
             <p className="text-[11px] text-zinc-500">
               Kullanıcı adını değiştirirseniz mevcut oturumunuz açık kalır; sonraki girişte yeni kullanıcı adınızı kullanırsınız.
             </p>
@@ -612,6 +646,15 @@ export function AdminSettingsView({
                 aria-label="Yeni kullanıcı e-posta"
                 className="rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs dark:border-zinc-700 dark:bg-zinc-900"
               />
+              <input
+                type="tel"
+                value={newPhone}
+                onChange={(e) => setNewPhone(e.target.value)}
+                placeholder="WhatsApp / Telefon (+90 5xx...)"
+                aria-label="Yeni kullanıcı WhatsApp telefonu"
+                maxLength={40}
+                className="rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs dark:border-zinc-700 dark:bg-zinc-900"
+              />
               <select
                 aria-label="Kullanıcı rolü"
                 value={newRole}
@@ -658,11 +701,27 @@ export function AdminSettingsView({
                   </p>
                   <p className="text-[11px] text-zinc-500">
                     {ROLE_LABELS[u.role]} · {u.canViewCosts ? 'Maliyet Yetkili' : 'Maliyet Gizli'}
+                    {u.phone ? ` · ${u.phone}` : ''}
                     {!u.active ? ' · PASİF' : ''}
                   </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                  {u.phone && u.id !== user?.id && (
+                    <a
+                      href={buildWhatsAppUrl(
+                        u.phone,
+                        `Merhaba ${u.fullName.split(' ')[0]}, K CRM üzerinden yazıyorum:`,
+                      )}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`${u.fullName} ile WhatsApp sohbeti aç`}
+                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-emerald-700"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" />
+                      WhatsApp
+                    </a>
+                  )}
                   <button
                     type="button"
                     onClick={() => void handleCopyQuickLink(u.fullName, u.username)}
@@ -739,6 +798,77 @@ export function AdminSettingsView({
                 </div>
               </div>
             ))}
+          </div>
+        </section>
+      )}
+
+      {/* Team Directory for Non-Admin Users */}
+      {!isAdmin && users.filter((u) => u.active && u.id !== user?.id).length > 0 && (
+        <section
+          aria-label="Ekip WhatsApp rehberi"
+          className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900"
+        >
+          <div className="flex items-center gap-2">
+            <MessageCircle className="h-5 w-5 text-emerald-600" />
+            <div>
+              <h2 className="text-base font-bold text-zinc-900 dark:text-white">
+                Ekip Rehberi (WhatsApp)
+              </h2>
+              <p className="text-xs text-zinc-500">
+                Ekip arkadaşlarınıza tek dokunuşla WhatsApp üzerinden ulaşın.
+              </p>
+            </div>
+          </div>
+          <div className="space-y-2">
+            {users
+              .filter((u) => u.active && u.id !== user?.id)
+              .map((u) => {
+                const telHref = u.phone ? u.phone.replace(/[^\d+*#]/g, '') : '';
+                return (
+                  <div
+                    key={u.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-200 p-3 text-xs dark:border-zinc-800"
+                  >
+                    <div>
+                      <p className="font-bold text-zinc-900 dark:text-white">
+                        {u.fullName}{' '}
+                        <span className="font-normal text-zinc-500">(@{u.username})</span>
+                      </p>
+                      <p className="text-[11px] text-zinc-500">
+                        {ROLE_LABELS[u.role]}
+                        {u.phone ? ` · ${u.phone}` : ' · Numara eklenmedi'}
+                      </p>
+                    </div>
+                    {u.phone && (
+                      <div className="flex items-center gap-1.5">
+                        {telHref && (
+                          <a
+                            href={`tel:${telHref}`}
+                            aria-label={`${u.fullName} telefonla ara`}
+                            className="inline-flex items-center gap-1 rounded-lg border border-zinc-300 px-2.5 py-1 text-[11px] font-semibold hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                          >
+                            <Phone className="h-3.5 w-3.5" />
+                            Ara
+                          </a>
+                        )}
+                        <a
+                          href={buildWhatsAppUrl(
+                            u.phone,
+                            `Merhaba ${u.fullName.split(' ')[0]}, K CRM üzerinden yazıyorum:`,
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`${u.fullName} ile WhatsApp sohbeti aç`}
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-700"
+                        >
+                          <MessageCircle className="h-3.5 w-3.5" />
+                          WhatsApp
+                        </a>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
           </div>
         </section>
       )}
@@ -994,6 +1124,24 @@ export function AdminSettingsView({
               maxLength={120}
               value={editEmail}
               onChange={(e) => setEditEmail(e.target.value)}
+              className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs text-zinc-900 focus:border-[#F39211] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="edit-member-phone"
+              className="mb-1 block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
+            >
+              WhatsApp / Telefon
+            </label>
+            <input
+              id="edit-member-phone"
+              type="tel"
+              maxLength={40}
+              value={editPhone}
+              onChange={(e) => setEditPhone(e.target.value)}
+              placeholder="+90 5xx xxx xx xx"
               className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs text-zinc-900 focus:border-[#F39211] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
             />
           </div>

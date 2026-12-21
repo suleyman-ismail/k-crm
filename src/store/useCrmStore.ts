@@ -136,6 +136,7 @@ interface CrmStoreState {
     fullName: string;
     username: string;
     email: string;
+    phone?: string;
   }) => Promise<UserProfile>;
 
   createUser: (input: {
@@ -143,6 +144,7 @@ interface CrmStoreState {
     password: string;
     fullName: string;
     email: string;
+    phone?: string;
     role: UserRole;
     canViewCosts: boolean;
   }) => Promise<UserProfile>;
@@ -151,6 +153,7 @@ interface CrmStoreState {
     username?: string;
     fullName?: string;
     email?: string;
+    phone?: string;
     role?: UserRole;
     canViewCosts?: boolean;
     active?: boolean;

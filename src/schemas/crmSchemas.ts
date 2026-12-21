@@ -69,6 +69,19 @@ export const loginInputSchema = z.object({
   password: z.string().min(4, 'Parola en az 4 karakter olmalıdır').max(128),
 });
 
+export const teamPhoneSchema = z
+  .string()
+  .trim()
+  .max(40, 'Telefon numarası en fazla 40 karakter olabilir')
+  .refine(
+    (v) => {
+      if (!v) return true;
+      const digits = v.replace(/[^\d]/g, '');
+      return digits.length >= 7 && digits.length <= 20;
+    },
+    'Geçerli bir WhatsApp / telefon numarası girin (ülke kodu ile, örn. +90 5xx...)',
+  );
+
 export const createUserInputSchema = z.object({
   username: z
     .string()
@@ -79,6 +92,7 @@ export const createUserInputSchema = z.object({
   password: z.string().min(6, 'Parola en az 6 karakter olmalıdır').max(128),
   fullName: z.string().trim().min(2, 'Ad soyad gereklidir').max(100),
   email: z.string().trim().email('Geçerli e-posta adresi girin').or(z.literal('')),
+  phone: teamPhoneSchema.optional().default(''),
   role: userRoleSchema,
   canViewCosts: z.boolean(),
 });
@@ -92,6 +106,7 @@ export const updateOwnProfileInputSchema = z.object({
     .max(40, 'Kullanıcı adı en fazla 40 karakter olabilir')
     .regex(/^[a-zA-Z0-9._-]+$/, 'Kullanıcı adında sadece harf, rakam, nokta, alt çizgi ve tire kullanılabilir'),
   email: z.string().trim().email('Geçerli e-posta adresi girin').max(120).or(z.literal('')),
+  phone: teamPhoneSchema.optional().default(''),
 });
 
 export const customerInputSchema = z.object({

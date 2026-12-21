@@ -129,6 +129,7 @@ function stripUserSecrets(u: LocalUserRecord): UserProfile {
     username: u.username,
     fullName: u.fullName,
     email: u.email,
+    phone: u.phone ? u.phone.trim() : '',
     role: u.role,
     canViewCosts: u.role === 'SUPER_ADMIN' || u.role === 'ADMIN' || u.canViewCosts,
     active: u.active,
@@ -428,6 +429,7 @@ export const crmApi = {
     password: string;
     fullName: string;
     email: string;
+    phone?: string;
     role: UserRole;
     canViewCosts: boolean;
   }): Promise<UserProfile> {
@@ -453,6 +455,7 @@ export const crmApi = {
       username: uname,
       fullName: input.fullName.trim(),
       email: input.email.trim(),
+      phone: (input.phone ?? '').trim(),
       role: input.role,
       canViewCosts: input.role === 'SUPER_ADMIN' || input.role === 'ADMIN' ? true : input.canViewCosts,
       active: true,
@@ -470,6 +473,7 @@ export const crmApi = {
     username?: string;
     fullName?: string;
     email?: string;
+    phone?: string;
     role?: UserRole;
     canViewCosts?: boolean;
     active?: boolean;
@@ -518,11 +522,19 @@ export const crmApi = {
     if (nextEmail.length > 120 || (nextEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail))) {
       throw new Error('Geçerli bir e-posta adresi girin.');
     }
+    const nextPhone = (input.phone ?? prev.phone ?? '').trim();
+    if (nextPhone) {
+      const digits = nextPhone.replace(/[^\d]/g, '');
+      if (nextPhone.length > 40 || digits.length < 7 || digits.length > 20) {
+        throw new Error('Geçerli bir telefon/WhatsApp numarası girin (ülke kodu ile).');
+      }
+    }
     const updated: LocalUserRecord = {
       ...prev,
       username: nextUsername,
       fullName: nextFullName,
       email: nextEmail,
+      phone: nextPhone,
       role: nextRole,
       canViewCosts:
         nextRole === 'SUPER_ADMIN' || nextRole === 'ADMIN'
@@ -539,11 +551,13 @@ export const crmApi = {
     fullName: string;
     username: string;
     email: string;
+    phone?: string;
   }): Promise<UserProfile> {
     const normalized = {
       fullName: input.fullName.trim(),
       username: input.username.trim().toLowerCase(),
       email: input.email.trim(),
+      phone: (input.phone ?? '').trim(),
     };
     if (getConfiguredApiUrl()) {
       return postGas<UserProfile>('updateOwnProfile', normalized);
@@ -575,6 +589,12 @@ export const crmApi = {
     ) {
       throw new Error('Geçerli bir e-posta adresi girin.');
     }
+    if (normalized.phone) {
+      const digits = normalized.phone.replace(/[^\d]/g, '');
+      if (normalized.phone.length > 40 || digits.length < 7 || digits.length > 20) {
+        throw new Error('Geçerli bir telefon/WhatsApp numarası girin (ülke kodu ile).');
+      }
+    }
     const idx = db.users.findIndex((u) => u.id === actor.id);
     if (idx === -1) throw new Error('Kullanıcı hesabı bulunamadı.');
     const updated: LocalUserRecord = {
@@ -582,6 +602,7 @@ export const crmApi = {
       fullName: normalized.fullName,
       username: normalized.username,
       email: normalized.email,
+      phone: normalized.phone,
     };
     db.users[idx] = updated;
     writeLocalDb(db);

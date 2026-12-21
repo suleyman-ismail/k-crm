@@ -15,6 +15,7 @@ import {
   Sun,
   Users,
 } from 'lucide-react';
+import { TeamPhonePromptBanner } from '@/components/ui/TeamPhonePromptBanner/TeamPhonePromptBanner';
 import { useMobileKeyboardOpen } from '@/hooks/useMobileKeyboardOpen';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { useCrmStore, type ActiveTab } from '@/store/useCrmStore';
@@ -271,6 +272,7 @@ export function AppShell({ children }: AppShellProps) {
 
       {/* Main Content Area (generous bottom clearance for mobile bottom bar + centered FAB) */}
       <main className="mx-auto w-full max-w-7xl px-3 pt-4 pb-32 sm:px-6 lg:pb-10">
+        <TeamPhonePromptBanner />
         {children}
       </main>
 

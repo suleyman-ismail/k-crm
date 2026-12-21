@@ -9,6 +9,7 @@ import {
   FileX2,
   Globe2,
   MessageCircle,
+  Phone,
   Plus,
   TrendingUp,
   UserX,
@@ -18,7 +19,7 @@ import {
   CustomerTagChips,
   CustomerTagContextMenu,
 } from '@/components/ui/CustomerTagPicker/CustomerTagPicker';
-import { CALENDAR_TYPE_META, getStageDef } from '@/domain/constants';
+import { CALENDAR_TYPE_META, getStageDef, ROLE_LABELS } from '@/domain/constants';
 import {
   computeLossAnalytics,
   getActivePipelineStages,
@@ -305,7 +306,7 @@ export function DashboardView({ onOpenExcelImport }: DashboardViewProps) {
                       <a
                         href={buildWhatsAppUrl(customer.phone, followUpText)}
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         aria-label={`${customer.companyName} için WhatsApp takip mesajı aç`}
                         className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-emerald-700"
                       >
@@ -324,6 +325,18 @@ export function DashboardView({ onOpenExcelImport }: DashboardViewProps) {
                 </div>
               );
             })}
+            {staleQuotes.length > 6 && (
+              <div className="flex items-center justify-between bg-amber-50/50 px-3 py-2 text-[11px] font-semibold text-amber-900 dark:bg-amber-950/30 dark:text-amber-200 sm:px-4">
+                <span>+{staleQuotes.length - 6} sessiz teklif daha bekliyor</span>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('customers')}
+                  className="kcrm-orange-text hover:underline"
+                >
+                  Tümünü Gör →
+                </button>
+              </div>
+            )}
           </div>
         </section>
       )}
@@ -555,6 +568,85 @@ export function DashboardView({ onOpenExcelImport }: DashboardViewProps) {
           )}
         </div>
       </div>
+
+      {/* Team Quick WhatsApp Directory */}
+      {(() => {
+        const activeTeammates = users.filter((u) => u.active && u.id !== user?.id);
+        if (activeTeammates.length === 0) return null;
+        return (
+          <section
+            aria-label="Ekip hızlı WhatsApp iletişimi"
+            className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 sm:p-5"
+          >
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <MessageCircle className="h-4 w-4 text-emerald-600" />
+                <h2 className="text-sm font-bold text-zinc-900 dark:text-white">
+                  Ekip Hızlı İletişim (WhatsApp)
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab('settings')}
+                className="kcrm-orange-text text-xs font-semibold hover:underline"
+              >
+                Numaramı Güncelle →
+              </button>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {activeTeammates.map((member) => {
+                const telHref = member.phone ? member.phone.replace(/[^\d+*#]/g, '') : '';
+                return (
+                  <div
+                    key={member.id}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-zinc-200/90 bg-zinc-50/70 px-3 py-2.5 dark:border-zinc-800 dark:bg-zinc-950/60"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-bold text-zinc-900 dark:text-white">
+                        {member.fullName}
+                      </p>
+                      <p className="truncate text-[11px] text-zinc-500">
+                        {ROLE_LABELS[member.role]}
+                        {member.phone ? ` · ${member.phone}` : ''}
+                      </p>
+                    </div>
+                    {member.phone ? (
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {telHref && (
+                          <a
+                            href={`tel:${telHref}`}
+                            aria-label={`${member.fullName} telefonla ara`}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700 hover:border-[#F39211] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                          >
+                            <Phone className="h-3.5 w-3.5" />
+                          </a>
+                        )}
+                        <a
+                          href={buildWhatsAppUrl(
+                            member.phone,
+                            `Merhaba ${member.fullName.split(' ')[0]}, K CRM üzerinden yazıyorum:`,
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`${member.fullName} ile WhatsApp sohbeti aç`}
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-emerald-700"
+                        >
+                          <MessageCircle className="h-3.5 w-3.5" />
+                          <span>WhatsApp</span>
+                        </a>
+                      </div>
+                    ) : (
+                      <span className="shrink-0 rounded-lg bg-zinc-200/80 px-2 py-1 text-[10px] font-semibold text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400">
+                        Numara yok
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })()}
 
       {tagMenuTarget && tagMenuCustomer && (
         <CustomerTagContextMenu

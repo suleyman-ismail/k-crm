@@ -81,6 +81,7 @@ export interface UserProfile {
   username: string;
   fullName: string;
   email: string;
+  phone?: string;
   role: UserRole;
   canViewCosts: boolean;
   active: boolean;
