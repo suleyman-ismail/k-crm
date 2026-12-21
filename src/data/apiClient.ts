@@ -511,11 +511,15 @@ export const crmApi = {
     if (nextFullName.length < 2 || nextFullName.length > 100) {
       throw new Error('Ad soyad 2 ile 100 karakter arasında olmalıdır.');
     }
+    const nextEmail = (input.email ?? prev.email).trim();
+    if (nextEmail.length > 120 || (nextEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail))) {
+      throw new Error('Geçerli bir e-posta adresi girin.');
+    }
     const updated: LocalUserRecord = {
       ...prev,
       username: nextUsername,
       fullName: nextFullName,
-      email: (input.email ?? prev.email).trim(),
+      email: nextEmail,
       role: nextRole,
       canViewCosts:
         nextRole === 'SUPER_ADMIN' || nextRole === 'ADMIN'
@@ -561,6 +565,12 @@ export const crmApi = {
       )
     ) {
       throw new Error('Bu kullanıcı adı başka bir ekip üyesi tarafından kullanılıyor.');
+    }
+    if (
+      normalized.email.length > 120 ||
+      (normalized.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized.email))
+    ) {
+      throw new Error('Geçerli bir e-posta adresi girin.');
     }
     const idx = db.users.findIndex((u) => u.id === actor.id);
     if (idx === -1) throw new Error('Kullanıcı hesabı bulunamadı.');

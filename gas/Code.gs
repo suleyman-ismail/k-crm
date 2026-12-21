@@ -758,10 +758,17 @@ function handleUpdateUser_(ss, actor, payload) {
     fullName: nextFullName,
     email: nextEmail,
     role: role,
-    canViewCosts: role === 'SUPER_ADMIN' || role === 'ADMIN' ? true : Boolean(payload.canViewCosts),
+    canViewCosts:
+      role === 'SUPER_ADMIN' || role === 'ADMIN'
+        ? true
+        : payload.canViewCosts != null
+          ? Boolean(payload.canViewCosts)
+          : toBool_(target.canViewCosts),
     active: nextActive,
   };
-  updateRowById_(ss, 'users', targetId, updates);
+  if (!updateRowById_(ss, 'users', targetId, updates)) {
+    throw new Error('Kullanıcı güncellenemedi.');
+  }
   if (!nextActive) {
     deleteRowByField_(ss, 'sessions', 'userId', targetId);
   }

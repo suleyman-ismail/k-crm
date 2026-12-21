@@ -1314,7 +1314,15 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
     expect((salesOwn.data as { role: string; canViewCosts: boolean }).role).toBe('SALES');
     expect((salesOwn.data as { canViewCosts: boolean }).canViewCosts).toBe(false);
 
-    // Admin updates team member's profile via updateUser
+    // Admin updates team member's profile via updateUser (first grant canViewCosts: true, then edit only profile fields)
+    const grantCost = callDoPost(ctx, {
+      action: 'updateUser',
+      token: bossLogin.token,
+      payload: { id: created.id, canViewCosts: true },
+    });
+    expect(grantCost.ok).toBe(true);
+    expect((grantCost.data as { canViewCosts: boolean }).canViewCosts).toBe(true);
+
     const adminEdit = callDoPost(ctx, {
       action: 'updateUser',
       token: bossLogin.token,
@@ -1330,5 +1338,7 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
       'Ethem Narin (İhracat)',
     );
     expect((adminEdit.data as { username: string }).username).toBe('ethem');
+    // Omitting canViewCosts must preserve existing true permission on SALES/VIEWER users
+    expect((adminEdit.data as { canViewCosts: boolean }).canViewCosts).toBe(true);
   });
 });
