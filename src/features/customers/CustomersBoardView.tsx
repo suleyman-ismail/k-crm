@@ -1,4 +1,12 @@
-import { useMemo, useState, type DragEvent } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type MouseEvent,
+  type TouchEvent,
+} from 'react';
 import {
   ArrowRight,
   GripVertical,
@@ -38,6 +46,7 @@ interface CustomersBoardViewProps {
   onOpenCustomer: (customerId: string, openChat?: boolean) => void;
   onChangeStage: (customerId: string, stage: CustomerStage) => void;
   onRequestLost: (customer: Customer, lossType?: LostCustomerStage) => void;
+  onOpenTagMenu?: (customerId: string, anchor: { x: number; y: number }) => void;
 }
 
 type BoardColumnId = CustomerStage | 'lost_group';
@@ -60,9 +69,61 @@ export function CustomersBoardView({
   onOpenCustomer,
   onChangeStage,
   onRequestLost,
+  onOpenTagMenu,
 }: CustomersBoardViewProps) {
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<BoardColumnId | null>(null);
+
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const suppressClickUntilRef = useRef<number>(0);
+
+  const cancelLongPress = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    longPressOriginRef.current = null;
+  };
+
+  useEffect(() => cancelLongPress, []);
+
+  const handleCardContextMenu = (e: MouseEvent, customerId: string) => {
+    if (!writable || !onOpenTagMenu) return;
+    e.preventDefault();
+    cancelLongPress();
+    onOpenTagMenu(customerId, { x: e.clientX, y: e.clientY });
+  };
+
+  const handleCardTouchStart = (e: TouchEvent, customerId: string) => {
+    if (!writable || !onOpenTagMenu || e.touches.length !== 1) return;
+    cancelLongPress();
+    const touch = e.touches[0];
+    const x = touch.clientX;
+    const y = touch.clientY;
+    longPressOriginRef.current = { x, y };
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressTimerRef.current = null;
+      longPressOriginRef.current = null;
+      suppressClickUntilRef.current = Date.now() + 500;
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(15);
+      }
+      onOpenTagMenu(customerId, { x, y });
+    }, 450);
+  };
+
+  const handleCardTouchMove = (e: TouchEvent) => {
+    if (longPressTimerRef.current === null || !longPressOriginRef.current || e.touches.length !== 1) {
+      return;
+    }
+    const touch = e.touches[0];
+    const dx = touch.clientX - longPressOriginRef.current.x;
+    const dy = touch.clientY - longPressOriginRef.current.y;
+    if (Math.hypot(dx, dy) > 10) {
+      cancelLongPress();
+    }
+  };
 
   const hasAnyInstallation = useMemo(
     () => customers.some((c) => c.includesInstallation || c.stage === 'in_installation'),
@@ -204,17 +265,28 @@ export function CustomersBoardView({
                       <div
                         key={c.id}
                         draggable={writable}
-                        onDragStart={(e) => handleDragStart(e, c.id)}
+                        onDragStart={(e) => {
+                          cancelLongPress();
+                          handleDragStart(e, c.id);
+                        }}
                         onDragEnd={handleDragEnd}
-                        style={{ borderInlineStartColor: stageDef.dotColor }}
-                        className={`rounded-xl border border-s-[3px] border-zinc-200 bg-white p-2.5 shadow-xs transition hover:border-[#F39211] dark:border-zinc-800 dark:bg-zinc-900 ${
+                        onContextMenu={(e) => handleCardContextMenu(e, c.id)}
+                        onTouchStart={(e) => handleCardTouchStart(e, c.id)}
+                        onTouchMove={handleCardTouchMove}
+                        onTouchEnd={cancelLongPress}
+                        onTouchCancel={cancelLongPress}
+                        style={{ borderInlineStartColor: stageDef.dotColor, WebkitTouchCallout: 'none' }}
+                        className={`select-none rounded-xl border border-s-[3px] border-zinc-200 bg-white p-2.5 shadow-xs transition hover:border-[#F39211] dark:border-zinc-800 dark:bg-zinc-900 ${
                           draggingId === c.id ? 'opacity-50 ring-2 ring-[#F39211]' : ''
                         } ${writable ? 'cursor-grab active:cursor-grabbing' : ''}`}
                       >
                         <div className="flex items-start justify-between gap-2">
                           <button
                             type="button"
-                            onClick={() => onOpenCustomer(c.id)}
+                            onClick={() => {
+                              if (Date.now() < suppressClickUntilRef.current) return;
+                              onOpenCustomer(c.id);
+                            }}
                             className="flex min-w-0 flex-1 items-start gap-1 text-start focus-visible:outline-2 focus-visible:outline-[#F39211]"
                           >
                             {writable && (

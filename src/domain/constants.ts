@@ -11,7 +11,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.3.5';
+export const APP_VERSION = '1.3.6';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
   { value: 'm²', label: 'm²' },
@@ -148,6 +148,15 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.3.6',
+    releasedAt: '2026-12-21',
+    title: 'K CRM v1.3.6 — Sağ Tık & Basılı Tut ile Hızlı Müşteri Etiketleme',
+    highlights: [
+      'Masaüstünde herhangi bir müşteri satırına veya pano kartına sağ tıklayınca WhatsApp Business tarzı renkli etiket penceresi doğrudan açılır',
+      'Telefonda müşteri satırına veya karta basılı tutunca (uzun basma) alttan açılan etiket menüsüyle tek dokunuşta etiket ekleyip kaldırabilirsiniz',
+    ],
+  },
   {
     version: '1.3.5',
     releasedAt: '2026-12-21',

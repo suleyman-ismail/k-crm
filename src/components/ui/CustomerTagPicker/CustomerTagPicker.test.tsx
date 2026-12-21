@@ -1,7 +1,11 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CUSTOMER_TAGS } from '@/domain/constants';
-import { CustomerTagChips, CustomerTagPicker } from './CustomerTagPicker';
+import {
+  CustomerTagChips,
+  CustomerTagContextMenu,
+  CustomerTagPicker,
+} from './CustomerTagPicker';
 
 describe('CustomerTagChips & CustomerTagPicker', () => {
   it('renders colored chips with +N overflow count when maxVisible is exceeded', () => {
@@ -124,5 +128,32 @@ describe('CustomerTagChips & CustomerTagPicker', () => {
 
     const btn = screen.getByRole('button', { name: 'Müşteri etiketlerini düzenle' });
     expect(btn.className).not.toContain('bg-amber-50');
+  });
+
+  it('opens CustomerTagContextMenu for right-click / long-press, toggles tag, and closes on Escape', () => {
+    const onChangeTags = vi.fn();
+    const onClose = vi.fn();
+
+    render(
+      <CustomerTagContextMenu
+        customerName="Kadnar Test GmbH"
+        anchor={{ x: 180, y: 240 }}
+        selectedTagIds={['tag_flatpack']}
+        catalog={DEFAULT_CUSTOMER_TAGS}
+        onChangeTags={onChangeTags}
+        onCreateTag={vi.fn().mockResolvedValue(null)}
+        onClose={onClose}
+      />,
+    );
+
+    expect(
+      screen.getByRole('dialog', { name: 'Kadnar Test GmbH etiketlerini düzenle' }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Acil Teklif' }));
+    expect(onChangeTags).toHaveBeenCalledWith(['tag_flatpack', 'tag_urgent']);
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

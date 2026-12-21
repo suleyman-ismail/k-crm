@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type TouchEvent } from 'react';
 import {
   ChevronRight,
   FileSpreadsheet,
@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import {
   CustomerTagChips,
+  CustomerTagContextMenu,
   CustomerTagPicker,
 } from '@/components/ui/CustomerTagPicker/CustomerTagPicker';
 import { LossReasonModal } from '@/components/ui/LossReasonModal/LossReasonModal';
@@ -68,8 +69,78 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
     customer: Customer;
     lossType?: LostCustomerStage;
   } | null>(null);
+  const [tagMenuTarget, setTagMenuTarget] = useState<{
+    customerId: string;
+    anchor: { x: number; y: number };
+  } | null>(null);
+
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const suppressClickUntilRef = useRef<number>(0);
+
+  const cancelLongPress = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    longPressOriginRef.current = null;
+  };
+
+  useEffect(() => cancelLongPress, []);
 
   const writable = canWrite(currentUser);
+
+  const openTagContextMenu = (customerId: string, anchor: { x: number; y: number }) => {
+    if (!writable) return;
+    setTagMenuTarget({ customerId, anchor });
+  };
+
+  const handleRowContextMenu = (e: MouseEvent, customerId: string) => {
+    if (!writable) return;
+    e.preventDefault();
+    cancelLongPress();
+    openTagContextMenu(customerId, { x: e.clientX, y: e.clientY });
+  };
+
+  const handleRowTouchStart = (e: TouchEvent, customerId: string) => {
+    if (!writable || e.touches.length !== 1) return;
+    cancelLongPress();
+    const touch = e.touches[0];
+    const x = touch.clientX;
+    const y = touch.clientY;
+    longPressOriginRef.current = { x, y };
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressTimerRef.current = null;
+      longPressOriginRef.current = null;
+      suppressClickUntilRef.current = Date.now() + 500;
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(15);
+      }
+      openTagContextMenu(customerId, { x, y });
+    }, 450);
+  };
+
+  const handleRowTouchMove = (e: TouchEvent) => {
+    if (longPressTimerRef.current === null || !longPressOriginRef.current || e.touches.length !== 1) {
+      return;
+    }
+    const touch = e.touches[0];
+    const dx = touch.clientX - longPressOriginRef.current.x;
+    const dy = touch.clientY - longPressOriginRef.current.y;
+    if (Math.hypot(dx, dy) > 10) {
+      cancelLongPress();
+    }
+  };
+
+  const handleRowOpenCustomer = (customerId: string, openChat?: boolean) => {
+    if (Date.now() < suppressClickUntilRef.current) return;
+    openCustomer(customerId, openChat);
+  };
+
+  const tagMenuCustomer = useMemo(
+    () => (tagMenuTarget ? customers.find((c) => c.id === tagMenuTarget.customerId) ?? null : null),
+    [customers, tagMenuTarget],
+  );
 
   const handleSetViewMode = (mode: CustomersViewMode) => {
     setViewMode(mode);
@@ -155,6 +226,12 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
           <h1 className="text-xl font-extrabold text-zinc-900 dark:text-white">Müşteriler</h1>
           <p className="text-xs text-zinc-500">
             {filtered.length} / {customers.length} müşteri gösteriliyor
+            {writable && (
+              <>
+                <span className="hidden sm:inline"> · Sağ tıkla: etiket ekle</span>
+                <span className="sm:hidden"> · Basılı tut: etiket ekle</span>
+              </>
+            )}
           </p>
         </div>
 
@@ -308,6 +385,7 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
           onOpenCustomer={(id, openChat) => openCustomer(id, openChat)}
           onChangeStage={handleQuickStageChange}
           onRequestLost={(customer, lossType) => setLossTarget({ customer, lossType })}
+          onOpenTagMenu={openTagContextMenu}
         />
       ) : (
         <div className="divide-y divide-zinc-100 rounded-2xl border border-zinc-200 bg-white shadow-xs dark:divide-zinc-800/80 dark:border-zinc-800 dark:bg-zinc-900">
@@ -324,15 +402,20 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
             return (
               <div
                 key={c.id}
-                style={{ borderInlineStartColor: stageDef.dotColor }}
-                className={`group flex flex-col gap-2 border-s-[3px] px-3 py-2.5 transition hover:bg-amber-50/40 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-4 sm:py-2.5 dark:hover:bg-zinc-800/50 ${
+                onContextMenu={(e) => handleRowContextMenu(e, c.id)}
+                onTouchStart={(e) => handleRowTouchStart(e, c.id)}
+                onTouchMove={handleRowTouchMove}
+                onTouchEnd={cancelLongPress}
+                onTouchCancel={cancelLongPress}
+                style={{ borderInlineStartColor: stageDef.dotColor, WebkitTouchCallout: 'none' }}
+                className={`group flex select-none flex-col gap-2 border-s-[3px] px-3 py-2.5 transition hover:bg-amber-50/40 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-4 sm:py-2.5 dark:hover:bg-zinc-800/50 ${
                   isFirst ? 'rounded-t-2xl' : ''
                 } ${isLast ? 'rounded-b-2xl' : ''}`}
               >
                 {/* Row main info (clickable) */}
                 <button
                   type="button"
-                  onClick={() => openCustomer(c.id)}
+                  onClick={() => handleRowOpenCustomer(c.id)}
                   className="flex min-w-0 flex-1 flex-col gap-0.5 text-start focus-visible:outline-2 focus-visible:outline-[#F39211] sm:flex-row sm:items-center sm:gap-3"
                 >
                   <div className="min-w-0 flex-1">
@@ -473,6 +556,19 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
             );
           })}
         </div>
+      )}
+
+      {tagMenuTarget && tagMenuCustomer && (
+        <CustomerTagContextMenu
+          customerName={tagMenuCustomer.companyName}
+          anchor={tagMenuTarget.anchor}
+          selectedTagIds={tagMenuCustomer.tags}
+          catalog={customerTags}
+          onChangeTags={(next) => void updateCustomerTags(tagMenuCustomer.id, next)}
+          onCreateTag={createCustomerTag}
+          onDeleteTag={deleteCustomerTag}
+          onClose={() => setTagMenuTarget(null)}
+        />
       )}
 
       {lossTarget && (

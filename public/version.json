@@ -1,10 +1,9 @@
 {
-  "version": "1.3.5",
+  "version": "1.3.6",
   "releasedAt": "2026-12-21",
-  "title": "K CRM v1.3.5 — WhatsApp Business Tarzı Çok Renkli Müşteri Etiketleri",
+  "title": "K CRM v1.3.6 — Sağ Tık & Basılı Tut ile Hızlı Müşteri Etiketleme",
   "highlights": [
-    "Her müşteriye ne ile ilgilendiğini ilk bakışta gösteren çok renkli WhatsApp Business tarzı etiketler eklenebilir",
-    "10 farklı renkte yeni özel etiket oluşturabilir ve listeden ya da müşteri kartından tek tıkla atayabilirsiniz",
-    "Müşteri listesi, pano kartları ve arama kutusu renkli etiketleri gösterir ve tek tıkla filtreleme yapar"
+    "Masaüstünde müşteri satırına veya pano kartına sağ tıklayınca renkli etiket penceresi doğrudan açılır",
+    "Telefonda müşteri satırına veya karta basılı tutunca alttan açılan etiket menüsüyle tek dokunuşta etiket ekleyip kaldırabilirsiniz"
   ]
 }

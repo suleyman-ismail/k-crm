@@ -82,72 +82,32 @@ interface CustomerTagPickerProps {
 
 const MAX_CUSTOMER_TAGS = 12;
 
-export function CustomerTagPicker({
+interface CustomerTagPanelProps {
+  title?: string;
+  selectedTagIds?: string[];
+  catalog: CustomerTag[];
+  onChangeTags: (nextTagIds: string[]) => void;
+  onCreateTag: (label: string, color: CustomerTagColor) => Promise<CustomerTag | null>;
+  onDeleteTag?: (tagId: string) => void;
+  onClose: () => void;
+}
+
+function CustomerTagPanel({
+  title = 'Müşteri Etiketleri',
   selectedTagIds = [],
   catalog,
-  writable,
-  triggerVariant = 'button',
-  align = 'responsive',
   onChangeTags,
   onCreateTag,
   onDeleteTag,
-}: CustomerTagPickerProps) {
-  const [open, setOpen] = useState(false);
-  const [openUpward, setOpenUpward] = useState(false);
+  onClose,
+}: CustomerTagPanelProps) {
   const [newLabel, setNewLabel] = useState('');
   const [newColor, setNewColor] = useState<CustomerTagColor>('orange');
   const [creating, setCreating] = useState(false);
   const [limitWarning, setLimitWarning] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
 
   const validSelectedTagIds = selectedTagIds.filter((id) => catalog.some((t) => t.id === id));
-
-  const closePopover = () => {
-    setOpen(false);
-    setLimitWarning('');
-    setConfirmDeleteId(null);
-  };
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        closePopover();
-      }
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') closePopover();
-    };
-    document.addEventListener('mousedown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open]);
-
-  if (!writable) return null;
-
-  const toggleOpen = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (open) {
-      closePopover();
-      return;
-    }
-    const rect = containerRef.current?.getBoundingClientRect();
-    if (rect && typeof window !== 'undefined' && window.innerHeight > 0) {
-      const bottomReserve = window.innerWidth < 768 ? 76 : 16;
-      const spaceBelow = window.innerHeight - rect.bottom - bottomReserve;
-      const spaceAbove = rect.top - 16;
-      setOpenUpward(spaceBelow < 320 && spaceAbove > spaceBelow);
-    } else {
-      setOpenUpward(false);
-    }
-    setLimitWarning('');
-    setConfirmDeleteId(null);
-    setOpen(true);
-  };
 
   const toggleTag = (tagId: string) => {
     const exists = validSelectedTagIds.includes(tagId);
@@ -184,6 +144,212 @@ export function CustomerTagPicker({
     } finally {
       setCreating(false);
     }
+  };
+
+  return (
+    <>
+      <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
+        <span className="truncate text-xs font-bold text-zinc-800 dark:text-zinc-100">
+          {title}{' '}
+          <span className="font-normal text-zinc-500">
+            ({validSelectedTagIds.length}/{MAX_CUSTOMER_TAGS})
+          </span>
+        </span>
+        <button
+          type="button"
+          aria-label="Etiket penceresini kapat"
+          onClick={onClose}
+          className="shrink-0 rounded p-0.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      {limitWarning && (
+        <p
+          role="status"
+          className="mb-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-800 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200"
+        >
+          {limitWarning}
+        </p>
+      )}
+
+      <div className="max-h-56 space-y-1 overflow-y-auto pe-0.5">
+        {catalog.map((tag) => {
+          const selected = validSelectedTagIds.includes(tag.id);
+          const meta = getCustomerTagColorMeta(tag.color);
+          const confirmingDelete = confirmDeleteId === tag.id;
+          return (
+            <div key={tag.id} className="flex items-center gap-1">
+              <button
+                type="button"
+                aria-pressed={selected}
+                onClick={() => toggleTag(tag.id)}
+                className={`flex min-w-0 flex-1 items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-start text-xs font-semibold transition ${
+                  selected
+                    ? 'bg-amber-50/90 text-zinc-950 dark:bg-amber-950/40 dark:text-white'
+                    : 'text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800'
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <Tag
+                    aria-hidden="true"
+                    className="h-3.5 w-3.5 shrink-0"
+                    style={{ color: meta.dotColor, fill: meta.dotColor }}
+                  />
+                  <span className="truncate">{tag.label}</span>
+                </span>
+                {selected && <Check className="h-3.5 w-3.5 shrink-0 text-[#F39211]" />}
+              </button>
+              {onDeleteTag && catalog.length > 1 && (
+                confirmingDelete ? (
+                  <div className="flex shrink-0 items-center gap-0.5">
+                    <button
+                      type="button"
+                      aria-label={`${tag.label} etiketini silmeyi onayla`}
+                      onClick={() => {
+                        onDeleteTag(tag.id);
+                        setConfirmDeleteId(null);
+                      }}
+                      className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white hover:bg-rose-700"
+                    >
+                      Sil
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Silmeyi iptal et"
+                      onClick={() => setConfirmDeleteId(null)}
+                      className="rounded bg-zinc-200 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-700 hover:bg-zinc-300 dark:bg-zinc-700 dark:text-zinc-200"
+                    >
+                      İptal
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    aria-label={`${tag.label} etiketini katalogdan sil`}
+                    onClick={() => setConfirmDeleteId(tag.id)}
+                    className="rounded p-1 text-zinc-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Create new custom tag */}
+      <div className="mt-2 border-t border-zinc-100 pt-2 dark:border-zinc-800">
+        <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+          Yeni Etiket Ekle
+        </p>
+        <div className="flex items-center gap-1.5">
+          <input
+            type="text"
+            value={newLabel}
+            maxLength={32}
+            onChange={(e) => setNewLabel(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                void handleCreate();
+              }
+            }}
+            placeholder="Örn. 40HC İhracat, Villa..."
+            aria-label="Yeni etiket adı"
+            className="min-w-0 flex-1 rounded-lg border border-zinc-200 bg-zinc-50 px-2 py-1 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#F39211] focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-white"
+          />
+          <button
+            type="button"
+            disabled={!newLabel.trim() || creating}
+            onClick={() => void handleCreate()}
+            className="kcrm-orange-btn shrink-0 rounded-lg px-2.5 py-1 text-xs disabled:opacity-50"
+          >
+            Ekle
+          </button>
+        </div>
+        <div
+          role="radiogroup"
+          aria-label="Etiket rengi"
+          className="mt-2 flex flex-wrap items-center gap-1.5"
+        >
+          {CUSTOMER_TAG_COLORS.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              role="radio"
+              aria-checked={newColor === c.id}
+              aria-label={c.label}
+              title={c.label}
+              onClick={() => setNewColor(c.id)}
+              style={{ backgroundColor: c.dotColor }}
+              className={`h-4 w-4 rounded-full transition ${
+                newColor === c.id
+                  ? 'scale-110 ring-2 ring-zinc-900 ring-offset-1 dark:ring-white dark:ring-offset-zinc-900'
+                  : 'opacity-80 hover:opacity-100'
+              }`}
+            />
+          ))}
+        </div>
+      </div>
+    </>
+  );
+}
+
+export function CustomerTagPicker({
+  selectedTagIds = [],
+  catalog,
+  writable,
+  triggerVariant = 'button',
+  align = 'responsive',
+  onChangeTags,
+  onCreateTag,
+  onDeleteTag,
+}: CustomerTagPickerProps) {
+  const [open, setOpen] = useState(false);
+  const [openUpward, setOpenUpward] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const validSelectedTagIds = selectedTagIds.filter((id) => catalog.some((t) => t.id === id));
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
+  if (!writable) return null;
+
+  const toggleOpen = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (open) {
+      setOpen(false);
+      return;
+    }
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (rect && typeof window !== 'undefined' && window.innerHeight > 0) {
+      const bottomReserve = window.innerWidth < 768 ? 76 : 16;
+      const spaceBelow = window.innerHeight - rect.bottom - bottomReserve;
+      const spaceAbove = rect.top - 16;
+      setOpenUpward(spaceBelow < 320 && spaceAbove > spaceBelow);
+    } else {
+      setOpenUpward(false);
+    }
+    setOpen(true);
   };
 
   const alignClass =
@@ -235,154 +401,96 @@ export function CustomerTagPicker({
           onClick={(e) => e.stopPropagation()}
           className={`absolute ${alignClass} ${verticalClass} z-40 w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-zinc-200 bg-white p-2.5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900`}
         >
-          <div className="mb-1.5 flex items-center justify-between px-1">
-            <span className="text-[11px] font-bold text-zinc-800 dark:text-zinc-100">
-              Müşteri Etiketleri{' '}
-              <span className="font-normal text-zinc-500">
-                ({validSelectedTagIds.length}/{MAX_CUSTOMER_TAGS})
-              </span>
-            </span>
-            <button
-              type="button"
-              aria-label="Etiket penceresini kapat"
-              onClick={closePopover}
-              className="rounded p-0.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-
-          {limitWarning && (
-            <p
-              role="status"
-              className="mb-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-800 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200"
-            >
-              {limitWarning}
-            </p>
-          )}
-
-          <div className="max-h-48 space-y-1 overflow-y-auto pe-0.5">
-            {catalog.map((tag) => {
-              const selected = validSelectedTagIds.includes(tag.id);
-              const meta = getCustomerTagColorMeta(tag.color);
-              const confirmingDelete = confirmDeleteId === tag.id;
-              return (
-                <div key={tag.id} className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => toggleTag(tag.id)}
-                    className={`flex min-w-0 flex-1 items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-start text-xs font-semibold transition ${
-                      selected
-                        ? 'bg-amber-50/90 text-zinc-950 dark:bg-amber-950/40 dark:text-white'
-                        : 'text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800'
-                    }`}
-                  >
-                    <span className="flex min-w-0 items-center gap-2">
-                      <Tag
-                        aria-hidden="true"
-                        className="h-3.5 w-3.5 shrink-0"
-                        style={{ color: meta.dotColor, fill: meta.dotColor }}
-                      />
-                      <span className="truncate">{tag.label}</span>
-                    </span>
-                    {selected && <Check className="h-3.5 w-3.5 shrink-0 text-[#F39211]" />}
-                  </button>
-                  {onDeleteTag && catalog.length > 1 && (
-                    confirmingDelete ? (
-                      <div className="flex shrink-0 items-center gap-0.5">
-                        <button
-                          type="button"
-                          aria-label={`${tag.label} etiketini silmeyi onayla`}
-                          onClick={() => {
-                            onDeleteTag(tag.id);
-                            setConfirmDeleteId(null);
-                          }}
-                          className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white hover:bg-rose-700"
-                        >
-                          Sil
-                        </button>
-                        <button
-                          type="button"
-                          aria-label="Silmeyi iptal et"
-                          onClick={() => setConfirmDeleteId(null)}
-                          className="rounded bg-zinc-200 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-700 hover:bg-zinc-300 dark:bg-zinc-700 dark:text-zinc-200"
-                        >
-                          İptal
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        aria-label={`${tag.label} etiketini katalogdan sil`}
-                        onClick={() => setConfirmDeleteId(tag.id)}
-                        className="rounded p-1 text-zinc-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40"
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    )
-                  )}
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Create new custom tag */}
-          <div className="mt-2 border-t border-zinc-100 pt-2 dark:border-zinc-800">
-            <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-              Yeni Etiket Ekle
-            </p>
-            <div className="flex items-center gap-1.5">
-              <input
-                type="text"
-                value={newLabel}
-                maxLength={32}
-                onChange={(e) => setNewLabel(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    void handleCreate();
-                  }
-                }}
-                placeholder="Örn. 40HC İhracat, Villa..."
-                aria-label="Yeni etiket adı"
-                className="min-w-0 flex-1 rounded-lg border border-zinc-200 bg-zinc-50 px-2 py-1 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#F39211] focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-white"
-              />
-              <button
-                type="button"
-                disabled={!newLabel.trim() || creating}
-                onClick={() => void handleCreate()}
-                className="kcrm-orange-btn shrink-0 rounded-lg px-2.5 py-1 text-xs disabled:opacity-50"
-              >
-                Ekle
-              </button>
-            </div>
-            <div
-              role="radiogroup"
-              aria-label="Etiket rengi"
-              className="mt-2 flex flex-wrap items-center gap-1.5"
-            >
-              {CUSTOMER_TAG_COLORS.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={newColor === c.id}
-                  aria-label={c.label}
-                  title={c.label}
-                  onClick={() => setNewColor(c.id)}
-                  style={{ backgroundColor: c.dotColor }}
-                  className={`h-4 w-4 rounded-full transition ${
-                    newColor === c.id
-                      ? 'scale-110 ring-2 ring-zinc-900 ring-offset-1 dark:ring-white dark:ring-offset-zinc-900'
-                      : 'opacity-80 hover:opacity-100'
-                  }`}
-                />
-              ))}
-            </div>
-          </div>
+          <CustomerTagPanel
+            selectedTagIds={selectedTagIds}
+            catalog={catalog}
+            onChangeTags={onChangeTags}
+            onCreateTag={onCreateTag}
+            onDeleteTag={onDeleteTag}
+            onClose={() => setOpen(false)}
+          />
         </div>
       )}
+    </div>
+  );
+}
+
+interface CustomerTagContextMenuProps {
+  customerName: string;
+  anchor: { x: number; y: number };
+  selectedTagIds?: string[];
+  catalog: CustomerTag[];
+  onChangeTags: (nextTagIds: string[]) => void;
+  onCreateTag: (label: string, color: CustomerTagColor) => Promise<CustomerTag | null>;
+  onDeleteTag?: (tagId: string) => void;
+  onClose: () => void;
+}
+
+export function CustomerTagContextMenu({
+  customerName,
+  anchor,
+  selectedTagIds = [],
+  catalog,
+  onChangeTags,
+  onCreateTag,
+  onDeleteTag,
+  onClose,
+}: CustomerTagContextMenuProps) {
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
+  const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 640;
+  const menuWidth = 280;
+  const menuEstHeight = 380;
+  const left =
+    typeof window !== 'undefined'
+      ? Math.min(Math.max(12, anchor.x), Math.max(12, window.innerWidth - menuWidth - 12))
+      : 12;
+  const top =
+    typeof window !== 'undefined'
+      ? Math.min(Math.max(12, anchor.y), Math.max(12, window.innerHeight - menuEstHeight - 12))
+      : 12;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[1px] sm:bg-transparent sm:backdrop-blur-none"
+      onClick={onClose}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${customerName} etiketlerini düzenle`}
+        onClick={(e) => e.stopPropagation()}
+        onContextMenu={(e) => e.stopPropagation()}
+        style={isDesktop ? { left, top, width: menuWidth } : undefined}
+        className={
+          isDesktop
+            ? 'fixed rounded-xl border border-zinc-200 bg-white p-3 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900'
+            : 'fixed inset-x-0 bottom-0 rounded-t-2xl border-t border-zinc-200 bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl dark:border-zinc-700 dark:bg-zinc-900'
+        }
+      >
+        {!isDesktop && (
+          <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-zinc-300 dark:bg-zinc-700" />
+        )}
+        <CustomerTagPanel
+          title={customerName}
+          selectedTagIds={selectedTagIds}
+          catalog={catalog}
+          onChangeTags={onChangeTags}
+          onCreateTag={onCreateTag}
+          onDeleteTag={onDeleteTag}
+          onClose={onClose}
+        />
+      </div>
     </div>
   );
 }
