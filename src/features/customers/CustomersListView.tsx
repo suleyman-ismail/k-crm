@@ -11,6 +11,10 @@ import {
   Search,
   Wrench,
 } from 'lucide-react';
+import {
+  CustomerTagChips,
+  CustomerTagPicker,
+} from '@/components/ui/CustomerTagPicker/CustomerTagPicker';
 import { LossReasonModal } from '@/components/ui/LossReasonModal/LossReasonModal';
 import { QuickStageMenu } from '@/components/ui/QuickStageMenu/QuickStageMenu';
 import {
@@ -42,18 +46,23 @@ function readInitialViewMode(): CustomersViewMode {
 
 export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps) {
   const customers = useCrmStore((s) => s.customers);
+  const customerTags = useCrmStore((s) => s.customerTags);
   const users = useCrmStore((s) => s.users);
   const currentUser = useCrmStore((s) => s.user);
   const customerMessages = useCrmStore((s) => s.customerMessages);
   const tasks = useCrmStore((s) => s.tasks);
   const openCustomer = useCrmStore((s) => s.openCustomer);
   const updateCustomerStage = useCrmStore((s) => s.updateCustomerStage);
+  const updateCustomerTags = useCrmStore((s) => s.updateCustomerTags);
+  const createCustomerTag = useCrmStore((s) => s.createCustomerTag);
+  const deleteCustomerTag = useCrmStore((s) => s.deleteCustomerTag);
   const setNewCustomerModalOpen = useCrmStore((s) => s.setNewCustomerModalOpen);
 
   const [viewMode, setViewMode] = useState<CustomersViewMode>(readInitialViewMode);
   const [query, setQuery] = useState('');
   const [stageFilter, setStageFilter] = useState<StageFilterValue>('all');
   const [countryFilter, setCountryFilter] = useState<string>('all');
+  const [tagFilter, setTagFilter] = useState<string>('all');
   const [onlyInstallation, setOnlyInstallation] = useState(false);
   const [lossTarget, setLossTarget] = useState<{
     customer: Customer;
@@ -112,14 +121,27 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
         return false;
       }
       if (countryFilter !== 'all' && c.country !== countryFilter) return false;
+      if (tagFilter !== 'all' && !(c.tags ?? []).includes(tagFilter)) return false;
       if (onlyInstallation && !c.includesInstallation) return false;
       if (!q) return true;
-      return [c.companyName, c.contactName, c.phone, c.email, c.country, c.city, c.rejectionReason]
+      const customerTagLabels = (c.tags ?? [])
+        .map((id) => customerTags.find((t) => t.id === id)?.label ?? '')
+        .join(' ');
+      return [
+        c.companyName,
+        c.contactName,
+        c.phone,
+        c.email,
+        c.country,
+        c.city,
+        c.rejectionReason,
+        customerTagLabels,
+      ]
         .join(' ')
         .toLowerCase()
         .includes(q);
     });
-  }, [customers, query, stageFilter, countryFilter, onlyInstallation]);
+  }, [customers, customerTags, query, stageFilter, countryFilter, tagFilter, onlyInstallation]);
 
   return (
     <div className="space-y-4">
@@ -230,6 +252,20 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
             ))}
           </select>
 
+          <select
+            aria-label="Etikete göre filtrele"
+            value={tagFilter}
+            onChange={(e) => setTagFilter(e.target.value)}
+            className="rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs font-semibold text-zinc-800 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-200"
+          >
+            <option value="all">Tüm Etiketler</option>
+            {customerTags.map((tag) => (
+              <option key={tag.id} value={tag.id}>
+                {tag.label}
+              </option>
+            ))}
+          </select>
+
           <button
             type="button"
             onClick={() => setOnlyInstallation((v) => !v)}
@@ -258,6 +294,7 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
       ) : viewMode === 'board' ? (
         <CustomersBoardView
           customers={filtered}
+          customerTags={customerTags}
           users={users}
           currentUserId={currentUser?.id}
           customerMessages={customerMessages}
@@ -323,6 +360,16 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
                         </span>
                       )}
                     </div>
+
+                    {(c.tags?.length ?? 0) > 0 && (
+                      <div className="mt-1">
+                        <CustomerTagChips
+                          tagIds={c.tags}
+                          catalog={customerTags}
+                          maxVisible={3}
+                        />
+                      </div>
+                    )}
                   </div>
 
                   {/* Desktop compact metadata column */}
@@ -370,6 +417,17 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
                   </div>
 
                   <div className="flex shrink-0 items-center gap-1">
+                    <CustomerTagPicker
+                      selectedTagIds={c.tags}
+                      catalog={customerTags}
+                      writable={writable}
+                      triggerVariant="icon"
+                      align="end"
+                      onChangeTags={(next) => void updateCustomerTags(c.id, next)}
+                      onCreateTag={createCustomerTag}
+                      onDeleteTag={deleteCustomerTag}
+                    />
+
                     <a
                       href={buildWhatsAppUrl(c.phone)}
                       target="_blank"

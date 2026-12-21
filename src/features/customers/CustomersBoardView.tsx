@@ -7,6 +7,7 @@ import {
   Wrench,
   XCircle,
 } from 'lucide-react';
+import { CustomerTagChips } from '@/components/ui/CustomerTagPicker/CustomerTagPicker';
 import { QuickStageMenu } from '@/components/ui/QuickStageMenu/QuickStageMenu';
 import { getStageDef } from '@/domain/constants';
 import {
@@ -20,6 +21,7 @@ import type {
   Customer,
   CustomerMessage,
   CustomerStage,
+  CustomerTag,
   CustomerTask,
   LostCustomerStage,
   UserProfile,
@@ -27,6 +29,7 @@ import type {
 
 interface CustomersBoardViewProps {
   customers: Customer[];
+  customerTags: CustomerTag[];
   users: UserProfile[];
   currentUserId?: string;
   customerMessages: CustomerMessage[];
@@ -48,6 +51,7 @@ interface BoardColumn {
 
 export function CustomersBoardView({
   customers,
+  customerTags,
   users,
   currentUserId,
   customerMessages,
@@ -252,6 +256,16 @@ export function CustomersBoardView({
                             </span>
                           )}
                         </div>
+
+                        {(c.tags?.length ?? 0) > 0 && (
+                          <div className="mt-1.5">
+                            <CustomerTagChips
+                              tagIds={c.tags}
+                              catalog={customerTags}
+                              maxVisible={3}
+                            />
+                          </div>
+                        )}
 
                         {lost && (
                           <p className="mt-1.5 line-clamp-1 rounded-md bg-rose-50 px-2 py-0.5 text-[10px] text-rose-800 dark:bg-rose-950/50 dark:text-rose-200">

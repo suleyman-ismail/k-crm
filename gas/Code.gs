@@ -17,7 +17,7 @@
  *  4. Çıkan Web App URL'sini ve Logger'da görünen VAPID Public Key'i K CRM Ayarları veya GitHub Pages değişkenine girin.
  */
 
-const KCRM_VERSION = '1.3.4';
+const KCRM_VERSION = '1.3.5';
 const ROOT_FOLDER_NAME = 'Kadnar Group';
 const APP_FOLDER_NAME = 'K CRM';
 const DB_SPREADSHEET_NAME = 'K_CRM_Database';
@@ -36,6 +36,7 @@ const DATA_DOMAINS = [
   'users',
   'sessions',
   'customers',
+  'customerTags',
   'workspaceItems',
   'itemComments',
   'pricingItems',
@@ -57,6 +58,8 @@ const ACTION_AFFECTED_DOMAINS = {
   createCustomer: ['customers', 'activityLogs', 'notifications'],
   updateCustomer: ['customers', 'activityLogs'],
   updateCustomerStage: ['customers', 'activityLogs', 'notifications'],
+  updateCustomerTags: ['customers'],
+  saveCustomerTagCatalog: ['customerTags'],
   deleteCustomer: [
     'customers',
     'workspaceItems',
@@ -92,6 +95,9 @@ const ACTION_AFFECTED_DOMAINS = {
 };
 const VALID_ROLES = ['SUPER_ADMIN', 'ADMIN', 'SALES', 'VIEWER'];
 const VALID_LOGISTICS_OWNERS = ['customer', 'kadnar', 'shared'];
+const VALID_CUSTOMER_TAG_COLORS = [
+  'orange', 'blue', 'emerald', 'purple', 'rose', 'amber', 'cyan', 'indigo', 'teal', 'slate',
+];
 const ALLOWED_UPLOAD_EXTENSIONS = [
   'pdf', 'dwg', 'dxf', 'png', 'jpg', 'jpeg', 'webp',
   'xlsx', 'xls', 'csv', 'doc', 'docx', 'zip',
@@ -133,7 +139,7 @@ const SHEET_SCHEMAS = {
   users: ['id', 'username', 'passwordHash', 'salt', 'fullName', 'email', 'role', 'canViewCosts', 'active', 'createdAt'],
   sessions: ['tokenHash', 'userId', 'expiresAt', 'deviceLabel', 'createdAt'],
   push_subscriptions: ['id', 'userId', 'endpoint', 'p256dh', 'auth', 'updatedAt'],
-  customers: ['id', 'companyName', 'contactName', 'phone', 'email', 'country', 'city', 'address', 'productGroup', 'stage', 'rejectionReason', 'includesInstallation', 'assignedTo', 'driveFolderId', 'driveFolderUrl', 'createdBy', 'createdAt', 'updatedAt'],
+  customers: ['id', 'companyName', 'contactName', 'phone', 'email', 'country', 'city', 'address', 'productGroup', 'stage', 'rejectionReason', 'includesInstallation', 'assignedTo', 'driveFolderId', 'driveFolderUrl', 'createdBy', 'createdAt', 'updatedAt', 'tagsJson'],
   workspace_items: ['id', 'customerId', 'bucket', 'title', 'content', 'color', 'pinned', 'fileName', 'mimeType', 'fileSize', 'driveFileId', 'driveUrl', 'versionLabel', 'createdBy', 'createdAt', 'updatedAt'],
   item_comments: ['id', 'itemId', 'customerId', 'authorId', 'body', 'createdAt'],
   pricing_items: ['id', 'customerId', 'itemName', 'unit', 'quantity', 'supplierName', 'costPrice', 'costCurrency', 'sellPrice', 'sellCurrency', 'fxUsdToEur', 'fxTryToEur', 'notes', 'updatedAt'],
@@ -472,6 +478,10 @@ function dispatchMutation_(ss, actor, action, payload, token) {
       return handleUpdateCustomer_(ss, actor, payload);
     case 'updateCustomerStage':
       return handleUpdateCustomerStage_(ss, actor, payload);
+    case 'updateCustomerTags':
+      return handleUpdateCustomerTags_(ss, actor, payload);
+    case 'saveCustomerTagCatalog':
+      return handleSaveCustomerTagCatalog_(ss, actor, payload);
     case 'deleteCustomer':
       return handleDeleteCustomer_(ss, actor, payload);
     case 'saveWorkspaceItem':
@@ -804,8 +814,22 @@ function handleBootstrap_(ss, actor, payload) {
 
   if (shouldLoad('customers')) {
     out.customers = readTable_(ss, 'customers').map(function (c) {
-      return Object.assign({}, c, { includesInstallation: toBool_(c.includesInstallation) });
+      return Object.assign({}, c, {
+        includesInstallation: toBool_(c.includesInstallation),
+        tags: sanitizeTagIds_(parseJson_(c.tagsJson, [])),
+      });
     });
+  }
+
+  if (shouldLoad('customerTags')) {
+    const metaRowsForTags = readTable_(ss, 'app_meta');
+    const tagRow = metaRowsForTags.find(function (r) { return r.key === 'customerTagsJson'; });
+    if (tagRow && tagRow.value) {
+      const parsedCatalog = sanitizeTagCatalog_(parseJson_(tagRow.value, []));
+      if (parsedCatalog.length > 0) {
+        out.customerTags = parsedCatalog;
+      }
+    }
   }
 
   if (shouldLoad('workspaceItems')) {
@@ -1013,6 +1037,7 @@ function handleCreateCustomer_(ss, actor, payload) {
     createdBy: actor.id,
     createdAt: now,
     updatedAt: now,
+    tagsJson: JSON.stringify(sanitizeTagIds_(payload.tags)),
   };
   appendRow_(ss, 'customers', customer);
   logActivity_(ss, id, actor.id, 'Yeni Müşteri', actor.fullName + ' müşteriyi ekledi (' + customer.country + ')');
@@ -1025,7 +1050,7 @@ function handleCreateCustomer_(ss, actor, payload) {
     linkPath: '/customer/' + id,
   });
 
-  return customer;
+  return Object.assign({}, customer, { tags: sanitizeTagIds_(payload.tags) });
 }
 
 function handleUpdateCustomer_(ss, actor, payload) {
@@ -1045,9 +1070,73 @@ function handleUpdateCustomer_(ss, actor, payload) {
     assignedTo: String(payload.assignedTo || actor.id),
     updatedAt: now,
   };
+  if (Array.isArray(payload.tags)) {
+    updates.tagsJson = JSON.stringify(sanitizeTagIds_(payload.tags));
+  }
   updateRowById_(ss, 'customers', id, updates);
   logActivity_(ss, id, actor.id, 'Profil Güncellendi', actor.fullName + ' müşteri bilgilerini güncelledi');
-  return Object.assign({ id: id }, updates);
+  return Object.assign(
+    { id: id },
+    updates,
+    Array.isArray(payload.tags) ? { tags: sanitizeTagIds_(payload.tags) } : {},
+  );
+}
+
+function sanitizeTagIds_(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = {};
+  const out = [];
+  for (let i = 0; i < raw.length && out.length < 12; i++) {
+    const id = String(raw[i] || '').trim().slice(0, 48);
+    if (id && !seen[id]) {
+      seen[id] = true;
+      out.push(id);
+    }
+  }
+  return out;
+}
+
+function sanitizeTagCatalog_(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = {};
+  const out = [];
+  for (let i = 0; i < raw.length && out.length < 40; i++) {
+    const item = raw[i];
+    if (!item || typeof item !== 'object') continue;
+    const id = String(item.id || '').trim().slice(0, 48);
+    const label = String(item.label || '').trim().slice(0, 32);
+    const color = VALID_CUSTOMER_TAG_COLORS.indexOf(String(item.color || '')) !== -1
+      ? String(item.color)
+      : 'orange';
+    if (id && label && !seen[id]) {
+      seen[id] = true;
+      out.push({ id: id, label: label, color: color });
+    }
+  }
+  return out;
+}
+
+function handleUpdateCustomerTags_(ss, actor, payload) {
+  requireWrite_(actor);
+  const id = String(payload.id || '').trim();
+  if (!id) throw new Error('Müşteri kimliği eksik.');
+  const tags = sanitizeTagIds_(payload.tags);
+  const now = new Date().toISOString();
+  updateRowById_(ss, 'customers', id, {
+    tagsJson: JSON.stringify(tags),
+    updatedAt: now,
+  });
+  return { id: id, tags: tags, updatedAt: now };
+}
+
+function handleSaveCustomerTagCatalog_(ss, actor, payload) {
+  requireWrite_(actor);
+  const catalog = sanitizeTagCatalog_(payload.tags);
+  if (catalog.length === 0) {
+    throw new Error('En az 1 geçerli etiket gereklidir.');
+  }
+  setMeta_(ss, 'customerTagsJson', JSON.stringify(catalog));
+  return { tags: catalog };
 }
 
 const ALLOWED_CUSTOMER_STAGES = {

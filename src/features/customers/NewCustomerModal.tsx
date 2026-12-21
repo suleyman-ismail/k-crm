@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from 'react';
+import { Tag } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal/Modal';
 import {
   EXPORT_COUNTRIES,
   PRODUCT_GROUP_LABELS,
+  getCustomerTagColorMeta,
   getVisibleStages,
 } from '@/domain/constants';
 import { customerInputSchema } from '@/schemas/crmSchemas';
@@ -20,6 +22,7 @@ export function NewCustomerModal({ open, onClose, editingCustomer }: NewCustomer
   const updateCustomer = useCrmStore((s) => s.updateCustomer);
   const openCustomer = useCrmStore((s) => s.openCustomer);
   const users = useCrmStore((s) => s.users);
+  const customerTags = useCrmStore((s) => s.customerTags);
   const currentUser = useCrmStore((s) => s.user);
 
   const [companyName, setCompanyName] = useState(editingCustomer?.companyName ?? '');
@@ -36,6 +39,7 @@ export function NewCustomerModal({ open, onClose, editingCustomer }: NewCustomer
   const [includesInstallation, setIncludesInstallation] = useState(
     editingCustomer?.includesInstallation ?? false,
   );
+  const [selectedTags, setSelectedTags] = useState<string[]>(editingCustomer?.tags ?? []);
   const [assignedTo, setAssignedTo] = useState(
     editingCustomer?.assignedTo ?? currentUser?.id ?? '',
   );
@@ -57,6 +61,7 @@ export function NewCustomerModal({ open, onClose, editingCustomer }: NewCustomer
       stage,
       rejectionReason: editingCustomer?.rejectionReason ?? '',
       includesInstallation,
+      tags: selectedTags,
       assignedTo,
     });
     if (!parsed.success) {
@@ -78,6 +83,7 @@ export function NewCustomerModal({ open, onClose, editingCustomer }: NewCustomer
         setCity('');
         setAddress('');
         setIncludesInstallation(false);
+        setSelectedTags([]);
         onClose();
         openCustomer(created.id);
       }
@@ -276,6 +282,44 @@ export function NewCustomerModal({ open, onClose, editingCustomer }: NewCustomer
             className="h-5 w-5 accent-[#F39211]"
           />
         </label>
+
+        <div className="space-y-1.5 rounded-xl border border-zinc-200 bg-zinc-50/70 p-3 dark:border-zinc-800 dark:bg-zinc-900/70">
+          <p className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+            Müşteri Etiketleri (Ne ile ilgileniyor?)
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {customerTags.map((tag) => {
+              const active = selectedTags.includes(tag.id);
+              const meta = getCustomerTagColorMeta(tag.color);
+              return (
+                <button
+                  key={tag.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() =>
+                    setSelectedTags((prev) =>
+                      prev.includes(tag.id)
+                        ? prev.filter((id) => id !== tag.id)
+                        : [...prev, tag.id],
+                    )
+                  }
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-semibold transition ${
+                    active
+                      ? `${meta.pillClass} ring-2 ring-[#F39211]/60`
+                      : 'border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-300'
+                  }`}
+                >
+                  <Tag
+                    aria-hidden="true"
+                    className="h-3 w-3 shrink-0"
+                    style={{ color: meta.dotColor, fill: meta.dotColor }}
+                  />
+                  {tag.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
         {error && (
           <div role="alert" className="rounded-xl bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-800 dark:bg-rose-950/60 dark:text-rose-200">

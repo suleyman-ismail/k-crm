@@ -58,6 +58,24 @@ export type CalendarEventType =
 
 export type DecisionStatus = 'open' | 'in_progress' | 'done';
 
+export type CustomerTagColor =
+  | 'orange'
+  | 'blue'
+  | 'emerald'
+  | 'purple'
+  | 'rose'
+  | 'amber'
+  | 'cyan'
+  | 'indigo'
+  | 'teal'
+  | 'slate';
+
+export interface CustomerTag {
+  id: string;
+  label: string;
+  color: CustomerTagColor;
+}
+
 export interface UserProfile {
   id: string;
   username: string;
@@ -82,6 +100,7 @@ export interface Customer {
   stage: CustomerStage;
   rejectionReason: string;
   includesInstallation: boolean;
+  tags?: string[];
   assignedTo: string;
   driveFolderId: string;
   driveFolderUrl: string;
@@ -275,6 +294,7 @@ export interface BootstrapPayload {
   user: UserProfile;
   users: UserProfile[];
   customers: Customer[];
+  customerTags?: CustomerTag[];
   workspaceItems: WorkspaceItem[];
   itemComments: ItemComment[];
   pricingItems: PricingItem[];

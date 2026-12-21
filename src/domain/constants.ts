@@ -3,19 +3,116 @@ import type {
   CardColor,
   ChangelogRelease,
   CustomerStage,
+  CustomerTag,
+  CustomerTagColor,
   LogisticsResponsibility,
   PricingUnit,
   ProductGroup,
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.3.4';
+export const APP_VERSION = '1.3.5';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
   { value: 'm²', label: 'm²' },
   { value: 'm³', label: 'm³' },
   { value: 'Adet', label: 'Adet' },
 ];
+
+export interface CustomerTagColorMeta {
+  id: CustomerTagColor;
+  label: string;
+  dotColor: string;
+  pillClass: string;
+}
+
+export const CUSTOMER_TAG_COLORS: CustomerTagColorMeta[] = [
+  {
+    id: 'orange',
+    label: 'Turuncu',
+    dotColor: '#F39211',
+    pillClass:
+      'bg-orange-100 text-orange-950 border-orange-300 dark:bg-orange-950/75 dark:text-orange-200 dark:border-orange-700',
+  },
+  {
+    id: 'blue',
+    label: 'Mavi',
+    dotColor: '#2563EB',
+    pillClass:
+      'bg-blue-100 text-blue-950 border-blue-300 dark:bg-blue-950/75 dark:text-blue-200 dark:border-blue-700',
+  },
+  {
+    id: 'emerald',
+    label: 'Yeşil',
+    dotColor: '#059669',
+    pillClass:
+      'bg-emerald-100 text-emerald-950 border-emerald-300 dark:bg-emerald-950/75 dark:text-emerald-200 dark:border-emerald-700',
+  },
+  {
+    id: 'purple',
+    label: 'Mor',
+    dotColor: '#7C3AED',
+    pillClass:
+      'bg-purple-100 text-purple-950 border-purple-300 dark:bg-purple-950/75 dark:text-purple-200 dark:border-purple-700',
+  },
+  {
+    id: 'rose',
+    label: 'Kırmızı',
+    dotColor: '#E11D48',
+    pillClass:
+      'bg-rose-100 text-rose-950 border-rose-300 dark:bg-rose-950/75 dark:text-rose-200 dark:border-rose-700',
+  },
+  {
+    id: 'amber',
+    label: 'Sarı',
+    dotColor: '#D97706',
+    pillClass:
+      'bg-amber-100 text-amber-950 border-amber-300 dark:bg-amber-950/75 dark:text-amber-200 dark:border-amber-700',
+  },
+  {
+    id: 'cyan',
+    label: 'Turkuaz',
+    dotColor: '#0891B2',
+    pillClass:
+      'bg-cyan-100 text-cyan-950 border-cyan-300 dark:bg-cyan-950/75 dark:text-cyan-200 dark:border-cyan-700',
+  },
+  {
+    id: 'indigo',
+    label: 'Lacivert',
+    dotColor: '#4F46E5',
+    pillClass:
+      'bg-indigo-100 text-indigo-950 border-indigo-300 dark:bg-indigo-950/75 dark:text-indigo-200 dark:border-indigo-700',
+  },
+  {
+    id: 'teal',
+    label: 'Petrol',
+    dotColor: '#0D9488',
+    pillClass:
+      'bg-teal-100 text-teal-950 border-teal-300 dark:bg-teal-950/75 dark:text-teal-200 dark:border-teal-700',
+  },
+  {
+    id: 'slate',
+    label: 'Gri',
+    dotColor: '#475569',
+    pillClass:
+      'bg-slate-200 text-slate-900 border-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-600',
+  },
+];
+
+export const DEFAULT_CUSTOMER_TAGS: CustomerTag[] = [
+  { id: 'tag_flatpack', label: 'Flat-Pack Konteyner', color: 'orange' },
+  { id: 'tag_lgs', label: 'LGS Çelik Yapı', color: 'indigo' },
+  { id: 'tag_panel', label: 'Duvar Paneli', color: 'emerald' },
+  { id: 'tag_prefab', label: 'Prefabrik Ev / Şantiye', color: 'blue' },
+  { id: 'tag_dealer', label: 'Bayi / Distribütör', color: 'purple' },
+  { id: 'tag_urgent', label: 'Acil Teklif', color: 'rose' },
+  { id: 'tag_project', label: 'Büyük Proje', color: 'amber' },
+  { id: 'tag_sample', label: 'Numune / Katalog', color: 'cyan' },
+];
+
+export function getCustomerTagColorMeta(color: CustomerTagColor): CustomerTagColorMeta {
+  return CUSTOMER_TAG_COLORS.find((c) => c.id === color) ?? CUSTOMER_TAG_COLORS[0];
+}
 
 export const LOGISTICS_OWNER_META: Record<
   LogisticsResponsibility,
@@ -51,6 +148,16 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.3.5',
+    releasedAt: '2026-12-21',
+    title: 'K CRM v1.3.5 — WhatsApp Business Tarzı Çok Renkli Müşteri Etiketleri',
+    highlights: [
+      'Her müşteriye ne ile ilgilendiğini ilk bakışta gösteren çok renkli WhatsApp Business tarzı etiketler (Flat-Pack Konteyner, LGS Çelik, Duvar Paneli, Bayi, Acil Teklif vb.) eklenebilir',
+      '10 farklı renk seçeneğiyle yeni özel etiket oluşturabilir, listeden veya müşteri kartından tek tıkla birden fazla etiket atayabilirsiniz',
+      'Müşteri listesi, pano kartları ve arama kutusu renkli etiketleri gösterir ve tek tıkla etikete göre filtreleme yapar',
+    ],
+  },
   {
     version: '1.3.4',
     releasedAt: '2026-12-21',

@@ -6,6 +6,7 @@ import type {
   Customer,
   CustomerMessage,
   CustomerStage,
+  CustomerTag,
   CustomerTask,
   DeltaBootstrapResponse,
   ItemComment,
@@ -48,6 +49,7 @@ interface LocalUserRecord extends UserProfile {
 interface LocalDbState {
   users: LocalUserRecord[];
   customers: Customer[];
+  customerTags?: CustomerTag[];
   workspaceItems: WorkspaceItem[];
   itemComments: ItemComment[];
   pricingItems: PricingItem[];
@@ -399,6 +401,7 @@ export const crmApi = {
       user: actor,
       users: db.users.map(stripUserSecrets),
       customers: db.customers,
+      customerTags: db.customerTags,
       workspaceItems: db.workspaceItems,
       itemComments: db.itemComments,
       pricingItems,
@@ -623,6 +626,33 @@ export const crmApi = {
       linkPath: `/customer/${id}`,
     });
     writeLocalDb(db);
+  },
+
+  async updateCustomerTags(id: string, tags: string[]): Promise<void> {
+    if (getConfiguredApiUrl()) {
+      await postGas('updateCustomerTags', { id, tags });
+      return;
+    }
+    const db = readLocalDb();
+    const idx = db.customers.findIndex((c) => c.id === id);
+    if (idx === -1) throw new Error('Müşteri bulunamadı.');
+    db.customers[idx] = {
+      ...db.customers[idx],
+      tags: [...new Set(tags.map((t) => t.trim()).filter(Boolean))].slice(0, 12),
+      updatedAt: new Date().toISOString(),
+    };
+    writeLocalDb(db);
+  },
+
+  async saveCustomerTagCatalog(tags: CustomerTag[]): Promise<CustomerTag[]> {
+    if (getConfiguredApiUrl()) {
+      const res = await postGas<{ tags: CustomerTag[] }>('saveCustomerTagCatalog', { tags });
+      return res.tags;
+    }
+    const db = readLocalDb();
+    db.customerTags = tags;
+    writeLocalDb(db);
+    return tags;
   },
 
   async deleteCustomer(id: string): Promise<void> {

@@ -9,6 +9,8 @@ import type {
   CustomerDetailTab,
   CustomerMessage,
   CustomerStage,
+  CustomerTag,
+  CustomerTagColor,
   CustomerTask,
   ItemComment,
   LogisticsPayment,
@@ -26,7 +28,7 @@ import {
   isCustomerNotificationLink,
 } from '@/data/apiClient';
 import { deleteLocalFileBlob } from '@/data/fileStore';
-import { getStageDef } from '@/domain/constants';
+import { DEFAULT_CUSTOMER_TAGS, getStageDef } from '@/domain/constants';
 import { buildFollowUpDueDate } from '@/domain/stages';
 import {
   clearCachedSnapshot,
@@ -79,6 +81,7 @@ interface CrmStoreState {
   user: UserProfile | null;
   users: UserProfile[];
   customers: Customer[];
+  customerTags: CustomerTag[];
   workspaceItems: WorkspaceItem[];
   itemComments: ItemComment[];
   pricingItems: PricingItem[];
@@ -148,6 +151,9 @@ interface CrmStoreState {
     rejectionReason?: string,
     opts?: StageUpdateOptions,
   ) => Promise<void>;
+  updateCustomerTags: (id: string, tags: string[]) => Promise<void>;
+  createCustomerTag: (label: string, color: CustomerTagColor) => Promise<CustomerTag | null>;
+  deleteCustomerTag: (tagId: string) => Promise<void>;
   deleteCustomer: (id: string) => Promise<void>;
 
   saveWorkspaceItem: (
@@ -340,6 +346,7 @@ function extractSnapshot(state: CrmStoreState): BootstrapPayload | null {
     user: state.user,
     users: state.users,
     customers: state.customers,
+    customerTags: state.customerTags,
     workspaceItems: persistableWorkspaceItems,
     itemComments: persistableItemComments,
     pricingItems: state.pricingItems,
@@ -518,6 +525,10 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
     user: bootCache?.payload.user ?? null,
     users: bootCache?.payload.users ?? [],
     customers: bootCache?.payload.customers ?? [],
+    customerTags:
+      bootCache?.payload.customerTags && bootCache.payload.customerTags.length > 0
+        ? bootCache.payload.customerTags
+        : DEFAULT_CUSTOMER_TAGS,
     workspaceItems: bootCache?.payload.workspaceItems ?? [],
     itemComments: bootCache?.payload.itemComments ?? [],
     pricingItems: bootCache?.payload.pricingItems ?? [],
@@ -737,6 +748,10 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
           if (cached) {
             set({
               ...cached.payload,
+              customerTags:
+                cached.payload.customerTags && cached.payload.customerTags.length > 0
+                  ? cached.payload.customerTags
+                  : DEFAULT_CUSTOMER_TAGS,
               syncMeta: cached.syncMeta,
               pendingSyncCount: syncCount(queued.length),
               initialized: true,
@@ -793,6 +808,10 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
             user: data.user ?? s.user,
             users: data.users ?? s.users,
             customers: data.customers ?? s.customers,
+            customerTags:
+              data.customerTags && data.customerTags.length > 0
+                ? data.customerTags
+                : s.customerTags,
             workspaceItems: data.workspaceItems ?? s.workspaceItems,
             itemComments: data.itemComments ?? s.itemComments,
             pricingItems: data.pricingItems ?? s.pricingItems,
@@ -816,6 +835,10 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
             user: data.user,
             users: data.users ?? [],
             customers: data.customers ?? [],
+            customerTags:
+              data.customerTags && data.customerTags.length > 0
+                ? data.customerTags
+                : DEFAULT_CUSTOMER_TAGS,
             workspaceItems: data.workspaceItems ?? [],
             itemComments: data.itemComments ?? [],
             pricingItems: data.pricingItems ?? [],
@@ -893,6 +916,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
         user: null,
         users: [],
         customers: [],
+        customerTags: DEFAULT_CUSTOMER_TAGS,
         workspaceItems: [],
         itemComments: [],
         pricingItems: [],
@@ -1095,6 +1119,69 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
           await crmApi.updateCustomer(id, { includesInstallation: nextIncludesInstallation });
         }
         await crmApi.updateCustomerStage(id, stage, rejectionReason);
+        await get().hydrate(true);
+      }
+    },
+
+    updateCustomerTags: async (id, tags) => {
+      const cleanTags = [...new Set(tags.map((t) => t.trim()).filter(Boolean))].slice(0, 12);
+      const now = new Date().toISOString();
+      set((s) => ({
+        customers: s.customers.map((c) =>
+          c.id === id ? { ...c, tags: cleanTags, updatedAt: now } : c,
+        ),
+      }));
+
+      if (getConfiguredApiUrl()) {
+        enqueueRemoteMutation('updateCustomerTags', { id, tags: cleanTags });
+      } else {
+        await crmApi.updateCustomerTags(id, cleanTags);
+        await get().hydrate(true);
+      }
+    },
+
+    createCustomerTag: async (label, color) => {
+      const cleanLabel = label.trim().slice(0, 32);
+      if (!cleanLabel) return null;
+      const existing = get().customerTags.find(
+        (t) => t.label.toLocaleLowerCase('tr') === cleanLabel.toLocaleLowerCase('tr'),
+      );
+      if (existing) return existing;
+      if (get().customerTags.length >= 40) {
+        get().pushToast('error', 'En fazla 40 farklı etiket tanımlanabilir.');
+        return null;
+      }
+      const created: CustomerTag = {
+        id: secureUid('tag'),
+        label: cleanLabel,
+        color,
+      };
+      const nextCatalog = [...get().customerTags, created];
+      set({ customerTags: nextCatalog });
+      get().pushToast('success', `"${created.label}" etiketi eklendi.`);
+
+      if (getConfiguredApiUrl()) {
+        enqueueRemoteMutation('saveCustomerTagCatalog', { tags: nextCatalog });
+      } else {
+        await crmApi.saveCustomerTagCatalog(nextCatalog);
+        await get().hydrate(true);
+      }
+      return created;
+    },
+
+    deleteCustomerTag: async (tagId) => {
+      const current = get().customerTags;
+      if (current.length <= 1) {
+        get().pushToast('info', 'En az 1 etiket listede kalmalıdır.');
+        return;
+      }
+      const nextCatalog = current.filter((t) => t.id !== tagId);
+      set({ customerTags: nextCatalog });
+
+      if (getConfiguredApiUrl()) {
+        enqueueRemoteMutation('saveCustomerTagCatalog', { tags: nextCatalog });
+      } else {
+        await crmApi.saveCustomerTagCatalog(nextCatalog);
         await get().hydrate(true);
       }
     },

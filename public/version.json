@@ -1,10 +1,10 @@
 {
-  "version": "1.3.4",
+  "version": "1.3.5",
   "releasedAt": "2026-12-21",
-  "title": "K CRM v1.3.4 — Tam Müşteri Temizliği, LRU Dosya Önbelleği & Akıllı Menü Yönü",
+  "title": "K CRM v1.3.5 — WhatsApp Business Tarzı Çok Renkli Müşteri Etiketleri",
   "highlights": [
-    "Müşteri silindiğinde bağlı not, belge, yorum, fiyat, lojistik, mesaj, görev, takvim ve aktivite kayıtları da Google Sheets ve cihazdan otomatik temizlenir",
-    "DWG ve PDF cihaz önbelleği gerçek LRU sırasına geçirildi: sık açılan çizimler hep hazır kalır",
-    "Ekranın altındaki müşterilerde durum etiketi menüsü otomatik yukarı doğru açılır"
+    "Her müşteriye ne ile ilgilendiğini ilk bakışta gösteren çok renkli WhatsApp Business tarzı etiketler eklenebilir",
+    "10 farklı renkte yeni özel etiket oluşturabilir ve listeden ya da müşteri kartından tek tıkla atayabilirsiniz",
+    "Müşteri listesi, pano kartları ve arama kutusu renkli etiketleri gösterir ve tek tıkla filtreleme yapar"
   ]
 }

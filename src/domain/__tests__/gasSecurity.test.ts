@@ -770,7 +770,7 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
     const pingRes = callDoPost(ctx, { action: 'ping' });
     expect(pingRes.ok).toBe(true);
     expect((pingRes.data as { pong: boolean; version: string }).pong).toBe(true);
-    expect((pingRes.data as { version: string }).version).toBe('1.3.4');
+    expect((pingRes.data as { version: string }).version).toBe('1.3.5');
 
     // Warmup trigger handler works cleanly
     const warmup = (ctx.warmupKCRM as () => { ok: boolean; rev: number })();
@@ -1177,5 +1177,74 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
       deltaSalesBoot.notifications?.some((n) => n.linkPath === `/customer/${keeper.id}`),
     ).toBe(true);
     expect(deltaSalesBoot.notifications?.some((n) => n.linkPath === '/tasks')).toBe(true);
+  });
+
+  it('v1.3.5: persists customer tags & custom tag catalog while preserving tags on partial updateCustomer', () => {
+    const { ctx } = createGasHarness();
+    const setup = ctx.setupKCRM as (u: string, p: string, f: string, e: string) => unknown;
+    setup('boss', 'BossStrong#2026', 'Patron', 'boss@kadnargroup.com');
+    const login = callDoPost(ctx, {
+      action: 'login',
+      payload: { username: 'boss', password: 'BossStrong#2026' },
+    }).data as { token: string };
+
+    const catalogRes = callDoPost(ctx, {
+      action: 'saveCustomerTagCatalog',
+      token: login.token,
+      payload: {
+        tags: [
+          { id: 'tag_flatpack', label: 'Flat-Pack Konteyner', color: 'orange' },
+          { id: 'tag_vip', label: 'VIP İhracat', color: 'purple' },
+          { id: 'tag_bad_color', label: 'Renk Fallback', color: 'neon_invalid' },
+        ],
+      },
+    });
+    expect(catalogRes.ok).toBe(true);
+
+    const cus = callDoPost(ctx, {
+      action: 'createCustomer',
+      token: login.token,
+      payload: {
+        companyName: 'Etiketli Firma',
+        phone: '+491234567',
+        country: 'Almanya',
+        tags: ['tag_flatpack', 'tag_vip'],
+      },
+    }).data as { id: string; tags: string[] };
+    expect(cus.tags).toEqual(['tag_flatpack', 'tag_vip']);
+
+    // Partial updateCustomer without tags must preserve existing tags
+    callDoPost(ctx, {
+      action: 'updateCustomer',
+      token: login.token,
+      payload: {
+        id: cus.id,
+        companyName: 'Etiketli Firma GmbH',
+        phone: '+491234567',
+        country: 'Almanya',
+        includesInstallation: true,
+      },
+    });
+
+    const boot1 = callDoPost(ctx, { action: 'bootstrap', token: login.token }).data as {
+      customers: Array<{ id: string; tags: string[] }>;
+      customerTags: Array<{ id: string; label: string; color: string }>;
+    };
+    expect(boot1.customers[0].tags).toEqual(['tag_flatpack', 'tag_vip']);
+    expect(boot1.customerTags.find((t) => t.id === 'tag_vip')?.color).toBe('purple');
+    expect(boot1.customerTags.find((t) => t.id === 'tag_bad_color')?.color).toBe('orange');
+
+    // Direct updateCustomerTags replaces tag list cleanly
+    const tagUpdate = callDoPost(ctx, {
+      action: 'updateCustomerTags',
+      token: login.token,
+      payload: { id: cus.id, tags: ['tag_vip'] },
+    });
+    expect(tagUpdate.ok).toBe(true);
+
+    const boot2 = callDoPost(ctx, { action: 'bootstrap', token: login.token }).data as {
+      customers: Array<{ id: string; tags: string[] }>;
+    };
+    expect(boot2.customers[0].tags).toEqual(['tag_vip']);
   });
 });

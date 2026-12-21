@@ -16,6 +16,10 @@ import {
   Trash2,
 } from 'lucide-react';
 import { ConfirmModal } from '@/components/ui/ConfirmModal/ConfirmModal';
+import {
+  CustomerTagChips,
+  CustomerTagPicker,
+} from '@/components/ui/CustomerTagPicker/CustomerTagPicker';
 import { LossReasonModal } from '@/components/ui/LossReasonModal/LossReasonModal';
 import { StagePipelineBar } from '@/components/ui/StagePipelineBar/StagePipelineBar';
 import { PRODUCT_GROUP_LABELS } from '@/domain/constants';
@@ -40,6 +44,10 @@ export function CustomerDetailView({ customer }: CustomerDetailViewProps) {
   const closeCustomer = useCrmStore((s) => s.closeCustomer);
   const updateCustomer = useCrmStore((s) => s.updateCustomer);
   const updateCustomerStage = useCrmStore((s) => s.updateCustomerStage);
+  const updateCustomerTags = useCrmStore((s) => s.updateCustomerTags);
+  const createCustomerTag = useCrmStore((s) => s.createCustomerTag);
+  const deleteCustomerTag = useCrmStore((s) => s.deleteCustomerTag);
+  const customerTags = useCrmStore((s) => s.customerTags);
   const deleteCustomer = useCrmStore((s) => s.deleteCustomer);
   const saveTask = useCrmStore((s) => s.saveTask);
   const workspaceItems = useCrmStore((s) => s.workspaceItems);
@@ -193,6 +201,31 @@ export function CustomerDetailView({ customer }: CustomerDetailViewProps) {
                 {[customer.city, customer.country].filter(Boolean).join(', ')}
                 {customer.address ? ` — ${customer.address}` : ''}
               </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 pt-1.5">
+              <CustomerTagChips
+                tagIds={customer.tags}
+                catalog={customerTags}
+                size="sm"
+                onRemove={
+                  writable
+                    ? (tagId) =>
+                        void updateCustomerTags(
+                          customer.id,
+                          (customer.tags ?? []).filter((id) => id !== tagId),
+                        )
+                    : undefined
+                }
+              />
+              <CustomerTagPicker
+                selectedTagIds={customer.tags}
+                catalog={customerTags}
+                writable={writable}
+                align="start"
+                onChangeTags={(next) => void updateCustomerTags(customer.id, next)}
+                onCreateTag={createCustomerTag}
+                onDeleteTag={deleteCustomerTag}
+              />
             </div>
           </div>
 

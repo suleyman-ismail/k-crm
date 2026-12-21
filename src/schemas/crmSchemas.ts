@@ -27,6 +27,25 @@ export const productGroupSchema = z.enum([
 
 export const cardColorSchema = z.enum(['white', 'amber', 'sand', 'sage', 'ice', 'coral']);
 
+export const customerTagColorSchema = z.enum([
+  'orange',
+  'blue',
+  'emerald',
+  'purple',
+  'rose',
+  'amber',
+  'cyan',
+  'indigo',
+  'teal',
+  'slate',
+]);
+
+export const customerTagSchema = z.object({
+  id: z.string().trim().min(1).max(48),
+  label: z.string().trim().min(1, 'Etiket adı gereklidir').max(32, 'Etiket adı en fazla 32 karakter olabilir'),
+  color: customerTagColorSchema,
+});
+
 export const workspaceBucketSchema = z.enum(['note', 'client_file', 'our_doc']);
 
 export const currencyCodeSchema = z.enum(['EUR', 'USD', 'TRY']);
@@ -76,6 +95,7 @@ export const customerInputSchema = z.object({
   stage: customerStageSchema.default('new_lead'),
   rejectionReason: z.string().trim().max(300).default(''),
   includesInstallation: z.boolean().default(false),
+  tags: z.array(z.string().trim().min(1).max(48)).max(12).default([]),
   assignedTo: z.string().trim().default(''),
 });
 
