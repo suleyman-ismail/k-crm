@@ -30,6 +30,15 @@ export function CustomerChatWidget({ customer, inModal = false }: CustomerChatWi
   const writable = canWrite(user);
 
   useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, setOpen]);
+
+  useEffect(() => {
     if (open) {
       if (unread > 0) void markCustomerMessagesRead(customer.id);
       setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }), 80);

@@ -140,7 +140,7 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
   const isModal = mode === 'modal';
 
   return (
-    <div className={isModal ? 'space-y-4 pb-16' : 'space-y-4 pb-16'}>
+    <div className="space-y-4 pb-16">
       {/* Top Back + Actions */}
       <div className={`flex flex-wrap items-center gap-2 ${isModal ? 'justify-end' : 'justify-between'}`}>
         {!isModal && (

@@ -112,4 +112,27 @@ describe('CustomerQuickModal', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it('closes nested CustomerChatDrawer on first Escape and balloon on second Escape', () => {
+    const onClose = vi.fn();
+
+    render(
+      <CustomerQuickModal
+        customer={SAMPLE_CUSTOMER}
+        open
+        onClose={onClose}
+        onExpandToPage={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /ekip sohbetini aç/i }));
+    expect(screen.getAllByRole('dialog')).toHaveLength(2);
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });
