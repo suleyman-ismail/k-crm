@@ -237,6 +237,7 @@ export function CustomersBoardView({
                             customer={c}
                             writable={writable}
                             labelVariant="short"
+                            align="start"
                             onSelectStage={(stage) => onChangeStage(c.id, stage)}
                             onSelectLost={(lossType) => onRequestLost(c, lossType)}
                           />

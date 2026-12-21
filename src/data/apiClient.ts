@@ -155,7 +155,13 @@ export function getStoredToken(): string {
 }
 
 export function setStoredToken(token: string): void {
+  const prev = getStoredToken();
   if (token) {
+    if (prev && prev !== token) {
+      clearCachedSnapshot();
+      clearMutationQueue();
+      void clearAllLocalFileBlobs();
+    }
     localStorage.setItem(LS_TOKEN, token);
     void writeSwMeta('sessionToken', token);
   } else {
@@ -659,8 +665,9 @@ export const crmApi = {
     versionLabel?: string;
   }): Promise<WorkspaceItem> {
     if (getConfiguredApiUrl()) {
+      const tokenBefore = getStoredToken();
       const created = await postGas<WorkspaceItem>('uploadWorkspaceFile', input);
-      if (input.base64Data) {
+      if (input.base64Data && tokenBefore && getStoredToken() === tokenBefore) {
         await saveLocalFileBlob(
           created.id,
           base64ToArrayBuffer(input.base64Data),
@@ -729,13 +736,16 @@ export const crmApi = {
     }
 
     if (getConfiguredApiUrl() && item.driveFileId) {
+      const tokenBefore = getStoredToken();
       const res = await postGas<{ fileName: string; mimeType: string; base64Data: string }>(
         'downloadWorkspaceFile',
         { id: item.id },
       );
       if (res?.base64Data) {
         const buf = base64ToArrayBuffer(res.base64Data);
-        await saveLocalFileBlob(item.id, buf, res.fileName || item.fileName, res.mimeType || item.mimeType);
+        if (tokenBefore && getStoredToken() === tokenBefore) {
+          await saveLocalFileBlob(item.id, buf, res.fileName || item.fileName, res.mimeType || item.mimeType);
+        }
         return { buffer: buf, fromCache: false };
       }
     }

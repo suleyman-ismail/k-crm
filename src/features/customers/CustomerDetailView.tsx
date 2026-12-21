@@ -15,6 +15,7 @@ import {
   StickyNote,
   Trash2,
 } from 'lucide-react';
+import { ConfirmModal } from '@/components/ui/ConfirmModal/ConfirmModal';
 import { LossReasonModal } from '@/components/ui/LossReasonModal/LossReasonModal';
 import { StagePipelineBar } from '@/components/ui/StagePipelineBar/StagePipelineBar';
 import { PRODUCT_GROUP_LABELS } from '@/domain/constants';
@@ -47,6 +48,8 @@ export function CustomerDetailView({ customer }: CustomerDetailViewProps) {
   const [tab, setTab] = useState<CustomerDetailTab>(selectedCustomerTab);
   const [editOpen, setEditOpen] = useState(false);
   const [lossModalOpen, setLossModalOpen] = useState(false);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [showFollowUpPrompt, setShowFollowUpPrompt] = useState(false);
 
   useEffect(() => {
@@ -106,11 +109,14 @@ export function CustomerDetailView({ customer }: CustomerDetailViewProps) {
     await updateCustomer(customer.id, { includesInstallation: !customer.includesInstallation });
   };
 
-  const handleDelete = async () => {
-    if (!window.confirm(`${customer.companyName} kaydını silmek istediğinize emin misiniz?`)) {
-      return;
+  const handleConfirmDelete = async () => {
+    setDeleting(true);
+    try {
+      await deleteCustomer(customer.id);
+      setDeleteModalOpen(false);
+    } finally {
+      setDeleting(false);
     }
-    await deleteCustomer(customer.id);
   };
 
   const TABS: Array<{ id: CustomerDetailTab; label: string; icon: typeof StickyNote; badge?: number }> = [
@@ -160,7 +166,7 @@ export function CustomerDetailView({ customer }: CustomerDetailViewProps) {
           {isAdmin && (
             <button
               type="button"
-              onClick={() => void handleDelete()}
+              onClick={() => setDeleteModalOpen(true)}
               aria-label="Müşteriyi sil"
               className="flex h-9 w-9 items-center justify-center rounded-xl border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 dark:border-rose-900 dark:bg-zinc-900"
             >
@@ -291,6 +297,18 @@ export function CustomerDetailView({ customer }: CustomerDetailViewProps) {
         initialReason={customer.rejectionReason}
         onClose={() => setLossModalOpen(false)}
         onConfirm={handleLossConfirm}
+      />
+
+      <ConfirmModal
+        open={deleteModalOpen}
+        title="Müşteri Kaydını Sil"
+        description={`${customer.companyName} kaydını silmek istediğinize emin misiniz? Bu işlem geri alınamaz.`}
+        confirmLabel="Evet, Müşteriyi Sil"
+        cancelLabel="Vazgeç"
+        tone="danger"
+        busy={deleting}
+        onCancel={() => setDeleteModalOpen(false)}
+        onConfirm={handleConfirmDelete}
       />
     </div>
   );

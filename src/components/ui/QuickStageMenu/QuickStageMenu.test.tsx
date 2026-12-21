@@ -54,4 +54,34 @@ describe('QuickStageMenu', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: /Kaybedilen Teklif/i }));
     expect(onSelectLost).toHaveBeenCalledWith('lost_quote');
   });
+
+  it('uses mobile-safe start alignment by default and supports explicit start alignment', () => {
+    const { rerender } = render(
+      <QuickStageMenu
+        customer={sampleCustomer}
+        writable
+        onSelectStage={() => undefined}
+        onSelectLost={() => undefined}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Balkan Steel Ltd aşamasını değiştir/i }));
+    const responsiveMenu = screen.getByRole('menu');
+    expect(responsiveMenu.className).toContain('start-0');
+    expect(responsiveMenu.className).toContain('sm:end-0');
+    expect(responsiveMenu.className).toContain('max-w-[calc(100vw-2rem)]');
+
+    rerender(
+      <QuickStageMenu
+        customer={sampleCustomer}
+        writable
+        align="start"
+        onSelectStage={() => undefined}
+        onSelectLost={() => undefined}
+      />,
+    );
+    const startMenu = screen.getByRole('menu');
+    expect(startMenu.className).toContain('start-0');
+    expect(startMenu.className).not.toContain('sm:end-0');
+  });
 });

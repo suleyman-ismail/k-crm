@@ -9,7 +9,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.3.2';
+export const APP_VERSION = '1.3.3';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
   { value: 'm²', label: 'm²' },
@@ -51,6 +51,36 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.3.3',
+    releasedAt: '2026-12-21',
+    title: 'K CRM v1.3.3 — Oturum İzolasyonu, Senkron Güvenliği & Mobil Menü Düzeltmesi',
+    highlights: [
+      'Çıkış veya oturum düşmesi (401) sonrası arka plandaki dosya yüklemelerinin yeni oturuma karışması engellendi',
+      'Reddedilen yeni müşterilerde bekleyen dosya yüklemeleri anında iptal edilir ve önbellekte hayalet kart bırakılmaz',
+      'Arka plan senkron sayacı dosya yüklemeleriyle tam uyumlu hale getirildi ve HTML açılışı güncel sürümü garantiler',
+      'Mobilde durum etiketi menüsünün sol kenardan taşması giderildi, Montajda Geri Al işlemi montaj durumunu da geri alır ve silme onayı uygulama içi pencereye taşındı',
+    ],
+  },
+  {
+    version: '1.3.2',
+    releasedAt: '2026-12-21',
+    title: 'K CRM v1.3.2 — Kompakt Müşteri Satırları & Renkli Durum Etiketleri',
+    highlights: [
+      'Müşteri listesi büyük kartlardan ince, tek satırlık kompakt satır görünümüne geçirildi (mobilde 7–8 müşteri tek ekranda)',
+      'Her müşterinin durumu renkli etiket simgesi ve sol kenar renk şeridiyle anında görünür ve tek tıkla değişir',
+      'Pano sütunlarındaki kartlar da inceltilerek aynı ekranda daha fazla müşteri sığacak şekilde düzenlendi',
+    ],
+  },
+  {
+    version: '1.3.1',
+    releasedAt: '2026-12-21',
+    title: 'K CRM v1.3.1 — Anında Kayıt & Telefonda Beklemesiz Açılış',
+    highlights: [
+      'Yeni müşteri ekleme ve dosya/PDF yükleme işlemleri beklemeden ekrana yansır, arka planda Drive\'a kaydedilir',
+      'Açılışta son veriler doğrudan önbellekten yüklenerek bekleme ekranı atlanır ve arka planda yenilenir',
+    ],
+  },
   {
     version: '1.3.0',
     releasedAt: '2026-12-21',

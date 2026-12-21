@@ -8,6 +8,7 @@ interface QuickStageMenuProps {
   customer: Customer;
   writable: boolean;
   labelVariant?: 'full' | 'short';
+  align?: 'start' | 'end' | 'responsive';
   onSelectStage: (stage: CustomerStage) => void;
   onSelectLost: (lossType: LostCustomerStage) => void;
 }
@@ -16,6 +17,7 @@ export function QuickStageMenu({
   customer,
   writable,
   labelVariant = 'short',
+  align = 'responsive',
   onSelectStage,
   onSelectLost,
 }: QuickStageMenuProps) {
@@ -61,6 +63,13 @@ export function QuickStageMenu({
     );
   }
 
+  const alignClass =
+    align === 'start'
+      ? 'start-0'
+      : align === 'end'
+        ? 'end-0'
+        : 'start-0 sm:start-auto sm:end-0';
+
   return (
     <div ref={containerRef} className={`relative shrink-0 ${open ? 'z-40' : ''}`}>
       <button
@@ -88,7 +97,7 @@ export function QuickStageMenu({
           role="menu"
           aria-label={`${customer.companyName} aşama menüsü`}
           onClick={(e) => e.stopPropagation()}
-          className="absolute end-0 top-full z-40 mt-1.5 w-56 rounded-xl border border-zinc-200 bg-white p-1.5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
+          className={`absolute ${alignClass} top-full z-40 mt-1.5 w-56 max-w-[calc(100vw-2rem)] rounded-xl border border-zinc-200 bg-white p-1.5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900`}
         >
           {!lost && nextStage && (
             <button

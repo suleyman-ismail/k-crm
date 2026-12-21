@@ -1,6 +1,6 @@
-// K CRM (Kadnar Group) Service Worker v1.3.2
-// Cache-first for immutable Vite hashed assets + stale-while-revalidate shell for instant launch + payloadless VAPID Web Push receiver
-const CACHE_NAME = 'k-crm-v1.3.2';
+// K CRM (Kadnar Group) Service Worker v1.3.3
+// Cache-first for immutable Vite hashed assets + network-first HTML navigation (offline fallback) + SWR icons/manifest + payloadless VAPID Web Push receiver
+const CACHE_NAME = 'k-crm-v1.3.3';
 const CORE_SHELL = [
   './',
   'index.html',
@@ -73,8 +73,13 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Keep version.json network-first so update checks always detect new releases immediately
-  if (url.pathname.endsWith('/version.json')) {
+  // Keep HTML navigation and version.json network-first so new deploys never load stale HTML referencing deleted chunks
+  const isHtmlNav =
+    event.request.mode === 'navigate' ||
+    url.pathname.endsWith('/') ||
+    url.pathname.endsWith('/index.html');
+
+  if (isHtmlNav || url.pathname.endsWith('/version.json')) {
     event.respondWith(
       fetch(event.request)
         .then((response) => {
@@ -87,13 +92,17 @@ self.addEventListener('fetch', (event) => {
         .catch(() =>
           caches
             .open(CACHE_NAME)
-            .then((cache) => cache.match(event.request, { ignoreSearch: true })),
+            .then((cache) =>
+              cache
+                .match(event.request, { ignoreSearch: true })
+                .then((hit) => hit || (isHtmlNav ? cache.match('index.html') : undefined)),
+            ),
         ),
     );
     return;
   }
 
-  // Stale-while-revalidate for app shell, manifest & icons so phone launches instantaneously from cache
+  // Stale-while-revalidate for icons, logos & manifest
   event.respondWith(
     caches.open(CACHE_NAME).then((cache) =>
       cache.match(event.request, { ignoreSearch: true }).then((cached) => {
