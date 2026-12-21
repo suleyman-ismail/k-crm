@@ -1,3 +1,4 @@
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type TouchEvent } from 'react';
 import {
   ArrowUpRight,
   BookOpenText,
@@ -11,6 +12,10 @@ import {
   UserX,
   Users,
 } from 'lucide-react';
+import {
+  CustomerTagChips,
+  CustomerTagContextMenu,
+} from '@/components/ui/CustomerTagPicker/CustomerTagPicker';
 import { CALENDAR_TYPE_META, getStageDef } from '@/domain/constants';
 import {
   computeLossAnalytics,
@@ -19,7 +24,7 @@ import {
   isWonStage,
 } from '@/domain/stages';
 import { calculatePricingSummary, formatMoney } from '@/domain/pricing';
-import { canViewCosts } from '@/domain/permissions';
+import { canViewCosts, canWrite } from '@/domain/permissions';
 import { useCrmStore } from '@/store/useCrmStore';
 
 interface DashboardViewProps {
@@ -29,15 +34,78 @@ interface DashboardViewProps {
 export function DashboardView({ onOpenExcelImport }: DashboardViewProps) {
   const user = useCrmStore((s) => s.user);
   const customers = useCrmStore((s) => s.customers);
+  const customerTags = useCrmStore((s) => s.customerTags);
   const pricingItems = useCrmStore((s) => s.pricingItems);
   const tasks = useCrmStore((s) => s.tasks);
   const calendarEvents = useCrmStore((s) => s.calendarEvents);
   const managementJournal = useCrmStore((s) => s.managementJournal);
   const openCustomer = useCrmStore((s) => s.openCustomer);
+  const updateCustomerTags = useCrmStore((s) => s.updateCustomerTags);
+  const createCustomerTag = useCrmStore((s) => s.createCustomerTag);
+  const deleteCustomerTag = useCrmStore((s) => s.deleteCustomerTag);
   const setActiveTab = useCrmStore((s) => s.setActiveTab);
   const setNewCustomerModalOpen = useCrmStore((s) => s.setNewCustomerModalOpen);
 
   const allowCosts = canViewCosts(user);
+  const writable = canWrite(user);
+
+  const [tagMenuTarget, setTagMenuTarget] = useState<{
+    customerId: string;
+    anchor: { x: number; y: number };
+  } | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const suppressClickUntilRef = useRef<number>(0);
+
+  const cancelLongPress = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    longPressOriginRef.current = null;
+  };
+
+  useEffect(() => cancelLongPress, []);
+
+  const handleRecentContextMenu = (e: MouseEvent, customerId: string) => {
+    if (!writable) return;
+    e.preventDefault();
+    cancelLongPress();
+    setTagMenuTarget({ customerId, anchor: { x: e.clientX, y: e.clientY } });
+  };
+
+  const handleRecentTouchStart = (e: TouchEvent, customerId: string) => {
+    if (!writable || e.touches.length !== 1) return;
+    cancelLongPress();
+    const touch = e.touches[0];
+    const x = touch.clientX;
+    const y = touch.clientY;
+    longPressOriginRef.current = { x, y };
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressTimerRef.current = null;
+      longPressOriginRef.current = null;
+      suppressClickUntilRef.current = Date.now() + 500;
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(15);
+      }
+      setTagMenuTarget({ customerId, anchor: { x, y } });
+    }, 450);
+  };
+
+  const handleRecentTouchMove = (e: TouchEvent) => {
+    if (longPressTimerRef.current === null || !longPressOriginRef.current || e.touches.length !== 1) {
+      return;
+    }
+    const touch = e.touches[0];
+    if (Math.hypot(touch.clientX - longPressOriginRef.current.x, touch.clientY - longPressOriginRef.current.y) > 10) {
+      cancelLongPress();
+    }
+  };
+
+  const tagMenuCustomer = useMemo(
+    () => (tagMenuTarget ? customers.find((c) => c.id === tagMenuTarget.customerId) ?? null : null),
+    [customers, tagMenuTarget],
+  );
 
   const activeDeals = customers.filter((c) => isActivePipelineStage(c.stage));
   const wonCustomerIds = new Set(
@@ -353,16 +421,34 @@ export function DashboardView({ onOpenExcelImport }: DashboardViewProps) {
                   <button
                     key={c.id}
                     type="button"
-                    onClick={() => openCustomer(c.id)}
-                    className="flex w-full items-center justify-between gap-2 rounded-xl border border-zinc-100 bg-zinc-50/80 px-3 py-2.5 text-start transition hover:border-[#F39211] dark:border-zinc-800 dark:bg-zinc-800/40"
+                    onClick={() => {
+                      if (Date.now() < suppressClickUntilRef.current) return;
+                      openCustomer(c.id);
+                    }}
+                    onContextMenu={(e) => handleRecentContextMenu(e, c.id)}
+                    onTouchStart={(e) => handleRecentTouchStart(e, c.id)}
+                    onTouchMove={handleRecentTouchMove}
+                    onTouchEnd={cancelLongPress}
+                    onTouchCancel={cancelLongPress}
+                    style={{ WebkitTouchCallout: 'none' }}
+                    className="flex w-full select-none items-center justify-between gap-2 rounded-xl border border-zinc-100 bg-zinc-50/80 px-3 py-2.5 text-start transition hover:border-[#F39211] dark:border-zinc-800 dark:bg-zinc-800/40"
                   >
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-semibold text-zinc-900 dark:text-white">
                         {c.companyName}
                       </p>
                       <p className="truncate text-[11px] text-zinc-500">
                         {[c.contactName, c.city, c.country].filter(Boolean).join(' · ')}
                       </p>
+                      {(c.tags?.length ?? 0) > 0 && (
+                        <div className="mt-1">
+                          <CustomerTagChips
+                            tagIds={c.tags}
+                            catalog={customerTags}
+                            maxVisible={3}
+                          />
+                        </div>
+                      )}
                     </div>
                     <span className={`shrink-0 rounded-lg px-2 py-0.5 text-[11px] font-semibold ${st.badgeClass}`}>
                       {st.shortLabel}
@@ -374,6 +460,19 @@ export function DashboardView({ onOpenExcelImport }: DashboardViewProps) {
           )}
         </div>
       </div>
+
+      {tagMenuTarget && tagMenuCustomer && (
+        <CustomerTagContextMenu
+          customerName={tagMenuCustomer.companyName}
+          anchor={tagMenuTarget.anchor}
+          selectedTagIds={tagMenuCustomer.tags}
+          catalog={customerTags}
+          onChangeTags={(next) => void updateCustomerTags(tagMenuCustomer.id, next)}
+          onCreateTag={createCustomerTag}
+          onDeleteTag={deleteCustomerTag}
+          onClose={() => setTagMenuTarget(null)}
+        />
+      )}
     </div>
   );
 }

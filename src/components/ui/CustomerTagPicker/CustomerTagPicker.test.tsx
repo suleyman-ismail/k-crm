@@ -159,7 +159,7 @@ describe('CustomerTagChips & CustomerTagPicker', () => {
 
   it('ignores immediate backdrop click right after long-press open, and stops popover contextMenu/touchStart bubbling', () => {
     const onClose = vi.fn();
-    const { container } = render(
+    render(
       <CustomerTagContextMenu
         customerName="Kadnar Mobile"
         anchor={{ x: 100, y: 200 }}
@@ -171,8 +171,9 @@ describe('CustomerTagChips & CustomerTagPicker', () => {
       />,
     );
 
-    // Immediate synthetic click right after mount must NOT close
-    const backdrop = container.firstElementChild as HTMLElement;
+    // Immediate synthetic click right after mount must NOT close (menu is portaled to document.body)
+    const backdrop = screen.getByRole('dialog', { name: /Kadnar Mobile/i }).parentElement as HTMLElement;
+    expect(backdrop.parentElement).toBe(document.body);
     fireEvent.click(backdrop);
     expect(onClose).not.toHaveBeenCalled();
 

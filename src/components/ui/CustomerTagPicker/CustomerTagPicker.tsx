@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Check, Plus, Tag, X } from 'lucide-react';
 import { CUSTOMER_TAG_COLORS, getCustomerTagColorMeta } from '@/domain/constants';
 import type { CustomerTag, CustomerTagColor } from '@/types/crm';
@@ -471,9 +472,9 @@ export function CustomerTagContextMenu({
     onClose();
   };
 
-  return (
+  const menuNode = (
     <div
-      className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[1px] sm:bg-transparent sm:backdrop-blur-none"
+      className="fixed inset-0 z-[100] bg-black/30 backdrop-blur-[1px] sm:bg-transparent sm:backdrop-blur-none"
       onClick={handleBackdropClick}
       onContextMenu={(e) => {
         e.preventDefault();
@@ -509,4 +510,6 @@ export function CustomerTagContextMenu({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(menuNode, document.body) : menuNode;
 }

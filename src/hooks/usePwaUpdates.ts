@@ -68,6 +68,7 @@ export function usePwaUpdates(vapidPublicKey: string) {
     const onFocus = () => {
       void checkRemoteVersion();
     };
+    void checkRemoteVersion();
     window.addEventListener('focus', onFocus);
 
     return () => {
@@ -87,6 +88,15 @@ export function usePwaUpdates(vapidPublicKey: string) {
       if (reg?.waiting) {
         reg.waiting.postMessage({ type: 'SKIP_WAITING' });
       }
+      await reg?.update().catch(() => undefined);
+    }
+    if ('caches' in window) {
+      const keys = await caches.keys().catch(() => [] as string[]);
+      await Promise.all(
+        keys
+          .filter((key) => key.startsWith('k-crm-'))
+          .map((key) => caches.delete(key).catch(() => false)),
+      );
     }
     window.location.reload();
   }, []);
