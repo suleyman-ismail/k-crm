@@ -115,11 +115,17 @@ function createGasHarness(): GasHarness {
       },
       addFile: () => {},
       removeFile: () => {},
-      createFile: (blobOrName: { name?: string } | string) => {
+      createFile: (blobOrName: { name?: string; bytes?: number[]; mime?: string } | string) => {
         const fname = typeof blobOrName === 'string' ? blobOrName : blobOrName.name ?? 'file';
+        const fileId = `drv_${fname}`;
+        storedFiles.set(fileId, {
+          name: fname,
+          mime: typeof blobOrName === 'string' ? 'text/plain' : blobOrName.mime ?? 'application/octet-stream',
+          bytes: typeof blobOrName === 'string' ? Array.from(Buffer.from(blobOrName, 'utf8')) : (blobOrName.bytes ?? []),
+        });
         return {
-          getId: () => `drv_${fname}`,
-          getUrl: () => `https://drive.google.com/file/d/drv_${fname}/view`,
+          getId: () => fileId,
+          getUrl: () => `https://drive.google.com/file/d/${fileId}/view`,
           getDateCreated: () => new Date(),
           setTrashed: () => {},
         };
@@ -131,6 +137,9 @@ function createGasHarness(): GasHarness {
 
   const rootFolder = makeFolder('root', 'My Drive');
   const foldersById = new Map<string, ReturnType<typeof makeFolder>>([['root', rootFolder]]);
+  const storedFiles = new Map<string, { name: string; mime: string; bytes: number[] }>([
+    ['ss_test_1', { name: 'K_CRM_Database', mime: 'application/vnd.google-apps.spreadsheet', bytes: [] }],
+  ]);
   const getOrCreateFolderProxy = (id: string) => {
     let f = foldersById.get(id);
     if (!f) {
@@ -185,7 +194,15 @@ function createGasHarness(): GasHarness {
     DriveApp: {
       getRootFolder: () => rootFolder,
       getFolderById: (id: string) => getOrCreateFolderProxy(id),
-      getFileById: () => ({}),
+      getFileById: (id: string) => {
+        const f = storedFiles.get(id);
+        if (!f) throw new Error('Drive file not found: ' + id);
+        return {
+          getName: () => f.name,
+          getMimeType: () => f.mime,
+          getBlob: () => ({ getBytes: () => f.bytes }),
+        };
+      },
     },
     ScriptApp: {
       getProjectTriggers: () => [],
@@ -234,7 +251,9 @@ function createGasHarness(): GasHarness {
             : Buffer.from(data.map((b) => (b < 0 ? b + 256 : b)));
         return buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_');
       },
-      newBlob: (_bytes: number[], mime: string, name: string) => ({ mime, name }),
+      base64Encode: (bytes: number[]) =>
+        Buffer.from(bytes.map((b) => (b < 0 ? b + 256 : b))).toString('base64'),
+      newBlob: (bytes: number[], mime: string, name: string) => ({ bytes, mime, name }),
       formatDate: (d: Date) => {
         // Istanbul UTC+3 formatting for tests
         const shifted = new Date(d.getTime() + 3 * 3600000);
@@ -598,5 +617,147 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
       toBuf(sigB64u),
     );
     expect(verified).toBe(true);
+  });
+
+  it('v1.1: persists logisticsOwner, notifies assigned teammate on task, guards task RBAC, and prevents Drive IDOR', () => {
+    const { ctx } = createGasHarness();
+    (ctx.setupKCRM as (...a: string[]) => unknown)(
+      'superboss',
+      'SuperPass#2026!',
+      'Super Boss',
+      'export@kadnargroup.com',
+    );
+    const superLogin = callDoPost(ctx, {
+      action: 'login',
+      payload: { username: 'superboss', password: 'SuperPass#2026!' },
+    }).data as { token: string; user: { id: string } };
+
+    const s1 = (
+      callDoPost(ctx, {
+        action: 'createUser',
+        token: superLogin.token,
+        payload: { username: 'sales1', password: 'SalesPass#1!', fullName: 'Ahmet Satis', role: 'SALES' },
+      }).data as { id: string }
+    );
+    const s2 = (
+      callDoPost(ctx, {
+        action: 'createUser',
+        token: superLogin.token,
+        payload: { username: 'sales2', password: 'SalesPass#2!', fullName: 'Mehmet Satis', role: 'SALES' },
+      }).data as { id: string }
+    );
+
+    const s1Token = (
+      callDoPost(ctx, { action: 'login', payload: { username: 'sales1', password: 'SalesPass#1!' } })
+        .data as { token: string }
+    ).token;
+    const s2Token = (
+      callDoPost(ctx, { action: 'login', payload: { username: 'sales2', password: 'SalesPass#2!' } })
+        .data as { token: string }
+    ).token;
+
+    // Create a customer & save logisticsOwner = 'customer' and 'kadnar'
+    const cus = (
+      callDoPost(ctx, {
+        action: 'createCustomer',
+        token: superLogin.token,
+        payload: { companyName: 'Balkan Build Ltd', phone: '+359888000111', country: 'Bulgaristan' },
+      }).data as { id: string }
+    );
+    const logSave = callDoPost(ctx, {
+      action: 'saveLogisticsPayment',
+      token: superLogin.token,
+      payload: {
+        customerId: cus.id,
+        logisticsOwner: 'customer',
+        incoterms: 'EXW',
+        container40hcCount: 2,
+        truckCount: 0,
+      },
+    });
+    expect(logSave.ok).toBe(true);
+    expect((logSave.data as { logisticsOwner: string }).logisticsOwner).toBe('customer');
+
+    // Super Admin assigns a general team task (no customerId) to sales1 -> sales1 gets task_assigned notification
+    const tskRes = callDoPost(ctx, {
+      action: 'saveTask',
+      token: superLogin.token,
+      payload: {
+        customerId: '',
+        title: 'Bulgaristan fiyat listesini güncelle',
+        assignedTo: s1.id,
+        dueAt: '2026-12-22T15:00',
+      },
+    });
+    expect(tskRes.ok).toBe(true);
+    const tskId = (tskRes.data as { id: string }).id;
+
+    const s1Boot = callDoPost(ctx, { action: 'bootstrap', token: s1Token }).data as {
+      notifications: Array<{ type: string; title: string; linkPath: string }>;
+      logisticsPayments: Array<{ logisticsOwner: string }>;
+    };
+    expect(s1Boot.logisticsPayments[0].logisticsOwner).toBe('customer');
+    const assignedNotif = s1Boot.notifications.find((n) => n.type === 'task_assigned');
+    expect(assignedNotif).toBeDefined();
+    expect(assignedNotif?.linkPath).toBe('/tasks');
+
+    // Unrelated user (sales2) cannot modify or delete sales1's task
+    const s2Edit = callDoPost(ctx, {
+      action: 'saveTask',
+      token: s2Token,
+      payload: { id: tskId, title: 'Hijacked', assignedTo: s2.id },
+    });
+    expect(s2Edit.ok).toBe(false);
+    const s2Del = callDoPost(ctx, {
+      action: 'deleteTask',
+      token: s2Token,
+      payload: { id: tskId },
+    });
+    expect(s2Del.ok).toBe(false);
+
+    // Assignee (sales1) marks task completed -> Super Admin gets completion notification
+    const s1Done = callDoPost(ctx, {
+      action: 'toggleTask',
+      token: s1Token,
+      payload: { id: tskId, completed: true },
+    });
+    expect(s1Done.ok).toBe(true);
+    const bossBoot = callDoPost(ctx, { action: 'bootstrap', token: superLogin.token }).data as {
+      notifications: Array<{ title: string }>;
+    };
+    expect(bossBoot.notifications.some((n) => n.title.includes('Tamamlandı'))).toBe(true);
+
+    // DWG upload + authenticated downloadWorkspaceFile (and IDOR rejection for unknown item id)
+    const uploadRes = callDoPost(ctx, {
+      action: 'uploadWorkspaceFile',
+      token: superLogin.token,
+      payload: {
+        customerId: cus.id,
+        bucket: 'client_file',
+        title: 'Plan.dwg',
+        fileName: 'Plan.dwg',
+        mimeType: 'application/octet-stream',
+        base64Data: Buffer.from('AC1032-DEMO-DWG').toString('base64'),
+      },
+    });
+    expect(uploadRes.ok).toBe(true);
+    const uploadedId = (uploadRes.data as { id: string }).id;
+
+    const dlOk = callDoPost(ctx, {
+      action: 'downloadWorkspaceFile',
+      token: s1Token,
+      payload: { id: uploadedId },
+    });
+    expect(dlOk.ok).toBe(true);
+    expect(Buffer.from((dlOk.data as { base64Data: string }).base64Data, 'base64').toString('utf8')).toBe(
+      'AC1032-DEMO-DWG',
+    );
+
+    const dlForged = callDoPost(ctx, {
+      action: 'downloadWorkspaceFile',
+      token: s1Token,
+      payload: { id: 'forged_or_other_drive_file_id' },
+    });
+    expect(dlForged.ok).toBe(false);
   });
 });

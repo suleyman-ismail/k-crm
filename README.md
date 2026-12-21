@@ -5,11 +5,11 @@ Kadnar Group (`kadnargroup.com`) için özel geliştirilmiş, **GitHub Pages (PW
 ## Özellikler
 - **Marka & Mobil Uygulama (PWA):** Kadnar Group renkleri (`#F39211` / `#1D1D1D` / `#FFFFFF`), küçük `crm` yazılı resmi Kadnar uygulama ikonu, iOS/Android ana ekrana eklenebilir yapı, otomatik güncelleme ve "Neler Yeni?" kartı.
 - **Müşteri Profili & Süreç:** İsim, telefon (**tek tık WhatsApp**), e-posta, ülke/şehir/tam adres, aşamalar (`Yeni Müşteri → Teklif Hazırlanıyor → Teklif Gönderildi → Kabul/Red → Üretimde → Teslim Edildi → [Montajda] → Tamamlandı`).
-- **Google Keep Tarzı Çalışma Alanı:** Notlar, Müşteri Dosyaları (`PDF / DWG / DXF / Görsel`) ve Teklif & Belgelerimiz ayrı sekmelerde; renklendirme, başa tutturma (pin) ve her belge üzerinde yorum baloncuğu.
-- **Alış / Satış, Çoklu Kur & PDF Ön Teklif:** `EUR / USD / TRY` kur çevirisi, yetkisiz personele sunucu tarafında gizlenen alış maliyeti, tek tıkla `v1/v2` revizyonlu **TR/EN Kadnar Group PDF Ön Teklif** üretimi.
-- **Lojistik, Ödeme & Görevler:** `40ft HC` konteyner / TIR adedi, Incoterms, tahsilat dilimleri ve Google Tasks tarzı müşteri görevleri.
+- **Müşteri Notları & Çalışma Alanı:** Müşteri Notları, Müşteri Dosyaları (`PDF / DWG / DXF / Görsel`, uygulama içi DWG/DXF görüntüleyici dahil) ve Teklif & Belgelerimiz ayrı sekmelerde; renklendirme, başa tutturma (pin) ve her belge üzerinde yorum baloncuğu.
+- **Alış / Satış, Birim Seçimi & PDF Ön Teklif:** `m² / m³ / Adet` birim seçimi, `EUR / USD / TRY` kur çevirisi, yetkisiz personele sunucu tarafında gizlenen alış maliyeti, tek tıkla `v1/v2` revizyonlu **TR/EN Kadnar Group PDF Ön Teklif** üretimi.
+- **Lojistik, Ödeme & Ekip Görevleri:** Lojistik sorumluluğu (`Müşteriye Ait / Kadnar Group'a Ait / Ortak FOB`), `40ft HC` konteyner / TIR adedi, tahsilat dilimleri ve ekip üyelerine bildirimli görev atama.
 - **Müşteri Bazlı Ekip Sohbeti:** Müşteri profilinde sağ alt köşede her zaman sabit ekip sohbeti butonu.
-- **Hedefli Ekip Takvimi & Yönetim Günlüğü:** Kimlerin göreceği seçilebilen takvim bildirimleri, toplantı tutanakları ve "Nereden Başladık → Nereye Geldik" zaman çizelgesi.
+- **Hedefli Ekip Takvimi & Yönetim Günlüğü:** Kimlerin göreceği seçilebilen takvim bildirimleri, toplantı tutanakları ve kronolojik **Tutanak Geçmişi**.
 - **Arka Plan Drive Yedeği & Kapalı Ekran Push:** Google Apps Script `Code.gs` ile her gece 03:00 otomatik Google Drive yedeği ve VAPID Web Push bildirimi.
 
 ## Google Drive / Apps Script Arka Uç Kurulumu (5 Dakika)

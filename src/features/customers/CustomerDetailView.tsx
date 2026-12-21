@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Calculator,
@@ -20,14 +20,12 @@ import { PRODUCT_GROUP_LABELS, getVisibleStages } from '@/domain/constants';
 import { buildWhatsAppUrl } from '@/domain/pricing';
 import { canManageUsers, canWrite } from '@/domain/permissions';
 import { useCrmStore } from '@/store/useCrmStore';
-import type { Customer, CustomerStage } from '@/types/crm';
+import type { Customer, CustomerDetailTab, CustomerStage } from '@/types/crm';
 import { NewCustomerModal } from './NewCustomerModal';
 import { WorkspaceBoard } from './WorkspaceBoard';
 import { PricingQuotePanel } from './PricingQuotePanel';
 import { CustomerTasksPanel, LogisticsPanel } from './LogisticsTasksPanel';
 import { CustomerChatWidget } from './CustomerChatDrawer';
-
-type DetailTab = 'notes' | 'client_files' | 'our_docs' | 'pricing' | 'logistics' | 'tasks';
 
 interface CustomerDetailViewProps {
   customer: Customer;
@@ -35,6 +33,7 @@ interface CustomerDetailViewProps {
 
 export function CustomerDetailView({ customer }: CustomerDetailViewProps) {
   const user = useCrmStore((s) => s.user);
+  const selectedCustomerTab = useCrmStore((s) => s.selectedCustomerTab);
   const closeCustomer = useCrmStore((s) => s.closeCustomer);
   const updateCustomer = useCrmStore((s) => s.updateCustomer);
   const updateCustomerStage = useCrmStore((s) => s.updateCustomerStage);
@@ -42,8 +41,12 @@ export function CustomerDetailView({ customer }: CustomerDetailViewProps) {
   const workspaceItems = useCrmStore((s) => s.workspaceItems);
   const tasks = useCrmStore((s) => s.tasks);
 
-  const [tab, setTab] = useState<DetailTab>('notes');
+  const [tab, setTab] = useState<CustomerDetailTab>(selectedCustomerTab);
   const [editOpen, setEditOpen] = useState(false);
+
+  useEffect(() => {
+    setTab(selectedCustomerTab);
+  }, [selectedCustomerTab, customer.id]);
 
   const writable = canWrite(user);
   const isAdmin = canManageUsers(user);
@@ -77,8 +80,8 @@ export function CustomerDetailView({ customer }: CustomerDetailViewProps) {
     await deleteCustomer(customer.id);
   };
 
-  const TABS: Array<{ id: DetailTab; label: string; icon: typeof StickyNote; badge?: number }> = [
-    { id: 'notes', label: 'Notlar', icon: StickyNote, badge: notesCount },
+  const TABS: Array<{ id: CustomerDetailTab; label: string; icon: typeof StickyNote; badge?: number }> = [
+    { id: 'notes', label: 'Müşteri Notları', icon: StickyNote, badge: notesCount },
     { id: 'client_files', label: 'Müşteri Dosyaları', icon: FileDown, badge: clientFilesCount },
     { id: 'our_docs', label: 'Teklif Belgeleri', icon: FileText, badge: ourDocsCount },
     { id: 'pricing', label: 'Alış / Satış & PDF', icon: Calculator },

@@ -129,7 +129,11 @@ export function DashboardView({ onOpenExcelImport }: DashboardViewProps) {
           </p>
         </div>
 
-        <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+        <button
+          type="button"
+          onClick={() => setActiveTab('tasks')}
+          className="rounded-2xl border border-zinc-200 bg-white p-4 text-start shadow-xs transition hover:border-[#F39211] dark:border-zinc-800 dark:bg-zinc-900"
+        >
           <div className="flex items-center justify-between text-xs font-semibold text-zinc-500 dark:text-zinc-400">
             <span>Açık Görevler</span>
             <CheckCircle2 className="h-4 w-4 text-sky-600" />
@@ -137,10 +141,10 @@ export function DashboardView({ onOpenExcelImport }: DashboardViewProps) {
           <p className="mt-2 text-2xl font-extrabold text-zinc-900 dark:text-white">
             {openTasks.length}
           </p>
-          <p className="mt-0.5 text-[11px] text-zinc-500">
-            {upcomingEvents.length} yaklaşan takvim kaydı
+          <p className="mt-0.5 text-[11px] font-semibold kcrm-orange-text">
+            Görevlere git &amp; ekip ataması yap →
           </p>
-        </div>
+        </button>
 
         <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
           <div className="flex items-center justify-between text-xs font-semibold text-zinc-500 dark:text-zinc-400">

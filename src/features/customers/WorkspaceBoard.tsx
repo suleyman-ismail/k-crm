@@ -1,7 +1,8 @@
-import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   BookOpen,
   ExternalLink,
+  Eye,
   FileCode2,
   FileText,
   Image as ImageIcon,
@@ -15,8 +16,11 @@ import {
   Upload,
 } from 'lucide-react';
 import { CARD_COLORS, KADNAR_CATALOGS_2026 } from '@/domain/constants';
+import { isCadFileName } from '@/domain/cadParser';
 import { buildWhatsAppUrl, formatFileSize } from '@/domain/pricing';
 import { canWrite } from '@/domain/permissions';
+import { crmApi } from '@/data/apiClient';
+import { CadViewer } from '@/components/ui/CadViewer/CadViewer';
 import { ColorPicker } from '@/components/ui/ColorPicker/ColorPicker';
 import { Modal } from '@/components/ui/Modal/Modal';
 import { useCrmStore } from '@/store/useCrmStore';
@@ -66,8 +70,70 @@ export function WorkspaceBoard({ customer, bucket }: WorkspaceBoardProps) {
   const [bubbleItemId, setBubbleItemId] = useState<string | null>(null);
   const [commentText, setCommentText] = useState('');
 
-  // File preview modal
+  // File & CAD preview modal
   const [previewItem, setPreviewItem] = useState<WorkspaceItem | null>(null);
+  const [previewBuffer, setPreviewBuffer] = useState<ArrayBuffer | null>(null);
+  const [previewBlobUrl, setPreviewBlobUrl] = useState<string>('');
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState('');
+
+  const previewIsCad = previewItem
+    ? isCadFileName(previewItem.fileName || previewItem.title)
+    : false;
+
+  useEffect(() => {
+    let cancelled = false;
+    let createdUrl = '';
+
+    if (!previewItem) {
+      setPreviewBuffer(null);
+      setPreviewBlobUrl('');
+      setPreviewLoading(false);
+      setPreviewError('');
+      return;
+    }
+
+    setPreviewLoading(true);
+    setPreviewError('');
+    setPreviewBuffer(null);
+    setPreviewBlobUrl('');
+
+    crmApi
+      .getWorkspaceFileBytes(previewItem)
+      .then((buf) => {
+        if (cancelled) return;
+        if (buf) {
+          setPreviewBuffer(buf);
+          if (!isCadFileName(previewItem.fileName || previewItem.title)) {
+            const blob = new Blob([buf], {
+              type: previewItem.mimeType || 'application/octet-stream',
+            });
+            createdUrl = URL.createObjectURL(blob);
+            setPreviewBlobUrl(createdUrl);
+          }
+        } else if (previewItem.previewDataUrl) {
+          setPreviewBlobUrl(previewItem.previewDataUrl);
+        }
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setPreviewError(err instanceof Error ? err.message : 'Dosya yüklenemedi.');
+      })
+      .finally(() => {
+        if (!cancelled) setPreviewLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+      if (createdUrl) URL.revokeObjectURL(createdUrl);
+    };
+  }, [previewItem]);
+
+  const handleCadLocalFallback = async (file: File) => {
+    const buf = await file.arrayBuffer();
+    setPreviewError('');
+    setPreviewBuffer(buf);
+  };
 
   const bubbleItem = items.find((i) => i.id === bubbleItemId) ?? null;
   const bubbleComments = allComments.filter((c) => c.itemId === bubbleItemId);
@@ -128,6 +194,9 @@ export function WorkspaceBoard({ customer, bucket }: WorkspaceBoardProps) {
     'docx',
     'zip',
   ]);
+  const RASTER_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+  const isRasterImage = (mimeType: string, fileName: string) =>
+    !isCadFileName(fileName) && RASTER_IMAGE_MIMES.has(mimeType.toLowerCase().split(';')[0].trim());
   const BLOCKED_MIMES = new Set([
     'text/html',
     'application/xhtml+xml',
@@ -174,7 +243,7 @@ export function WorkspaceBoard({ customer, bucket }: WorkspaceBoardProps) {
           fileSize: file.size,
           base64Data,
           previewDataUrl:
-            file.type.startsWith('image/') || file.type === 'application/pdf' ? dataUrl : undefined,
+            isRasterImage(mime, file.name) || mime === 'application/pdf' ? dataUrl : undefined,
         });
       }
     } catch (err) {
@@ -205,7 +274,7 @@ export function WorkspaceBoard({ customer, bucket }: WorkspaceBoardProps) {
     if (ext === 'dwg' || ext === 'dxf') {
       return <FileCode2 className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />;
     }
-    if (item.mimeType.startsWith('image/')) {
+    if (isRasterImage(item.mimeType, item.fileName || item.title)) {
       return <ImageIcon className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />;
     }
     return <FileText className="h-5 w-5 text-[#F39211]" />;
@@ -216,6 +285,8 @@ export function WorkspaceBoard({ customer, bucket }: WorkspaceBoardProps) {
     const commentsCount = allComments.filter((c) => c.itemId === item.id).length;
     const author = users.find((u) => u.id === item.createdBy);
     const isFile = Boolean(item.fileName || item.driveUrl);
+    const isCad = isCadFileName(item.fileName || item.title);
+    const canPreview = isCad || Boolean(item.previewDataUrl) || Boolean(item.fileName);
 
     return (
       <article
@@ -259,7 +330,7 @@ export function WorkspaceBoard({ customer, bucket }: WorkspaceBoardProps) {
             )}
           </div>
 
-          {item.previewDataUrl && item.mimeType.startsWith('image/') && (
+          {item.previewDataUrl && isRasterImage(item.mimeType, item.fileName || item.title) && (
             <button
               type="button"
               onClick={() => setPreviewItem(item)}
@@ -280,15 +351,20 @@ export function WorkspaceBoard({ customer, bucket }: WorkspaceBoardProps) {
             </p>
           )}
 
-          {(item.driveUrl || item.previewDataUrl) && (
+          {(item.driveUrl || canPreview) && (
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              {item.previewDataUrl && (
+              {canPreview && (
                 <button
                   type="button"
                   onClick={() => setPreviewItem(item)}
-                  className="inline-flex items-center gap-1 rounded-lg bg-zinc-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900"
+                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                    isCad
+                      ? 'bg-[#1D1D1D] text-[#F39211] hover:bg-zinc-800'
+                      : 'bg-zinc-900 text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900'
+                  }`}
                 >
-                  Önizle / İndir
+                  <Eye className="h-3.5 w-3.5" />
+                  {isCad ? 'DWG / CAD Görüntüle' : 'Önizle / İndir'}
                 </button>
               )}
               {item.driveUrl && (
@@ -306,7 +382,7 @@ export function WorkspaceBoard({ customer, bucket }: WorkspaceBoardProps) {
           )}
         </div>
 
-        {/* Keep-Style Card Footer: Color Swatches + Comment Bubble + Edit/Delete */}
+        {/* Card Footer: Color Swatches + Comment Bubble + Edit/Delete */}
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-black/5 pt-2.5 dark:border-white/10">
           {writable ? (
             <ColorPicker
@@ -362,9 +438,9 @@ export function WorkspaceBoard({ customer, bucket }: WorkspaceBoardProps) {
 
   const bucketHeading =
     bucket === 'note'
-      ? 'Google Keep Tarzı Müşteri Notları'
+      ? 'Müşteri Notları'
       : bucket === 'client_file'
-        ? 'Müşteriden Gelen Proje & Dosyalar (PDF, DWG, Görsel)'
+        ? 'Müşteriden Gelen Proje & Dosyalar (PDF, DWG, DXF, Görsel)'
         : 'Bizim Hazırladığımız Ön Teklif & Belgeler';
 
   return (
@@ -412,7 +488,7 @@ export function WorkspaceBoard({ customer, bucket }: WorkspaceBoardProps) {
         )}
       </div>
 
-      {/* Inline Keep-Style Composer */}
+      {/* Inline Card Composer */}
       {composerOpen && (
         <form
           onSubmit={handleSaveCard}
@@ -622,39 +698,74 @@ export function WorkspaceBoard({ customer, bucket }: WorkspaceBoardProps) {
         </div>
       </Modal>
 
-      {/* File Preview Modal */}
+      {/* File & CAD (DWG / DXF) Preview Modal */}
       <Modal
         open={Boolean(previewItem)}
         onClose={() => setPreviewItem(null)}
         title={previewItem?.title ?? 'Belge Önizleme'}
-        maxWidthClass="max-w-3xl"
+        subtitle={
+          previewIsCad
+            ? 'Uygulama içi DWG / DXF çizim görüntüleyici'
+            : previewItem?.fileName || undefined
+        }
+        maxWidthClass={previewIsCad ? 'max-w-5xl' : 'max-w-3xl'}
       >
-        {previewItem?.previewDataUrl && (
+        {previewItem && previewIsCad ? (
+          <CadViewer
+            fileName={previewItem.fileName || `${previewItem.title}.dwg`}
+            buffer={previewBuffer}
+            driveUrl={previewItem.driveUrl}
+            loadingFile={previewLoading}
+            loadError={previewError}
+            onSelectLocalFallback={(file) => void handleCadLocalFallback(file)}
+          />
+        ) : previewItem ? (
           <div className="space-y-3">
-            {previewItem.mimeType.startsWith('image/') ? (
+            {previewLoading ? (
+              <p className="py-12 text-center text-xs text-zinc-500">Belge yükleniyor...</p>
+            ) : previewError ? (
+              <p className="py-8 text-center text-xs font-semibold text-rose-600">{previewError}</p>
+            ) : previewBlobUrl && isRasterImage(previewItem.mimeType, previewItem.fileName || previewItem.title) ? (
               <img
-                src={previewItem.previewDataUrl}
+                src={previewBlobUrl}
                 alt={previewItem.title}
                 className="mx-auto max-h-[65vh] rounded-xl object-contain"
               />
-            ) : previewItem.mimeType === 'application/pdf' ? (
+            ) : previewBlobUrl && previewItem.mimeType === 'application/pdf' ? (
               <iframe
-                src={previewItem.previewDataUrl}
+                src={previewBlobUrl}
                 title={previewItem.title}
                 className="h-[65vh] w-full rounded-xl border border-zinc-200 dark:border-zinc-800"
               />
-            ) : null}
-            <div className="flex justify-end">
-              <a
-                href={previewItem.previewDataUrl}
-                download={previewItem.fileName || `${previewItem.title}.pdf`}
-                className="kcrm-orange-btn rounded-xl px-4 py-2 text-xs"
-              >
-                Dosyayı İndir
-              </a>
+            ) : (
+              <p className="py-8 text-center text-xs text-zinc-500">
+                Bu dosya türü için doğrudan önizleme yok; aşağıdan indirebilir veya Drive&apos;da açabilirsiniz.
+              </p>
+            )}
+            <div className="flex flex-wrap justify-end gap-2">
+              {previewItem.driveUrl && (
+                <a
+                  href={previewItem.driveUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 rounded-xl border border-zinc-300 px-4 py-2 text-xs font-semibold text-zinc-800 dark:border-zinc-700 dark:text-zinc-200"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  Drive&apos;da Aç
+                </a>
+              )}
+              {previewBlobUrl && (
+                <a
+                  href={previewBlobUrl}
+                  download={previewItem.fileName || `${previewItem.title}.pdf`}
+                  className="kcrm-orange-btn rounded-xl px-4 py-2 text-xs"
+                >
+                  Dosyayı İndir
+                </a>
+              )}
             </div>
           </div>
-        )}
+        ) : null}
       </Modal>
     </div>
   );

@@ -29,7 +29,11 @@ export const workspaceBucketSchema = z.enum(['note', 'client_file', 'our_doc']);
 
 export const currencyCodeSchema = z.enum(['EUR', 'USD', 'TRY']);
 
+export const pricingUnitSchema = z.enum(['m²', 'm³', 'Adet']);
+
 export const incotermsSchema = z.enum(['EXW', 'FOB', 'CIF', 'DAP', 'DDP']);
+
+export const logisticsOwnerSchema = z.enum(['customer', 'kadnar', 'shared']);
 
 export const calendarEventTypeSchema = z.enum([
   'shipment',
@@ -94,7 +98,7 @@ export const pricingItemInputSchema = z.object({
   id: z.string().optional(),
   customerId: z.string().min(1),
   itemName: z.string().trim().min(1, 'Kalem adı gereklidir').max(200),
-  unit: z.string().trim().min(1).max(32).default('m²'),
+  unit: pricingUnitSchema.default('m²'),
   quantity: z.number().positive('Miktar sıfırdan büyük olmalıdır'),
   supplierName: z.string().trim().max(160).optional(),
   costPrice: z.number().nonnegative().optional(),
@@ -106,9 +110,21 @@ export const pricingItemInputSchema = z.object({
   notes: z.string().max(500).default(''),
 });
 
-export const taskInputSchema = z.object({
+export const logisticsPaymentInputSchema = z.object({
   id: z.string().optional(),
   customerId: z.string().min(1),
+  logisticsOwner: logisticsOwnerSchema.default('customer'),
+  incoterms: incotermsSchema.default('EXW'),
+  container40hcCount: z.number().int().nonnegative().default(0),
+  truckCount: z.number().int().nonnegative().default(0),
+  destinationPort: z.string().trim().max(160).default(''),
+  leadTimeDays: z.number().int().positive().default(21),
+  notes: z.string().max(1000).default(''),
+});
+
+export const taskInputSchema = z.object({
+  id: z.string().optional(),
+  customerId: z.string().default(''),
   title: z.string().trim().min(1, 'Görev başlığı gereklidir').max(220),
   notes: z.string().max(1000).default(''),
   dueAt: z.string().default(''),

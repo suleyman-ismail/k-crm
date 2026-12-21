@@ -1,6 +1,6 @@
-// K CRM (Kadnar Group) Service Worker v1.0.0
+// K CRM (Kadnar Group) Service Worker v1.1.0
 // Network-first shell caching for instant updates + payloadless VAPID Web Push receiver
-const CACHE_NAME = 'k-crm-v1.0.0';
+const CACHE_NAME = 'k-crm-v1.1.0';
 const CORE_SHELL = [
   './',
   'index.html',

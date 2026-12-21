@@ -5,6 +5,7 @@ import type {
   BackupStatus,
   CalendarEvent,
   Customer,
+  CustomerDetailTab,
   CustomerMessage,
   CustomerStage,
   CustomerTask,
@@ -18,7 +19,7 @@ import type {
 } from '@/types/crm';
 import { crmApi, getStoredToken } from '@/data/apiClient';
 
-export type ActiveTab = 'dashboard' | 'customers' | 'calendar' | 'journal' | 'settings';
+export type ActiveTab = 'dashboard' | 'customers' | 'tasks' | 'calendar' | 'journal' | 'settings';
 
 export interface ToastNotice {
   id: string;
@@ -33,6 +34,7 @@ interface CrmStoreState {
   darkMode: boolean;
   activeTab: ActiveTab;
   selectedCustomerId: string | null;
+  selectedCustomerTab: CustomerDetailTab;
   chatDrawerOpen: boolean;
   newCustomerModalOpen: boolean;
   notificationsDrawerOpen: boolean;
@@ -58,7 +60,7 @@ interface CrmStoreState {
   dismissToast: (id: string) => void;
   toggleDarkMode: () => void;
   setActiveTab: (tab: ActiveTab) => void;
-  openCustomer: (customerId: string, openChat?: boolean) => void;
+  openCustomer: (customerId: string, openChat?: boolean, initialTab?: CustomerDetailTab) => void;
   closeCustomer: () => void;
   setChatDrawerOpen: (open: boolean) => void;
   setNewCustomerModalOpen: (open: boolean) => void;
@@ -177,6 +179,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => ({
   darkMode: initialDark,
   activeTab: 'dashboard',
   selectedCustomerId: null,
+  selectedCustomerTab: 'notes',
   chatDrawerOpen: false,
   newCustomerModalOpen: false,
   notificationsDrawerOpen: false,
@@ -220,17 +223,19 @@ export const useCrmStore = create<CrmStoreState>((set, get) => ({
       return { darkMode: next };
     }),
 
-  setActiveTab: (tab) => set({ activeTab: tab, selectedCustomerId: null, chatDrawerOpen: false }),
+  setActiveTab: (tab) =>
+    set({ activeTab: tab, selectedCustomerId: null, selectedCustomerTab: 'notes', chatDrawerOpen: false }),
 
-  openCustomer: (customerId, openChat = false) =>
+  openCustomer: (customerId, openChat = false, initialTab = 'notes') =>
     set({
       activeTab: 'customers',
       selectedCustomerId: customerId,
+      selectedCustomerTab: initialTab,
       chatDrawerOpen: openChat,
       notificationsDrawerOpen: false,
     }),
 
-  closeCustomer: () => set({ selectedCustomerId: null, chatDrawerOpen: false }),
+  closeCustomer: () => set({ selectedCustomerId: null, selectedCustomerTab: 'notes', chatDrawerOpen: false }),
   setChatDrawerOpen: (open) => set({ chatDrawerOpen: open }),
   setNewCustomerModalOpen: (open) => set({ newCustomerModalOpen: open }),
   setNotificationsDrawerOpen: (open) => set({ notificationsDrawerOpen: open }),
@@ -391,9 +396,14 @@ export const useCrmStore = create<CrmStoreState>((set, get) => ({
   },
 
   saveTask: async (input) => {
+    const actorId = get().user?.id;
     await crmApi.saveTask(input);
     await get().hydrate(true);
-    get().pushToast('success', 'Görev kaydedildi.');
+    const assignedOther = Boolean(input.assignedTo && actorId && input.assignedTo !== actorId);
+    get().pushToast(
+      'success',
+      assignedOther ? 'Görev atandı ve ekip üyesine bildirim gönderildi.' : 'Görev kaydedildi.',
+    );
   },
 
   toggleTask: async (id, completed) => {

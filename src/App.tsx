@@ -14,6 +14,7 @@ import { DashboardView } from '@/features/dashboard/DashboardView';
 import { JournalView } from '@/features/journal/JournalView';
 import { AppShell } from '@/features/layout/AppShell';
 import { AdminSettingsView } from '@/features/settings/AdminSettingsView';
+import { TasksView } from '@/features/tasks/TasksView';
 import { usePwaUpdates } from '@/hooks/usePwaUpdates';
 import { useCrmStore } from '@/store/useCrmStore';
 
@@ -63,7 +64,13 @@ export function App() {
       if (event.data?.type !== 'NAVIGATE' || !route) return;
       if (route.startsWith('/customer/')) {
         const [p, q] = route.split('?');
-        openCustomer(p.replace('/customer/', ''), q?.includes('chat=1'));
+        openCustomer(
+          p.replace('/customer/', ''),
+          q?.includes('chat=1'),
+          q?.includes('tab=tasks') ? 'tasks' : 'notes',
+        );
+      } else if (route === '/tasks') {
+        setActiveTab('tasks');
       } else if (route === '/calendar') {
         setActiveTab('calendar');
       }
@@ -112,6 +119,8 @@ export function App() {
           <DashboardView onOpenExcelImport={() => setExcelImportOpen(true)} />
         ) : activeTab === 'customers' ? (
           <CustomersListView onOpenExcelImport={() => setExcelImportOpen(true)} />
+        ) : activeTab === 'tasks' ? (
+          <TasksView />
         ) : activeTab === 'calendar' ? (
           <CalendarView />
         ) : activeTab === 'journal' ? (

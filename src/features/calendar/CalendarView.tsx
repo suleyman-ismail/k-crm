@@ -1,5 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import {
+  CheckSquare,
   ChevronLeft,
   ChevronRight,
   Eye,
@@ -23,6 +24,8 @@ export function CalendarView() {
   const saveCalendarEvent = useCrmStore((s) => s.saveCalendarEvent);
   const deleteCalendarEvent = useCrmStore((s) => s.deleteCalendarEvent);
   const openCustomer = useCrmStore((s) => s.openCustomer);
+  const setActiveTab = useCrmStore((s) => s.setActiveTab);
+  const openTasksCount = useCrmStore((s) => s.tasks.filter((t) => !t.completed).length);
 
   const writable = canWrite(user);
   const now = new Date();
@@ -152,19 +155,37 @@ export function CalendarView() {
             Sevkiyatlar, görüşmeler, montajlar ve hedefli bildirimli toplantılar.
           </p>
         </div>
-        {writable && (
-          <button
-            type="button"
-            onClick={() => {
-              setStartAt(`${selectedDate}T10:00`);
-              setModalOpen(true);
-            }}
-            className="kcrm-orange-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs"
-          >
-            <Plus className="h-4 w-4 stroke-[2.5]" />
-            Etkinlik / Bildirim Kur
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-xl border border-zinc-200 bg-white p-1 dark:border-zinc-800 dark:bg-zinc-900 lg:hidden">
+            <button
+              type="button"
+              className="rounded-lg bg-[#1D1D1D] px-3 py-1.5 text-xs font-bold text-[#F39211]"
+            >
+              Takvim
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('tasks')}
+              className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold text-zinc-600 dark:text-zinc-400"
+            >
+              <CheckSquare className="h-3.5 w-3.5" />
+              Görevler ({openTasksCount})
+            </button>
+          </div>
+          {writable && (
+            <button
+              type="button"
+              onClick={() => {
+                setStartAt(`${selectedDate}T10:00`);
+                setModalOpen(true);
+              }}
+              className="kcrm-orange-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs"
+            >
+              <Plus className="h-4 w-4 stroke-[2.5]" />
+              Etkinlik / Bildirim Kur
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-12">

@@ -71,6 +71,7 @@ describe('Pricing & Multi-Currency Domain', () => {
     const log: LogisticsPayment = {
       id: 'l1',
       customerId: 'c1',
+      logisticsOwner: 'customer',
       incoterms: 'EXW',
       container40hcCount: 2,
       truckCount: 0,

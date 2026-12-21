@@ -168,16 +168,16 @@ export function JournalView() {
             Yönetim Günlüğü
           </h1>
           <p className="text-xs text-zinc-500">
-            Toplantı tutanakları, alınan kararlar ve &quot;Nereden Başladık → Nereye Geldik&quot; şirket hafızası.
+            Toplantı tutanakları, alınan kararlar ve şirket tutanak geçmişi.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex rounded-xl border border-zinc-200 bg-white p-1 dark:border-zinc-800 dark:bg-zinc-900">
             <button
               type="button"
               onClick={() => setViewMode('records')}
-              className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
+              className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold ${
                 viewMode === 'records'
                   ? 'bg-[#1D1D1D] text-[#F39211]'
                   : 'text-zinc-600 dark:text-zinc-400'
@@ -188,14 +188,14 @@ export function JournalView() {
             <button
               type="button"
               onClick={() => setViewMode('timeline')}
-              className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold ${
+              className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold ${
                 viewMode === 'timeline'
                   ? 'bg-[#1D1D1D] text-[#F39211]'
                   : 'text-zinc-600 dark:text-zinc-400'
               }`}
             >
-              <Milestone className="h-3.5 w-3.5" />
-              Nereden Nereye
+              <Milestone className="h-3.5 w-3.5 shrink-0" />
+              Tutanak Geçmişi
             </button>
           </div>
 
@@ -206,9 +206,9 @@ export function JournalView() {
                 resetForm();
                 setModalOpen(true);
               }}
-              className="kcrm-orange-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs"
+              className="kcrm-orange-btn inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2 text-xs"
             >
-              <Plus className="h-4 w-4 stroke-[2.5]" />
+              <Plus className="h-4 w-4 shrink-0 stroke-[2.5]" />
               Yeni Karar / Tutanak
             </button>
           )}
@@ -344,10 +344,10 @@ export function JournalView() {
           </div>
         )
       ) : (
-        /* Nereden Başladık -> Nereye Geldik Vertical Milestone Timeline */
+        /* Tutanak Geçmişi Vertical Milestone Timeline */
         <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
           <h2 className="text-base font-extrabold text-zinc-900 dark:text-white">
-            Kadnar Group — Nereden Başladık, Nereye Geldik?
+            Kadnar Group — Tutanak Geçmişi
           </h2>
           <p className="mt-0.5 text-xs text-zinc-500">
             Kronolojik karar ve dönüm noktası arşivi (eskiden yeniye).
@@ -521,7 +521,7 @@ export function JournalView() {
                 onChange={(e) => setIsMilestone(e.target.checked)}
                 className="accent-[#F39211]"
               />
-              &quot;Nereden Nereye&quot; Dönüm Noktası olarak işaretle
+              Tutanak Geçmişi Dönüm Noktası olarak işaretle
             </label>
             {isMilestone && (
               <input

@@ -1,4 +1,4 @@
-import { Bell, CheckCheck, MessageSquare, UserPlus, Calendar, FileText, X } from 'lucide-react';
+import { Bell, Calendar, CheckCheck, CheckSquare, FileText, MessageSquare, UserPlus, X } from 'lucide-react';
 import { useCrmStore } from '@/store/useCrmStore';
 
 export function NotificationsDrawer() {
@@ -19,7 +19,13 @@ export function NotificationsDrawer() {
     if (linkPath.startsWith('/customer/')) {
       const [pathPart, query] = linkPath.split('?');
       const cid = pathPart.replace('/customer/', '');
-      openCustomer(cid, query?.includes('chat=1'));
+      const initialTab = query?.includes('tab=tasks') ? 'tasks' : 'notes';
+      openCustomer(cid, query?.includes('chat=1'), initialTab);
+      return;
+    }
+    if (linkPath === '/tasks') {
+      setActiveTab('tasks');
+      setOpen(false);
       return;
     }
     if (linkPath === '/calendar') {
@@ -94,6 +100,8 @@ export function NotificationsDrawer() {
                     <MessageSquare className="h-4 w-4" />
                   ) : n.type === 'new_customer' ? (
                     <UserPlus className="h-4 w-4" />
+                  ) : n.type === 'task_assigned' ? (
+                    <CheckSquare className="h-4 w-4" />
                   ) : n.type === 'calendar_event' || n.type === 'task_reminder' ? (
                     <Calendar className="h-4 w-4" />
                   ) : (

@@ -31,7 +31,19 @@ export type WorkspaceBucket = 'note' | 'client_file' | 'our_doc';
 
 export type CurrencyCode = 'EUR' | 'USD' | 'TRY';
 
+export type PricingUnit = 'm²' | 'm³' | 'Adet';
+
 export type IncotermsCode = 'EXW' | 'FOB' | 'CIF' | 'DAP' | 'DDP';
+
+export type LogisticsResponsibility = 'customer' | 'kadnar' | 'shared';
+
+export type CustomerDetailTab =
+  | 'notes'
+  | 'client_files'
+  | 'our_docs'
+  | 'pricing'
+  | 'logistics'
+  | 'tasks';
 
 export type CalendarEventType =
   | 'shipment'
@@ -133,6 +145,7 @@ export interface PaymentMilestone {
 export interface LogisticsPayment {
   id: string;
   customerId: string;
+  logisticsOwner: LogisticsResponsibility;
   incoterms: IncotermsCode;
   container40hcCount: number;
   truckCount: number;
@@ -213,6 +226,7 @@ export interface AppNotification {
     | 'stage_change'
     | 'chat_message'
     | 'item_comment'
+    | 'task_assigned'
     | 'task_reminder'
     | 'calendar_event'
     | 'journal_decision'

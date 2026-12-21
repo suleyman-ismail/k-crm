@@ -3,6 +3,7 @@ import {
   Bell,
   BookOpenText,
   CalendarDays,
+  CheckSquare,
   LayoutDashboard,
   Moon,
   Plus,
@@ -17,7 +18,19 @@ interface AppShellProps {
   children: ReactNode;
 }
 
-const NAV_ITEMS: Array<{
+const DESKTOP_NAV_ITEMS: Array<{
+  id: ActiveTab;
+  label: string;
+  icon: typeof LayoutDashboard;
+}> = [
+  { id: 'dashboard', label: 'Pano', icon: LayoutDashboard },
+  { id: 'customers', label: 'Müşteriler', icon: Users },
+  { id: 'tasks', label: 'Görevler', icon: CheckSquare },
+  { id: 'calendar', label: 'Takvim', icon: CalendarDays },
+  { id: 'journal', label: 'Günlük', icon: BookOpenText },
+];
+
+const MOBILE_NAV_ITEMS: Array<{
   id: ActiveTab;
   label: string;
   icon: typeof LayoutDashboard;
@@ -39,8 +52,10 @@ export function AppShell({ children }: AppShellProps) {
   const hydrate = useCrmStore((s) => s.hydrate);
   const user = useCrmStore((s) => s.user);
   const notifications = useCrmStore((s) => s.notifications);
+  const tasks = useCrmStore((s) => s.tasks);
 
   const unreadNotifs = notifications.filter((n) => !n.read).length;
+  const myOpenTasks = tasks.filter((t) => !t.completed && t.assignedTo === user?.id).length;
 
   return (
     <div className="min-h-dvh bg-[#F5F6F8] text-zinc-900 dark:bg-[#0D0E10] dark:text-zinc-100">
@@ -71,7 +86,7 @@ export function AppShell({ children }: AppShellProps) {
 
           {/* Desktop Navigation Bar */}
           <nav aria-label="Masaüstü ana menü" className="hidden items-center gap-1 lg:flex">
-            {NAV_ITEMS.map((item) => {
+            {DESKTOP_NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
               return (
@@ -88,6 +103,15 @@ export function AppShell({ children }: AppShellProps) {
                 >
                   <Icon className="h-4 w-4" />
                   {item.label}
+                  {item.id === 'tasks' && myOpenTasks > 0 && (
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                        isActive ? 'bg-[#1D1D1D] text-[#F39211]' : 'bg-[#F39211] text-[#1D1D1D]'
+                      }`}
+                    >
+                      {myOpenTasks}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -169,7 +193,7 @@ export function AppShell({ children }: AppShellProps) {
         className="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-200 bg-white/95 backdrop-blur pb-safe dark:border-zinc-800 dark:bg-[#16171A]/95 lg:hidden"
       >
         <div className="mx-auto grid max-w-lg grid-cols-5 items-center px-2 pt-1.5 pb-1">
-          {NAV_ITEMS.slice(0, 2).map((item) => {
+          {MOBILE_NAV_ITEMS.slice(0, 2).map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
             return (
@@ -202,9 +226,10 @@ export function AppShell({ children }: AppShellProps) {
             </button>
           </div>
 
-          {NAV_ITEMS.slice(2).map((item) => {
+          {MOBILE_NAV_ITEMS.slice(2).map((item) => {
             const Icon = item.icon;
-            const active = activeTab === item.id;
+            const active =
+              activeTab === item.id || (item.id === 'calendar' && activeTab === 'tasks');
             return (
               <button
                 key={item.id}

@@ -1,5 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import {
+  BellRing,
   CheckCircle2,
   Circle,
   Clock,
@@ -8,11 +9,19 @@ import {
   Plus,
   Save,
   Trash2,
+  Truck,
+  UserCheck,
 } from 'lucide-react';
+import { LOGISTICS_OWNER_META } from '@/domain/constants';
 import { calculatePaymentSummary, calculatePricingSummary, formatMoney } from '@/domain/pricing';
 import { canWrite } from '@/domain/permissions';
 import { useCrmStore } from '@/store/useCrmStore';
-import type { Customer, IncotermsCode, PaymentMilestone } from '@/types/crm';
+import type {
+  Customer,
+  IncotermsCode,
+  LogisticsResponsibility,
+  PaymentMilestone,
+} from '@/types/crm';
 
 interface LogisticsPanelProps {
   customer: Customer;
@@ -31,6 +40,9 @@ export function LogisticsPanel({ customer }: LogisticsPanelProps) {
     false,
   ).totalSellEur;
 
+  const [logisticsOwner, setLogisticsOwner] = useState<LogisticsResponsibility>(
+    existing?.logisticsOwner ?? 'customer',
+  );
   const [incoterms, setIncoterms] = useState<IncotermsCode>(existing?.incoterms ?? 'EXW');
   const [container40hcCount, setContainer40hcCount] = useState(
     String(existing?.container40hcCount ?? 1),
@@ -77,6 +89,7 @@ export function LogisticsPanel({ customer }: LogisticsPanelProps) {
     {
       id: existing?.id ?? '',
       customerId: customer.id,
+      logisticsOwner,
       incoterms,
       container40hcCount: Number(container40hcCount) || 0,
       truckCount: Number(truckCount) || 0,
@@ -88,6 +101,11 @@ export function LogisticsPanel({ customer }: LogisticsPanelProps) {
     },
     sellTotal,
   );
+
+  const handleSelectLogisticsOwner = (nextOwner: LogisticsResponsibility) => {
+    setLogisticsOwner(nextOwner);
+    setIncoterms(LOGISTICS_OWNER_META[nextOwner].defaultIncoterms);
+  };
 
   const handleToggleMilestonePaid = (id: string) => {
     setMilestones((prev) =>
@@ -123,6 +141,7 @@ export function LogisticsPanel({ customer }: LogisticsPanelProps) {
     await saveLogisticsPayment({
       id: existing?.id,
       customerId: customer.id,
+      logisticsOwner,
       incoterms,
       container40hcCount: Math.max(0, Number(container40hcCount) || 0),
       truckCount: Math.max(0, Number(truckCount) || 0),
@@ -133,14 +152,62 @@ export function LogisticsPanel({ customer }: LogisticsPanelProps) {
     });
   };
 
+  const ownerMeta = LOGISTICS_OWNER_META[logisticsOwner];
+
   return (
     <form onSubmit={handleSave} className="space-y-4">
       <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 space-y-3">
-        <div className="flex items-center gap-2">
-          <Container className="h-4 w-4 text-[#F39211]" />
-          <h3 className="text-sm font-bold text-zinc-900 dark:text-white">
-            İhracat Lojistik &amp; Konteyner / TIR Planı
-          </h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Container className="h-4 w-4 text-[#F39211]" />
+            <h3 className="text-sm font-bold text-zinc-900 dark:text-white">
+              İhracat Lojistik &amp; Konteyner / TIR Planı
+            </h3>
+          </div>
+          <span className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold ${ownerMeta.badgeClass}`}>
+            <Truck className="h-3.5 w-3.5" />
+            {ownerMeta.label}
+          </span>
+        </div>
+
+        {/* Logistics Ownership Selector */}
+        <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-950 space-y-2">
+          <p className="text-xs font-bold text-zinc-800 dark:text-zinc-200">
+            Lojistik Kime Ait?
+          </p>
+          <div
+            role="radiogroup"
+            aria-label="Lojistik sorumluluğu"
+            className="grid gap-2 sm:grid-cols-3"
+          >
+            {(['customer', 'kadnar', 'shared'] as LogisticsResponsibility[]).map((key) => {
+              const meta = LOGISTICS_OWNER_META[key];
+              const active = logisticsOwner === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  disabled={!writable}
+                  onClick={() => handleSelectLogisticsOwner(key)}
+                  className={`rounded-xl border px-3 py-2 text-start text-xs transition ${
+                    active
+                      ? 'border-[#F39211] bg-[#1D1D1D] text-white shadow-xs'
+                      : 'border-zinc-200 bg-white text-zinc-800 hover:border-zinc-300 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200'
+                  }`}
+                >
+                  <span className={`block font-bold ${active ? 'text-[#F39211]' : ''}`}>
+                    {meta.label}
+                  </span>
+                  <span className={`mt-0.5 block text-[11px] ${active ? 'text-zinc-300' : 'text-zinc-500'}`}>
+                    Varsayılan: {meta.defaultIncoterms}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-[11px] text-zinc-500 dark:text-zinc-400">{ownerMeta.description}</p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <div>
@@ -366,21 +433,27 @@ export function CustomerTasksPanel({ customer }: CustomerTasksPanelProps) {
   );
 
   const [title, setTitle] = useState('');
+  const [notes, setNotes] = useState('');
   const [dueAt, setDueAt] = useState('');
   const [assignedTo, setAssignedTo] = useState(user?.id ?? '');
+
+  const activeUsers = useMemo(() => users.filter((u) => u.active), [users]);
+  const assigningToTeammate = Boolean(assignedTo && user && assignedTo !== user.id);
 
   const handleAdd = async (e: FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
+    const targetUserId = assignedTo || user?.id || '';
     await saveTask({
       customerId: customer.id,
       title: title.trim(),
-      notes: '',
+      notes: notes.trim(),
       dueAt,
-      assignedTo: assignedTo || user?.id || '',
-      notifyUsers: [assignedTo || user?.id || ''],
+      assignedTo: targetUserId,
+      notifyUsers: [targetUserId],
     });
     setTitle('');
+    setNotes('');
     setDueAt('');
   };
 
@@ -391,9 +464,20 @@ export function CustomerTasksPanel({ customer }: CustomerTasksPanelProps) {
           onSubmit={handleAdd}
           className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 space-y-3"
         >
-          <p className="text-sm font-bold text-zinc-900 dark:text-white">
-            Google Tasks Tarzı Müşteri Görevi &amp; Hatırlatma Ekle
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-zinc-900 dark:text-white">Görevler</h2>
+              <p className="text-[11px] text-zinc-500">
+                Kendinize veya bir ekip arkadaşınıza bu müşteri için görev atayın.
+              </p>
+            </div>
+            {assigningToTeammate && (
+              <span className="inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-950 dark:bg-amber-950 dark:text-amber-200">
+                <BellRing className="h-3.5 w-3.5" />
+                Atanan kişiye bildirim gider
+              </span>
+            )}
+          </div>
           <div className="grid gap-2.5 sm:grid-cols-12">
             <input
               type="text"
@@ -401,7 +485,7 @@ export function CustomerTasksPanel({ customer }: CustomerTasksPanelProps) {
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Örn. Müşteriyi revize fiyat için ara..."
-              className="rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-white sm:col-span-6"
+              className="rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-white sm:col-span-5"
             />
             <input
               type="datetime-local"
@@ -411,25 +495,32 @@ export function CustomerTasksPanel({ customer }: CustomerTasksPanelProps) {
               className="rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-white sm:col-span-3"
             />
             <select
-              aria-label="Görev sorumlusu"
+              aria-label="Görevi kime atayacaksınız"
               value={assignedTo}
               onChange={(e) => setAssignedTo(e.target.value)}
-              className="rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs font-semibold dark:border-zinc-700 dark:bg-zinc-950 sm:col-span-3"
+              className="rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs font-semibold dark:border-zinc-700 dark:bg-zinc-950 sm:col-span-4"
             >
-              {users.map((u) => (
+              {activeUsers.map((u) => (
                 <option key={u.id} value={u.id}>
-                  {u.fullName}
+                  {u.fullName} {u.id === user?.id ? '(Ben)' : ''}
                 </option>
               ))}
             </select>
           </div>
-          <div className="flex justify-end">
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Kısa görev notu (opsiyonel)..."
+              className="min-w-44 flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-white"
+            />
             <button
               type="submit"
               className="kcrm-orange-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs"
             >
               <Plus className="h-4 w-4" />
-              Görevi Ekle
+              {assigningToTeammate ? 'Görev Ver ve Bildir' : 'Görevi Ekle'}
             </button>
           </div>
         </form>
@@ -443,6 +534,13 @@ export function CustomerTasksPanel({ customer }: CustomerTasksPanelProps) {
         ) : (
           tasks.map((task) => {
             const owner = users.find((u) => u.id === task.assignedTo);
+            const creator = users.find((u) => u.id === task.createdBy);
+            const canDelete =
+              writable &&
+              (user?.role === 'SUPER_ADMIN' ||
+                user?.role === 'ADMIN' ||
+                task.createdBy === user?.id ||
+                task.assignedTo === user?.id);
             return (
               <div
                 key={task.id}
@@ -474,18 +572,29 @@ export function CustomerTasksPanel({ customer }: CustomerTasksPanelProps) {
                     >
                       {task.title}
                     </p>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-zinc-500">
+                    {task.notes && (
+                      <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">{task.notes}</p>
+                    )}
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-zinc-500">
                       {task.dueAt && (
                         <span className="inline-flex items-center gap-1 font-medium text-amber-800 dark:text-amber-300">
                           <Clock className="h-3 w-3" />
                           {task.dueAt.replace('T', ' ')}
                         </span>
                       )}
-                      {owner && <span>Sorumlu: {owner.fullName}</span>}
+                      {owner && (
+                        <span className="inline-flex items-center gap-1 font-semibold text-zinc-700 dark:text-zinc-300">
+                          <UserCheck className="h-3 w-3 text-[#F39211]" />
+                          Sorumlu: {owner.fullName}
+                        </span>
+                      )}
+                      {creator && creator.id !== task.assignedTo && (
+                        <span>· Atayan: {creator.fullName}</span>
+                      )}
                     </div>
                   </div>
                 </div>
-                {writable && (
+                {canDelete && (
                   <button
                     type="button"
                     onClick={() => void deleteTask(task.id)}

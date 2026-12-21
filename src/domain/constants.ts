@@ -3,20 +3,73 @@ import type {
   CardColor,
   ChangelogRelease,
   CustomerStage,
+  LogisticsResponsibility,
+  PricingUnit,
   ProductGroup,
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.1.0';
+
+export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
+  { value: 'm²', label: 'm²' },
+  { value: 'm³', label: 'm³' },
+  { value: 'Adet', label: 'Adet' },
+];
+
+export const LOGISTICS_OWNER_META: Record<
+  LogisticsResponsibility,
+  {
+    label: string;
+    shortLabel: string;
+    description: string;
+    defaultIncoterms: 'EXW' | 'CIF' | 'FOB';
+    badgeClass: string;
+  }
+> = {
+  customer: {
+    label: 'Müşteriye Ait',
+    shortLabel: 'Müşteri',
+    description: 'Nakliye ve gümrük organizasyonu müşteri tarafından yapılır (Fabrika teslim / EXW).',
+    defaultIncoterms: 'EXW',
+    badgeClass: 'bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-200',
+  },
+  kadnar: {
+    label: "Kadnar Group'a Ait",
+    shortLabel: 'Kadnar Group',
+    description: 'Sevkiyat ve taşıma Kadnar Group tarafından organize edilir (CIF / DAP / DDP).',
+    defaultIncoterms: 'CIF',
+    badgeClass: 'bg-amber-100 text-amber-950 dark:bg-amber-950 dark:text-amber-200',
+  },
+  shared: {
+    label: 'Ortak (FOB)',
+    shortLabel: 'Ortak (FOB)',
+    description: 'Limana yüklemeye kadar Kadnar Group, deniz/varış sonrası müşteri sorumluluğunda.',
+    defaultIncoterms: 'FOB',
+    badgeClass: 'bg-violet-100 text-violet-900 dark:bg-violet-950 dark:text-violet-200',
+  },
+};
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.1.0',
+    releasedAt: '2026-12-21',
+    title: 'K CRM v1.1.0 — DWG Görüntüleyici & Ekip Görevleri',
+    highlights: [
+      'Uygulama içi DWG ve DXF görüntüleyici (yakınlaştırma, kaydırma, katman seçimi ve koyu/açık pafta görünümü)',
+      'Alış ve satış fiyatlarında m², m³ ve Adet birim seçimi',
+      'Lojistik planında sahiplik seçimi (Müşteriye Ait / Kadnar Group\'a Ait / Ortak FOB)',
+      'Ekip üyelerine doğrudan görev atama, Görevler ekranı ve atanan kişiye anlık + telefon bildirimi',
+      'Sadeleştirilmiş başlıklar: Müşteri Notları, Görevler ve Tutanak Geçmişi',
+    ],
+  },
   {
     version: '1.0.0',
     releasedAt: '2026-12-21',
     title: 'K CRM v1.0.0 — İlk Sürüm',
     highlights: [
       'Kadnar Group B2B müşteri profili, tek tık WhatsApp ve opsiyonel Montajda aşaması',
-      'Google Keep tarzı renkli, başa tutturmalı ve yorum baloncuklu müşteri çalışma alanı',
+      'Renkli, başa tutturmalı ve yorum baloncuklu müşteri notları ile çalışma alanı',
       'Gelen dosyalar (PDF/DWG) ile bizim teklif belgelerimizin ayrı düzeni',
       'Çoklu kur (EUR/USD/TRY), gizli alış maliyeti yetkisi ve tek tık TR/EN PDF Ön Teklif (v1/v2)',
       'Müşteri profilinde sağ altta sabit ekip sohbeti, hedefli ekip takvimi ve Yönetim Günlüğü',

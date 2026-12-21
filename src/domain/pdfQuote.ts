@@ -120,8 +120,21 @@ export async function generateBrandedQuotePdf(params: {
   doc.setFont('helvetica', 'bold');
   doc.text(isEn ? 'DELIVERY & TERMS' : 'TESLIMAT & KOSULLAR', pageW / 2 + 6, 46);
   doc.setFont('helvetica', 'normal');
+  const owner = logistics?.logisticsOwner ?? 'customer';
+  const logisticsOwnerLabel =
+    owner === 'kadnar'
+      ? isEn
+        ? 'Arranged by Kadnar Group'
+        : "Kadnar Group'a Ait"
+      : owner === 'shared'
+        ? isEn
+          ? 'Shared (FOB Port)'
+          : 'Ortak (FOB Liman)'
+        : isEn
+          ? 'Arranged by Buyer'
+          : 'Musteriye Ait';
   const termsLines = [
-    `Incoterms: ${logistics?.incoterms ?? 'EXW'}`,
+    `${isEn ? 'Logistics' : 'Lojistik'}: ${logisticsOwnerLabel} (${logistics?.incoterms ?? 'EXW'})`,
     `${isEn ? 'Containers / Trucks' : 'Konteyner / TIR'}: ${logistics?.container40hcCount ?? 0} x 40ft HC  |  ${logistics?.truckCount ?? 0} x TIR`,
     `${isEn ? 'Destination' : 'Hedef Liman/Sehir'}: ${sanitizePdfText(logistics?.destinationPort || customer.city || customer.country)}`,
     `${isEn ? 'Lead Time' : 'Uretim Suresi'}: ${logistics?.leadTimeDays ?? 21} ${isEn ? 'days' : 'gun'}`,
@@ -271,5 +284,7 @@ function sanitizePdfText(input: string): string {
     .replace(/ö/g, 'o')
     .replace(/Ö/g, 'O')
     .replace(/ç/g, 'c')
-    .replace(/Ç/g, 'C');
+    .replace(/Ç/g, 'C')
+    .replace(/²/g, '2')
+    .replace(/³/g, '3');
 }

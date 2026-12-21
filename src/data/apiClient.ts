@@ -17,6 +17,12 @@ import type {
   WorkspaceItem,
 } from '@/types/crm';
 import { canSeeCalendarEvent, canViewCosts } from '@/domain/permissions';
+import {
+  base64ToArrayBuffer,
+  deleteLocalFileBlob,
+  getLocalFileBlob,
+  saveLocalFileBlob,
+} from './fileStore';
 import { clearSwMeta, writeSwMeta } from './idbMeta';
 
 const LS_API_URL = 'kcrm_api_url';
@@ -319,7 +325,10 @@ export const crmApi = {
       workspaceItems: db.workspaceItems,
       itemComments: db.itemComments,
       pricingItems,
-      logisticsPayments: db.logisticsPayments,
+      logisticsPayments: db.logisticsPayments.map((lp) => ({
+        ...lp,
+        logisticsOwner: lp.logisticsOwner ?? 'customer',
+      })),
       customerMessages: db.customerMessages,
       tasks: db.tasks,
       calendarEvents: db.calendarEvents.filter((ev) => canSeeCalendarEvent(actor, ev)),
@@ -581,13 +590,31 @@ export const crmApi = {
     versionLabel?: string;
   }): Promise<WorkspaceItem> {
     if (getConfiguredApiUrl()) {
-      return postGas<WorkspaceItem>('uploadWorkspaceFile', input);
+      const created = await postGas<WorkspaceItem>('uploadWorkspaceFile', input);
+      if (input.base64Data) {
+        await saveLocalFileBlob(
+          created.id,
+          base64ToArrayBuffer(input.base64Data),
+          created.fileName,
+          created.mimeType,
+        );
+      }
+      return created;
     }
     const db = readLocalDb();
     const actor = getLocalActor(db);
     const now = new Date().toISOString();
+    const id = uid('wrk');
+    if (input.base64Data) {
+      await saveLocalFileBlob(
+        id,
+        base64ToArrayBuffer(input.base64Data),
+        input.fileName,
+        input.mimeType,
+      );
+    }
     const item: WorkspaceItem = {
-      id: uid('wrk'),
+      id,
       customerId: input.customerId,
       bucket: input.bucket,
       title: input.title || input.fileName,
@@ -618,7 +645,35 @@ export const crmApi = {
     return item;
   },
 
+  async getWorkspaceFileBytes(item: WorkspaceItem): Promise<ArrayBuffer | null> {
+    const cached = await getLocalFileBlob(item.id);
+    if (cached) return cached.buffer;
+
+    if (item.previewDataUrl) {
+      try {
+        return base64ToArrayBuffer(item.previewDataUrl);
+      } catch {
+        return null;
+      }
+    }
+
+    if (getConfiguredApiUrl() && item.driveFileId) {
+      const res = await postGas<{ fileName: string; mimeType: string; base64Data: string }>(
+        'downloadWorkspaceFile',
+        { id: item.id },
+      );
+      if (res?.base64Data) {
+        const buf = base64ToArrayBuffer(res.base64Data);
+        await saveLocalFileBlob(item.id, buf, res.fileName || item.fileName, res.mimeType || item.mimeType);
+        return buf;
+      }
+    }
+
+    return null;
+  },
+
   async deleteWorkspaceItem(id: string): Promise<void> {
+    await deleteLocalFileBlob(id);
     if (getConfiguredApiUrl()) {
       await postGas('deleteWorkspaceItem', { id });
       return;
@@ -781,20 +836,36 @@ export const crmApi = {
     const actor = getLocalActor(db);
     const now = new Date().toISOString();
     const existing = input.id ? db.tasks.find((t) => t.id === input.id) : undefined;
+    const requestedAssignee = input.assignedTo || actor.id;
+    const validAssignee = db.users.some((u) => u.id === requestedAssignee && u.active)
+      ? requestedAssignee
+      : actor.id;
     const task: CustomerTask = {
       id: existing?.id ?? uid('tsk'),
-      customerId: input.customerId,
+      customerId: input.customerId || '',
       title: input.title.trim(),
       notes: input.notes,
       dueAt: input.dueAt,
-      assignedTo: input.assignedTo || actor.id,
-      notifyUsers: input.notifyUsers,
+      assignedTo: validAssignee,
+      notifyUsers: input.notifyUsers.length > 0 ? input.notifyUsers : [validAssignee],
       completed: input.completed ?? existing?.completed ?? false,
       completedAt: existing?.completedAt ?? '',
       createdBy: existing?.createdBy ?? actor.id,
       createdAt: existing?.createdAt ?? now,
     };
     db.tasks = [task, ...db.tasks.filter((t) => t.id !== task.id)];
+    const reassignedOrNew = !existing || existing.assignedTo !== task.assignedTo;
+    if (reassignedOrNew && task.assignedTo && task.assignedTo !== actor.id) {
+      const customer = task.customerId
+        ? db.customers.find((c) => c.id === task.customerId)
+        : undefined;
+      pushLocalNotif(db, actor.id, [task.assignedTo], {
+        type: 'task_assigned',
+        title: customer ? `Yeni Görev: ${customer.companyName}` : 'Size Yeni Görev Verildi',
+        body: `${actor.fullName} size görev atadı: ${task.title}${task.dueAt ? ` (${task.dueAt.replace('T', ' ')})` : ''}`,
+        linkPath: task.customerId ? `/customer/${task.customerId}?tab=tasks` : '/tasks',
+      });
+    }
     writeLocalDb(db);
     return task;
   },
@@ -805,9 +876,19 @@ export const crmApi = {
       return;
     }
     const db = readLocalDb();
+    const actor = getLocalActor(db);
+    const existing = db.tasks.find((t) => t.id === id);
     db.tasks = db.tasks.map((t) =>
       t.id === id ? { ...t, completed, completedAt: completed ? new Date().toISOString() : '' } : t,
     );
+    if (existing && completed && existing.createdBy && existing.createdBy !== actor.id) {
+      pushLocalNotif(db, actor.id, [existing.createdBy], {
+        type: 'task_assigned',
+        title: 'Atadığınız Görev Tamamlandı',
+        body: `${actor.fullName} görevi tamamladı: ${existing.title}`,
+        linkPath: existing.customerId ? `/customer/${existing.customerId}?tab=tasks` : '/tasks',
+      });
+    }
     writeLocalDb(db);
   },
 
@@ -817,6 +898,13 @@ export const crmApi = {
       return;
     }
     const db = readLocalDb();
+    const actor = getLocalActor(db);
+    const existing = db.tasks.find((t) => t.id === id);
+    if (!existing) return;
+    const isAdmin = actor.role === 'SUPER_ADMIN' || actor.role === 'ADMIN';
+    if (!isAdmin && existing.createdBy !== actor.id && existing.assignedTo !== actor.id) {
+      throw new Error('Bu görevi yalnızca oluşturan kişi, sorumlusu veya Admin silebilir.');
+    }
     db.tasks = db.tasks.filter((t) => t.id !== id);
     writeLocalDb(db);
   },

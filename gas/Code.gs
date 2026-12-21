@@ -17,18 +17,20 @@
  *  4. Çıkan Web App URL'sini ve Logger'da görünen VAPID Public Key'i K CRM Ayarları veya GitHub Pages değişkenine girin.
  */
 
-const KCRM_VERSION = '1.0.0';
+const KCRM_VERSION = '1.1.0';
 const ROOT_FOLDER_NAME = 'Kadnar Group';
 const APP_FOLDER_NAME = 'K CRM';
 const DB_SPREADSHEET_NAME = 'K_CRM_Database';
 const SESSION_TTL_DAYS = 30;
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024; // 25 MB güvenli Apps Script sınırı
+const MAX_DOWNLOAD_PREVIEW_BYTES = 18 * 1024 * 1024; // 18 MB güvenli tarayıcı içi önizleme sınırı
 const APP_TIMEZONE = 'Europe/Istanbul';
 const APP_UTC_OFFSET = '+03:00';
 const PASSWORD_HASH_ITERATIONS = 2000;
 const LOGIN_MAX_FAILS = 5;
 const LOGIN_LOCKOUT_SECONDS = 900; // 15 dakika
 const VALID_ROLES = ['SUPER_ADMIN', 'ADMIN', 'SALES', 'VIEWER'];
+const VALID_LOGISTICS_OWNERS = ['customer', 'kadnar', 'shared'];
 const ALLOWED_UPLOAD_EXTENSIONS = [
   'pdf', 'dwg', 'dxf', 'png', 'jpg', 'jpeg', 'webp',
   'xlsx', 'xls', 'csv', 'doc', 'docx', 'zip',
@@ -74,7 +76,7 @@ const SHEET_SCHEMAS = {
   workspace_items: ['id', 'customerId', 'bucket', 'title', 'content', 'color', 'pinned', 'fileName', 'mimeType', 'fileSize', 'driveFileId', 'driveUrl', 'versionLabel', 'createdBy', 'createdAt', 'updatedAt'],
   item_comments: ['id', 'itemId', 'customerId', 'authorId', 'body', 'createdAt'],
   pricing_items: ['id', 'customerId', 'itemName', 'unit', 'quantity', 'supplierName', 'costPrice', 'costCurrency', 'sellPrice', 'sellCurrency', 'fxUsdToEur', 'fxTryToEur', 'notes', 'updatedAt'],
-  logistics_payments: ['id', 'customerId', 'incoterms', 'container40hcCount', 'truckCount', 'destinationPort', 'leadTimeDays', 'notes', 'milestonesJson', 'updatedAt'],
+  logistics_payments: ['id', 'customerId', 'incoterms', 'container40hcCount', 'truckCount', 'destinationPort', 'leadTimeDays', 'notes', 'milestonesJson', 'updatedAt', 'logisticsOwner'],
   customer_messages: ['id', 'customerId', 'authorId', 'body', 'mentionsJson', 'readByJson', 'createdAt'],
   tasks: ['id', 'customerId', 'title', 'notes', 'dueAt', 'assignedTo', 'notifyUsersJson', 'completed', 'completedAt', 'remindedAt', 'createdBy', 'createdAt'],
   calendar_events: ['id', 'title', 'type', 'customerId', 'startAt', 'endAt', 'description', 'visibleToJson', 'notifyEmail', 'remindedAt', 'createdBy', 'createdAt'],
@@ -117,6 +119,8 @@ function setupKCRM(adminUsername, adminPassword, adminFullName, adminEmail) {
     if (sh.getLastRow() === 0) {
       sh.getRange(1, 1, 1, headers.length).setValues([headers]);
       sh.setFrozenRows(1);
+    } else {
+      ensureSheetHeaders_(sh, headers);
     }
   });
   const defaultSheet = ss.getSheetByName('Sheet1') || ss.getSheetByName('Sayfa1');
@@ -252,6 +256,10 @@ function doPost(e) {
 
     if (action === 'bootstrap') {
       return jsonOut_({ ok: true, data: handleBootstrap_(ss, actor) });
+    }
+
+    if (action === 'downloadWorkspaceFile') {
+      return jsonOut_({ ok: true, data: handleDownloadWorkspaceFile_(ss, payload) });
     }
 
     // All state-mutating actions run under LockService to prevent concurrent write corruption
@@ -580,9 +588,13 @@ function handleBootstrap_(ss, actor) {
   });
 
   const logisticsPayments = readTable_(ss, 'logistics_payments').map(function (lp) {
+    const owner = VALID_LOGISTICS_OWNERS.indexOf(String(lp.logisticsOwner || '')) !== -1
+      ? String(lp.logisticsOwner)
+      : 'customer';
     return {
       id: lp.id,
       customerId: lp.customerId,
+      logisticsOwner: owner,
       incoterms: lp.incoterms || 'EXW',
       container40hcCount: Number(lp.container40hcCount || 0),
       truckCount: Number(lp.truckCount || 0),
@@ -890,6 +902,26 @@ function handleUploadWorkspaceFile_(ss, actor, payload) {
   return item;
 }
 
+function handleDownloadWorkspaceFile_(ss, payload) {
+  const id = String(payload.id || '').trim();
+  if (!id) throw new Error('Belge kimliği gereklidir.');
+  const item = readTable_(ss, 'workspace_items').find(function (w) { return w.id === id; });
+  if (!item || !item.driveFileId) {
+    throw new Error('İstenen belge Google Drive deposunda bulunamadı.');
+  }
+  const file = DriveApp.getFileById(String(item.driveFileId));
+  const bytes = file.getBlob().getBytes();
+  if (bytes.length > MAX_DOWNLOAD_PREVIEW_BYTES) {
+    throw new Error('Dosya 18 MB önizleme sınırını aşıyor; lütfen Drive üzerinden açın.');
+  }
+  return {
+    id: item.id,
+    fileName: String(item.fileName || file.getName()),
+    mimeType: String(item.mimeType || file.getMimeType() || 'application/octet-stream'),
+    base64Data: Utilities.base64Encode(bytes),
+  };
+}
+
 function handleAddItemComment_(ss, actor, payload) {
   requireWrite_(actor);
   const comment = {
@@ -964,6 +996,9 @@ function handleSaveLogisticsPayment_(ss, actor, payload) {
   requireWrite_(actor);
   const now = new Date().toISOString();
   const id = payload.id ? String(payload.id) : 'log_' + String(payload.customerId);
+  const owner = VALID_LOGISTICS_OWNERS.indexOf(String(payload.logisticsOwner || '')) !== -1
+    ? String(payload.logisticsOwner)
+    : 'customer';
   const row = {
     id: id,
     customerId: String(payload.customerId),
@@ -975,9 +1010,10 @@ function handleSaveLogisticsPayment_(ss, actor, payload) {
     notes: String(payload.notes || ''),
     milestonesJson: JSON.stringify(payload.milestones || []),
     updatedAt: now,
+    logisticsOwner: owner,
   };
   upsertRowById_(ss, 'logistics_payments', id, row);
-  return Object.assign({}, payload, { id: id, updatedAt: now });
+  return Object.assign({}, payload, { id: id, logisticsOwner: owner, updatedAt: now });
 }
 
 function handleSendCustomerMessage_(ss, actor, payload) {
@@ -1029,18 +1065,43 @@ function handleMarkMessagesRead_(ss, actor, payload) {
 function handleSaveTask_(ss, actor, payload) {
   requireWrite_(actor);
   const now = new Date().toISOString();
+  const isAdmin = actor.role === 'SUPER_ADMIN' || actor.role === 'ADMIN';
   const id = payload.id ? String(payload.id) : 'tsk_' + Utilities.getUuid().slice(0, 8);
   const existing = payload.id
     ? readTable_(ss, 'tasks').find(function (t) { return t.id === id; })
     : null;
+  if (
+    existing &&
+    !isAdmin &&
+    String(existing.createdBy) !== actor.id &&
+    String(existing.assignedTo) !== actor.id
+  ) {
+    throw new Error('Bu görevi yalnızca oluşturan kişi, sorumlusu veya Admin düzenleyebilir.');
+  }
+  const activeUserIds = {};
+  readTable_(ss, 'users').forEach(function (u) {
+    if (toBool_(u.active)) activeUserIds[u.id] = true;
+  });
+  const requestedAssignee = String(payload.assignedTo || actor.id);
+  const assignedTo = activeUserIds[requestedAssignee] ? requestedAssignee : actor.id;
+  const rawNotify = Array.isArray(payload.notifyUsers) ? payload.notifyUsers : [];
+  const validNotifySet = {};
+  rawNotify.forEach(function (uid) {
+    const s = String(uid || '');
+    if (activeUserIds[s]) validNotifySet[s] = true;
+  });
+  validNotifySet[assignedTo] = true;
+  const notifyUsers = Object.keys(validNotifySet);
+
+  const customerId = String(payload.customerId || '');
   const row = {
     id: id,
-    customerId: String(payload.customerId),
+    customerId: customerId,
     title: String(payload.title || '').trim(),
     notes: String(payload.notes || ''),
     dueAt: String(payload.dueAt || ''),
-    assignedTo: String(payload.assignedTo || actor.id),
-    notifyUsersJson: JSON.stringify(payload.notifyUsers || [payload.assignedTo || actor.id]),
+    assignedTo: assignedTo,
+    notifyUsersJson: JSON.stringify(notifyUsers),
     completed: Boolean(payload.completed),
     completedAt: String(payload.completedAt || ''),
     remindedAt: '',
@@ -1048,28 +1109,64 @@ function handleSaveTask_(ss, actor, payload) {
     createdAt: existing ? String(existing.createdAt) : now,
   };
   upsertRowById_(ss, 'tasks', id, row);
-  if (row.assignedTo && row.assignedTo !== actor.id) {
-    notifyTeam_(ss, actor.id, [row.assignedTo], {
-      type: 'task_reminder',
-      title: 'Yeni Görev Atandı',
-      body: actor.fullName + ': ' + row.title,
-      linkPath: '/customer/' + row.customerId,
+
+  const reassignedOrNew = !existing || String(existing.assignedTo) !== assignedTo;
+  if (reassignedOrNew && assignedTo && assignedTo !== actor.id) {
+    const customer = customerId
+      ? readTable_(ss, 'customers').find(function (c) { return c.id === customerId; })
+      : null;
+    notifyTeam_(ss, actor.id, [assignedTo], {
+      type: 'task_assigned',
+      title: customer ? 'Yeni Görev: ' + customer.companyName : 'Size Yeni Görev Verildi',
+      body: actor.fullName + ' size görev atadı: ' + row.title + (row.dueAt ? ' (' + formatScheduleLabel_(row.dueAt) + ')' : ''),
+      linkPath: customerId ? '/customer/' + customerId + '?tab=tasks' : '/tasks',
+      sendEmail: true,
     });
   }
-  return Object.assign({}, payload, { id: id, createdBy: row.createdBy, createdAt: row.createdAt });
+  return Object.assign({}, payload, {
+    id: id,
+    customerId: customerId,
+    assignedTo: assignedTo,
+    notifyUsers: notifyUsers,
+    createdBy: row.createdBy,
+    createdAt: row.createdAt,
+  });
 }
 
 function handleToggleTask_(ss, actor, payload) {
   requireWrite_(actor);
+  const id = String(payload.id || '');
+  const existing = readTable_(ss, 'tasks').find(function (t) { return t.id === id; });
+  if (!existing) throw new Error('Görev bulunamadı.');
+  const isAdmin = actor.role === 'SUPER_ADMIN' || actor.role === 'ADMIN';
+  if (!isAdmin && String(existing.createdBy) !== actor.id && String(existing.assignedTo) !== actor.id) {
+    throw new Error('Bu görevin durumunu yalnızca oluşturan kişi, sorumlusu veya Admin değiştirebilir.');
+  }
   const completed = Boolean(payload.completed);
   const completedAt = completed ? new Date().toISOString() : '';
-  updateRowById_(ss, 'tasks', String(payload.id), { completed: completed, completedAt: completedAt });
-  return { id: payload.id, completed: completed, completedAt: completedAt };
+  updateRowById_(ss, 'tasks', id, { completed: completed, completedAt: completedAt });
+  if (completed && existing.createdBy && String(existing.createdBy) !== actor.id) {
+    notifyTeam_(ss, actor.id, [String(existing.createdBy)], {
+      type: 'task_assigned',
+      title: 'Atadığınız Görev Tamamlandı',
+      body: actor.fullName + ' görevi tamamladı: ' + existing.title,
+      linkPath: existing.customerId ? '/customer/' + existing.customerId + '?tab=tasks' : '/tasks',
+      sendEmail: false,
+    });
+  }
+  return { id: id, completed: completed, completedAt: completedAt };
 }
 
 function handleDeleteTask_(ss, actor, payload) {
   requireWrite_(actor);
-  deleteRowByField_(ss, 'tasks', 'id', String(payload.id || ''));
+  const id = String(payload.id || '');
+  const existing = readTable_(ss, 'tasks').find(function (t) { return t.id === id; });
+  if (!existing) throw new Error('Görev bulunamadı.');
+  const isAdmin = actor.role === 'SUPER_ADMIN' || actor.role === 'ADMIN';
+  if (!isAdmin && String(existing.createdBy) !== actor.id && String(existing.assignedTo) !== actor.id) {
+    throw new Error('Bu görevi yalnızca oluşturan kişi, sorumlusu veya Admin silebilir.');
+  }
+  deleteRowByField_(ss, 'tasks', 'id', id);
   return { deleted: true };
 }
 
@@ -1338,7 +1435,7 @@ function runReminderDispatcher(nowOverride) {
             type: 'task_reminder',
             title: 'Görev Hatırlatma: ' + t.title,
             body: 'Zamanı geldi (' + formatScheduleLabel_(t.dueAt) + ')',
-            linkPath: '/customer/' + t.customerId,
+            linkPath: t.customerId ? '/customer/' + t.customerId + '?tab=tasks' : '/tasks',
             sendEmail: true,
           });
         }
@@ -1627,9 +1724,18 @@ function readTable_(ss, name) {
   return rows;
 }
 
+function ensureSheetHeaders_(sh, expectedHeaders) {
+  if (!sh || sh.getLastRow() === 0) return;
+  const current = sh.getDataRange().getValues()[0] || [];
+  if (current.length < expectedHeaders.length) {
+    sh.getRange(1, 1, 1, expectedHeaders.length).setValues([expectedHeaders]);
+  }
+}
+
 function appendRow_(ss, name, obj) {
   const sh = ss.getSheetByName(name);
   const headers = SHEET_SCHEMAS[name];
+  ensureSheetHeaders_(sh, headers);
   sh.appendRow(headers.map(function (h) {
     return sanitizeSheetCell_(obj[h] !== undefined ? obj[h] : '');
   }));
@@ -1638,12 +1744,13 @@ function appendRow_(ss, name, obj) {
 function updateRowById_(ss, name, id, updates) {
   const sh = ss.getSheetByName(name);
   const headers = SHEET_SCHEMAS[name];
+  ensureSheetHeaders_(sh, headers);
   const data = sh.getDataRange().getValues();
   const idIdx = headers.indexOf('id');
   for (let i = 1; i < data.length; i++) {
     if (String(data[i][idIdx]) === String(id)) {
       const next = headers.map(function (h, col) {
-        const val = updates[h] !== undefined ? updates[h] : data[i][col];
+        const val = updates[h] !== undefined ? updates[h] : (data[i][col] !== undefined ? data[i][col] : '');
         return sanitizeSheetCell_(val);
       });
       sh.getRange(i + 1, 1, 1, headers.length).setValues([next]);
