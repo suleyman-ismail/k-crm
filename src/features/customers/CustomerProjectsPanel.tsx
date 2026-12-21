@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   Building2,
   CheckCircle2,
@@ -81,6 +81,33 @@ export function CustomerProjectsPanel({ customer }: CustomerProjectsPanelProps) 
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const lastCustomerIdRef = useRef(customer.id);
+
+  useEffect(() => {
+    if (lastCustomerIdRef.current === customer.id) return;
+    lastCustomerIdRef.current = customer.id;
+    setEditingId(null);
+    setProjectName('');
+    setProductGroup(customer.productGroup);
+    setModelName('');
+    setCountry(customer.country);
+    setCity(customer.city);
+    setDeliveryAddress(customer.address);
+    setStage('new_lead');
+    setEstimatedValueEur('');
+    setIncludesInstallation(customer.includesInstallation);
+    setNotes('');
+    setError('');
+    setFormOpen(projects.length === 0);
+  }, [
+    customer.id,
+    customer.productGroup,
+    customer.country,
+    customer.city,
+    customer.address,
+    customer.includesInstallation,
+    projects.length,
+  ]);
 
   const resetForm = () => {
     setEditingId(null);

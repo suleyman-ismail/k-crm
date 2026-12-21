@@ -9,6 +9,7 @@ import type { BootstrapPayload, SyncMetadata } from '@/types/crm';
 const LS_SNAPSHOT_CACHE = 'kcrm_snapshot_cache_v1';
 const LS_MUTATION_QUEUE = 'kcrm_mutation_queue_v1';
 const MAX_INLINE_PREVIEW_CHARS = 80_000;
+const MAX_TOTAL_LETTERHEAD_CACHE_CHARS = 300_000;
 
 export interface CachedSnapshotRecord {
   scopeKey: string;
@@ -71,11 +72,26 @@ export function computeScopeKey(apiUrl: string, token: string): string {
   return `${(h1 >>> 0).toString(16).padStart(8, '0')}${(h2 >>> 0).toString(16).padStart(8, '0')}`;
 }
 
-function compactPayloadForStorage(payload: BootstrapPayload): BootstrapPayload {
+function compactPayloadForStorage(
+  payload: BootstrapPayload,
+  stripAllBinary = false,
+): BootstrapPayload {
+  let remainingLetterheadBudget = stripAllBinary ? 0 : MAX_TOTAL_LETTERHEAD_CACHE_CHARS;
+  const compactedTemplates = (payload.quoteTemplates ?? []).map((tpl) => {
+    const raw = tpl.letterheadDataUrl || '';
+    if (!raw) return tpl;
+    if (stripAllBinary || raw.length > remainingLetterheadBudget) {
+      return { ...tpl, letterheadDataUrl: '' };
+    }
+    remainingLetterheadBudget -= raw.length;
+    return tpl;
+  });
+
   return {
     ...payload,
+    quoteTemplates: compactedTemplates,
     workspaceItems: payload.workspaceItems.map((item) =>
-      item.previewDataUrl && item.previewDataUrl.length > MAX_INLINE_PREVIEW_CHARS
+      stripAllBinary || (item.previewDataUrl && item.previewDataUrl.length > MAX_INLINE_PREVIEW_CHARS)
         ? { ...item, previewDataUrl: undefined }
         : item,
     ),
@@ -117,11 +133,19 @@ export function writeCachedSnapshot(
   try {
     localStorage.setItem(LS_SNAPSHOT_CACHE, JSON.stringify(record));
   } catch {
-    // Storage quota exceeded: clear stale cache safely without blocking UX
+    // Storage quota exceeded: retry once without binary previews/letterheads before clearing
     try {
-      localStorage.removeItem(LS_SNAPSHOT_CACHE);
+      const strippedRecord: CachedSnapshotRecord = {
+        ...record,
+        payload: compactPayloadForStorage(payload, true),
+      };
+      localStorage.setItem(LS_SNAPSHOT_CACHE, JSON.stringify(strippedRecord));
     } catch {
-      // ignore
+      try {
+        localStorage.removeItem(LS_SNAPSHOT_CACHE);
+      } catch {
+        // ignore
+      }
     }
   }
 }

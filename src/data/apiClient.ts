@@ -969,12 +969,28 @@ export const crmApi = {
     const actor = stripUserSecrets(getLocalActor(db));
     const allowCosts = canViewCosts(actor);
     const existing = input.id ? db.pricingItems.find((p) => p.id === input.id) : undefined;
+    const fxUsd = Number(input.fxUsdToEur) > 0 ? Number(input.fxUsdToEur) : 0;
+    const fxTry = Number(input.fxTryToEur) > 0 ? Number(input.fxTryToEur) : 0;
+    const needsUsd =
+      input.sellCurrency === 'USD' ||
+      (allowCosts && (input.costPrice ?? 0) > 0 && input.costCurrency === 'USD');
+    const needsTry =
+      input.sellCurrency === 'TRY' ||
+      (allowCosts && (input.costPrice ?? 0) > 0 && input.costCurrency === 'TRY');
+    if (needsUsd && !(fxUsd > 0)) {
+      throw new Error('USD seçili kalem için güncel "1 USD = EUR" kurunu girmeniz gerekir.');
+    }
+    if (needsTry && !(fxTry > 0)) {
+      throw new Error('TRY seçili kalem için güncel "1 TRY = EUR" kurunu girmeniz gerekir.');
+    }
     const item: PricingItem = {
       ...input,
       id: existing?.id ?? uid('prc'),
       supplierName: allowCosts ? input.supplierName : existing?.supplierName,
       costPrice: allowCosts ? input.costPrice : existing?.costPrice,
       costCurrency: allowCosts ? input.costCurrency : existing?.costCurrency,
+      fxUsdToEur: fxUsd,
+      fxTryToEur: fxTry,
       updatedAt: new Date().toISOString(),
     };
     db.pricingItems = [...db.pricingItems.filter((p) => p.id !== item.id), item];

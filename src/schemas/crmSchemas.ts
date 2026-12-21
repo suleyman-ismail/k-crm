@@ -142,21 +142,44 @@ export const workspaceItemInputSchema = z.object({
   versionLabel: z.string().max(24).default(''),
 });
 
-export const pricingItemInputSchema = z.object({
-  id: z.string().optional(),
-  customerId: z.string().min(1),
-  itemName: z.string().trim().min(1, 'Kalem adı gereklidir').max(200),
-  unit: pricingUnitSchema.default('m²'),
-  quantity: z.number().positive('Miktar sıfırdan büyük olmalıdır'),
-  supplierName: z.string().trim().max(160).optional(),
-  costPrice: z.number().nonnegative().optional(),
-  costCurrency: currencyCodeSchema.optional(),
-  sellPrice: z.number().nonnegative(),
-  sellCurrency: currencyCodeSchema.default('EUR'),
-  fxUsdToEur: z.number().positive().default(0.92),
-  fxTryToEur: z.number().positive().default(0.027),
-  notes: z.string().max(500).default(''),
-});
+export const pricingItemInputSchema = z
+  .object({
+    id: z.string().optional(),
+    customerId: z.string().min(1),
+    itemName: z.string().trim().min(1, 'Kalem adı gereklidir').max(200),
+    unit: pricingUnitSchema.default('m²'),
+    quantity: z.number().positive('Miktar sıfırdan büyük olmalıdır'),
+    supplierName: z.string().trim().max(160).optional(),
+    costPrice: z.number().nonnegative().optional(),
+    costCurrency: currencyCodeSchema.optional(),
+    sellPrice: z.number().nonnegative(),
+    sellCurrency: currencyCodeSchema.default('EUR'),
+    fxUsdToEur: z.number().nonnegative().default(0),
+    fxTryToEur: z.number().nonnegative().default(0),
+    notes: z.string().max(500).default(''),
+  })
+  .superRefine((val, ctx) => {
+    const needsUsd =
+      val.sellCurrency === 'USD' ||
+      (typeof val.costPrice === 'number' && val.costPrice > 0 && val.costCurrency === 'USD');
+    const needsTry =
+      val.sellCurrency === 'TRY' ||
+      (typeof val.costPrice === 'number' && val.costPrice > 0 && val.costCurrency === 'TRY');
+    if (needsUsd && !(val.fxUsdToEur > 0)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['fxUsdToEur'],
+        message: 'USD seçili olduğunda güncel "1 USD = EUR" kuru girilmelidir.',
+      });
+    }
+    if (needsTry && !(val.fxTryToEur > 0)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['fxTryToEur'],
+        message: 'TRY seçili olduğunda güncel "1 TRY = EUR" kuru girilmelidir.',
+      });
+    }
+  });
 
 export const logisticsPaymentInputSchema = z.object({
   id: z.string().optional(),

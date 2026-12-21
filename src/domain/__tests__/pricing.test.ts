@@ -5,6 +5,7 @@ import {
   calculatePricingSummary,
   convertToEur,
 } from '@/domain/pricing';
+import { pricingItemInputSchema } from '@/schemas/crmSchemas';
 import type { LogisticsPayment, PricingItem } from '@/types/crm';
 
 describe('Pricing & Multi-Currency Domain', () => {
@@ -94,5 +95,39 @@ describe('Pricing & Multi-Currency Domain', () => {
     expect(buildWhatsAppUrl('+49 170 555 1234')).toBe('https://wa.me/491705551234');
     expect(buildWhatsAppUrl('0546 842 47 27')).toBe('https://wa.me/905468424727');
     expect(buildWhatsAppUrl('00359 88 123 4567')).toBe('https://wa.me/359881234567');
+  });
+
+  it('requires manual FX rate for USD/TRY items without hardcoded defaults', () => {
+    const eurOk = pricingItemInputSchema.safeParse({
+      customerId: 'cus_1',
+      itemName: 'Panel',
+      quantity: 10,
+      sellPrice: 50,
+      sellCurrency: 'EUR',
+    });
+    expect(eurOk.success).toBe(true);
+    if (eurOk.success) {
+      expect(eurOk.data.fxUsdToEur).toBe(0);
+      expect(eurOk.data.fxTryToEur).toBe(0);
+    }
+
+    const usdMissing = pricingItemInputSchema.safeParse({
+      customerId: 'cus_1',
+      itemName: 'Konteyner',
+      quantity: 2,
+      sellPrice: 3000,
+      sellCurrency: 'USD',
+    });
+    expect(usdMissing.success).toBe(false);
+
+    const tryProvided = pricingItemInputSchema.safeParse({
+      customerId: 'cus_1',
+      itemName: 'Panel',
+      quantity: 50,
+      sellPrice: 1200,
+      sellCurrency: 'TRY',
+      fxTryToEur: 0.025,
+    });
+    expect(tryProvided.success).toBe(true);
   });
 });

@@ -146,4 +146,43 @@ describe('syncCache', () => {
     expect(b.startsWith('tst_')).toBe(true);
     expect(a).not.toBe(b);
   });
+
+  it('caps cached quote template letterhead images to protect localStorage quota', () => {
+    const apiUrl = 'https://script.google.com/macros/s/demo/exec';
+    const bigImg = `data:image/jpeg;base64,${'B'.repeat(40_000)}`;
+    const payload = makeSamplePayload();
+    payload.quoteTemplates = Array.from({ length: 12 }, (_, idx) => ({
+      id: `qtp_${idx}`,
+      name: `Şablon ${idx}`,
+      productGroup: 'flatpack_container' as const,
+      modelName: `Model ${idx}`,
+      language: 'en' as const,
+      headerTitle: 'PROFORMA',
+      introText: '',
+      technicalSpecs: '',
+      paymentTerms: '',
+      deliveryTerms: '',
+      validityDays: 15,
+      footerNote: '',
+      letterheadDataUrl: bigImg,
+      letterheadFileName: `antet_${idx}.jpg`,
+      letterheadDriveFileId: '',
+      letterheadUrl: '',
+      createdBy: 'usr_1',
+      createdAt: '2026-12-21T00:00:00Z',
+      updatedAt: '2026-12-21T00:00:00Z',
+    }));
+
+    writeCachedSnapshot(apiUrl, 'token_tpl', payload, null);
+    const cached = readCachedSnapshot(apiUrl, 'token_tpl');
+    expect(cached?.payload.quoteTemplates).toHaveLength(12);
+    const keptCount = (cached?.payload.quoteTemplates ?? []).filter(
+      (t) => t.letterheadDataUrl.length > 0,
+    ).length;
+    const strippedCount = (cached?.payload.quoteTemplates ?? []).filter(
+      (t) => t.letterheadDataUrl === '',
+    ).length;
+    expect(keptCount).toBeGreaterThan(0);
+    expect(strippedCount).toBeGreaterThan(0);
+  });
 });

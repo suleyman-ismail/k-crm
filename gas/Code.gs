@@ -108,6 +108,13 @@ const ACTION_AFFECTED_DOMAINS = {
 };
 const VALID_ROLES = ['SUPER_ADMIN', 'ADMIN', 'SALES', 'VIEWER'];
 const VALID_LOGISTICS_OWNERS = ['customer', 'kadnar', 'shared'];
+const VALID_PRODUCT_GROUPS = [
+  'prefab_materials', 'light_steel', 'flatpack_container', 'steel_hangar', 'workforce_camp', 'other',
+];
+const VALID_CUSTOMER_STAGES = [
+  'new_lead', 'quote_preparing', 'quote_sent', 'accepted', 'in_production',
+  'delivered', 'in_installation', 'completed', 'lost_customer', 'lost_quote', 'rejected',
+];
 const VALID_CUSTOMER_TAG_COLORS = [
   'orange', 'blue', 'emerald', 'purple', 'rose', 'amber', 'cyan', 'indigo', 'teal', 'slate',
 ];
@@ -1654,6 +1661,10 @@ function handleSaveQuoteTemplate_(ss, actor, payload) {
   if (name.length < 2 || !modelName || headerTitle.length < 2) {
     throw new Error('Şablon adı, model adı ve PDF başlığı gereklidir.');
   }
+  const productGroup = String(req.productGroup || 'prefab_materials').trim();
+  if (VALID_PRODUCT_GROUPS.indexOf(productGroup) === -1) {
+    throw new Error('Geçersiz ürün grubu.');
+  }
 
   let letterheadDataUrl = String(req.letterheadDataUrl != null ? req.letterheadDataUrl : (existing ? existing.letterheadDataUrl : '')).trim();
   if (letterheadDataUrl && !/^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(letterheadDataUrl)) {
@@ -1677,7 +1688,10 @@ function handleSaveQuoteTemplate_(ss, actor, payload) {
       if (appFolderId) {
         const appFolder = DriveApp.getFolderById(appFolderId);
         const tplFolder = getOrCreateChildFolder_(appFolder, 'Teklif_Sablonlari');
-        const safeName = sanitizeFilename_(String(req.letterheadFileName));
+        const safeName = String(req.letterheadFileName)
+          .replace(/[\\/:*?"<>|]/g, '_')
+          .trim()
+          .slice(0, 140) || ('antet_' + id + '.jpg');
         const mime = /^data:(image\/[a-z+]+);base64,/i.test(letterheadDataUrl)
           ? letterheadDataUrl.match(/^data:(image\/[a-z+]+);base64,/i)[1]
           : 'image/jpeg';
@@ -1696,7 +1710,7 @@ function handleSaveQuoteTemplate_(ss, actor, payload) {
   const row = {
     id: id,
     name: name,
-    productGroup: String(req.productGroup || 'prefab_materials').trim(),
+    productGroup: productGroup,
     modelName: modelName,
     language: String(req.language || 'en') === 'tr' ? 'tr' : 'en',
     headerTitle: headerTitle,
@@ -1742,17 +1756,28 @@ function handleSaveCustomerProject_(ss, actor, payload) {
   const now = new Date().toISOString();
   const id = req.id ? String(req.id).trim() : 'prj_' + Utilities.getUuid().slice(0, 8);
   const existing = readTable_(ss, 'customer_projects').find(function (p) { return p.id === id; });
+  if (existing && String(existing.customerId) !== customerId) {
+    throw new Error('Bu proje kaydı başka bir müşteriye aittir.');
+  }
+  const productGroup = String(req.productGroup || 'prefab_materials').trim();
+  if (VALID_PRODUCT_GROUPS.indexOf(productGroup) === -1) {
+    throw new Error('Geçersiz ürün grubu.');
+  }
+  const stage = String(req.stage || 'new_lead').trim();
+  if (VALID_CUSTOMER_STAGES.indexOf(stage) === -1) {
+    throw new Error('Geçersiz proje aşaması.');
+  }
 
   const row = {
     id: id,
     customerId: customerId,
     projectName: projectName,
-    productGroup: String(req.productGroup || 'prefab_materials').trim(),
+    productGroup: productGroup,
     modelName: String(req.modelName || '').trim().slice(0, 100),
     country: country,
     city: String(req.city || '').trim().slice(0, 80),
     deliveryAddress: String(req.deliveryAddress || '').trim().slice(0, 400),
-    stage: String(req.stage || 'new_lead').trim(),
+    stage: stage,
     estimatedValueEur: Math.max(0, Number(req.estimatedValueEur || 0) || 0),
     includesInstallation: Boolean(req.includesInstallation),
     notes: String(req.notes || '').trim().slice(0, 4000),
@@ -2279,6 +2304,32 @@ function handleSavePricingItem_(ss, actor, payload) {
   const id = payload.id ? String(payload.id) : 'prc_' + Utilities.getUuid().slice(0, 8);
   const existing = readTable_(ss, 'pricing_items').find(function (p) { return p.id === id; });
 
+  const VALID_CURRENCIES = ['EUR', 'USD', 'TRY'];
+  const sellCurrency = VALID_CURRENCIES.indexOf(String(payload.sellCurrency || 'EUR')) !== -1
+    ? String(payload.sellCurrency || 'EUR')
+    : 'EUR';
+  const costCurrency = canSeeCosts
+    ? (VALID_CURRENCIES.indexOf(String(payload.costCurrency || 'EUR')) !== -1
+        ? String(payload.costCurrency || 'EUR')
+        : 'EUR')
+    : (existing ? existing.costCurrency : 'EUR');
+  const costPrice = canSeeCosts
+    ? Number(payload.costPrice || 0)
+    : (existing ? Number(existing.costPrice || 0) : 0);
+  const inputFxUsd = Number(payload.fxUsdToEur) > 0 ? Number(payload.fxUsdToEur) : 0;
+  const inputFxTry = Number(payload.fxTryToEur) > 0 ? Number(payload.fxTryToEur) : 0;
+  const fxUsdToEur = inputFxUsd > 0 ? inputFxUsd : (!canSeeCosts && existing ? Number(existing.fxUsdToEur || 0) : 0);
+  const fxTryToEur = inputFxTry > 0 ? inputFxTry : (!canSeeCosts && existing ? Number(existing.fxTryToEur || 0) : 0);
+
+  const needsUsd = sellCurrency === 'USD' || (canSeeCosts && costPrice > 0 && costCurrency === 'USD');
+  const needsTry = sellCurrency === 'TRY' || (canSeeCosts && costPrice > 0 && costCurrency === 'TRY');
+  if (needsUsd && !(fxUsdToEur > 0)) {
+    throw new Error('USD seçili kalem için güncel "1 USD = EUR" kurunu girmeniz gerekir.');
+  }
+  if (needsTry && !(fxTryToEur > 0)) {
+    throw new Error('TRY seçili kalem için güncel "1 TRY = EUR" kurunu girmeniz gerekir.');
+  }
+
   const row = {
     id: id,
     customerId: String(payload.customerId),
@@ -2286,12 +2337,12 @@ function handleSavePricingItem_(ss, actor, payload) {
     unit: String(payload.unit || 'm²'),
     quantity: Number(payload.quantity || 1),
     supplierName: canSeeCosts ? String(payload.supplierName || '') : (existing ? existing.supplierName : ''),
-    costPrice: canSeeCosts ? Number(payload.costPrice || 0) : (existing ? Number(existing.costPrice || 0) : 0),
-    costCurrency: canSeeCosts ? String(payload.costCurrency || 'EUR') : (existing ? existing.costCurrency : 'EUR'),
+    costPrice: costPrice,
+    costCurrency: costCurrency,
     sellPrice: Number(payload.sellPrice || 0),
-    sellCurrency: String(payload.sellCurrency || 'EUR'),
-    fxUsdToEur: Number(payload.fxUsdToEur) > 0 ? Number(payload.fxUsdToEur) : 0,
-    fxTryToEur: Number(payload.fxTryToEur) > 0 ? Number(payload.fxTryToEur) : 0,
+    sellCurrency: sellCurrency,
+    fxUsdToEur: fxUsdToEur,
+    fxTryToEur: fxTryToEur,
     notes: String(payload.notes || ''),
     updatedAt: now,
   };

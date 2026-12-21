@@ -1898,9 +1898,25 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
     },
 
     deleteCustomerProject: async (id) => {
+      const existing = get().customerProjects.find((p) => p.id === id);
+      const actorId = get().user?.id ?? '';
       await crmApi.deleteCustomerProject(id);
+      const now = new Date().toISOString();
       set((s) => ({
         customerProjects: s.customerProjects.filter((p) => p.id !== id),
+        activityLogs: existing
+          ? [
+              {
+                id: secureUid('act'),
+                customerId: existing.customerId,
+                actorId,
+                action: 'project_deleted',
+                detail: `Proje kaydı silindi: ${existing.projectName}`,
+                createdAt: now,
+              },
+              ...s.activityLogs,
+            ]
+          : s.activityLogs,
       }));
       persistStateSnapshot(get());
       get().pushToast('info', 'Proje kaydı silindi.');

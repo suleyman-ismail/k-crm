@@ -102,6 +102,13 @@ export function PricingQuotePanel({ customer, onGeneratedAndEmail }: PricingQuot
     }
   }, [sortedTemplates, selectedTemplateId]);
 
+  // Reset customer-specific selections when switching customers
+  useEffect(() => {
+    setSelectedProjectId('');
+    setCustomizeOpen(false);
+    setFxError('');
+  }, [customer.id]);
+
   // Pre-fill per-customer override fields when switching template or customer
   useEffect(() => {
     if (!selectedTemplate) return;
@@ -160,6 +167,10 @@ export function PricingQuotePanel({ customer, onGeneratedAndEmail }: PricingQuot
   };
 
   const handleGeneratePdf = async (mode: 'download' | 'email') => {
+    if (!writable) {
+      pushToast('error', 'Yeni teklif PDF\'i üretmek için yazma yetkisi gereklidir.');
+      return;
+    }
     if (!selectedTemplate) {
       pushToast(
         'error',
@@ -465,26 +476,34 @@ export function PricingQuotePanel({ customer, onGeneratedAndEmail }: PricingQuot
             )}
 
             <div className="flex flex-wrap items-center justify-end gap-2">
-              <button
-                type="button"
-                disabled={!selectedTemplate || generatingMode !== 'none'}
-                onClick={() => void handleGeneratePdf('download')}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-zinc-600 bg-zinc-900 px-4 py-2 text-xs font-bold text-white transition hover:border-[#F39211] disabled:opacity-50"
-              >
-                <FileDown className="h-4 w-4 shrink-0 text-[#F39211]" />
-                {generatingMode === 'download' ? 'Hazırlanıyor...' : 'PDF Üret & İndir'}
-              </button>
+              {writable ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={!selectedTemplate || generatingMode !== 'none'}
+                    onClick={() => void handleGeneratePdf('download')}
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-zinc-600 bg-zinc-900 px-4 py-2 text-xs font-bold text-white transition hover:border-[#F39211] disabled:opacity-50"
+                  >
+                    <FileDown className="h-4 w-4 shrink-0 text-[#F39211]" />
+                    {generatingMode === 'download' ? 'Hazırlanıyor...' : 'PDF Üret & İndir'}
+                  </button>
 
-              {writable && onGeneratedAndEmail && (
-                <button
-                  type="button"
-                  disabled={!selectedTemplate || generatingMode !== 'none'}
-                  onClick={() => void handleGeneratePdf('email')}
-                  className="kcrm-orange-btn inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2 text-xs disabled:opacity-50"
-                >
-                  <Mail className="h-4 w-4 shrink-0" />
-                  {generatingMode === 'email' ? 'PDF Hazırlanıyor...' : 'PDF Üret ve Maille Gönder'}
-                </button>
+                  {onGeneratedAndEmail && (
+                    <button
+                      type="button"
+                      disabled={!selectedTemplate || generatingMode !== 'none'}
+                      onClick={() => void handleGeneratePdf('email')}
+                      className="kcrm-orange-btn inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2 text-xs disabled:opacity-50"
+                    >
+                      <Mail className="h-4 w-4 shrink-0" />
+                      {generatingMode === 'email' ? 'PDF Hazırlanıyor...' : 'PDF Üret ve Maille Gönder'}
+                    </button>
+                  )}
+                </>
+              ) : (
+                <p className="text-[11px] text-zinc-400">
+                  Salt okunur yetkidesiniz; yeni teklif PDF&apos;i üretme ve Drive&apos;a kaydetme kapalıdır.
+                </p>
               )}
             </div>
           </>
