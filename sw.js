@@ -1,6 +1,6 @@
-// K CRM (Kadnar Group) Service Worker v1.3.1
+// K CRM (Kadnar Group) Service Worker v1.3.2
 // Cache-first for immutable Vite hashed assets + stale-while-revalidate shell for instant launch + payloadless VAPID Web Push receiver
-const CACHE_NAME = 'k-crm-v1.3.1';
+const CACHE_NAME = 'k-crm-v1.3.2';
 const CORE_SHELL = [
   './',
   'index.html',
