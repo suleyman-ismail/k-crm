@@ -167,7 +167,8 @@ export function useAppBackNavigation(options: UseAppBackNavigationOptions): void
       // 2. Any nested local dialog (Edit Customer, File Preview, Tag Picker, iOS Install Guide, etc.)
       if (hasOtherOpenDialog()) {
         lastRootBackAtRef.current = 0;
-        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        // Dispatch on document with bubbles:true so both document-level (CustomerTagPicker) and window-level listeners receive Escape
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
         rearmGuard();
         return;
       }

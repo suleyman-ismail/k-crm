@@ -156,8 +156,10 @@ describe('useAppBackNavigation', () => {
     inner.setAttribute('aria-labelledby', 'edit-customer-modal');
     document.body.append(outer, inner);
 
-    const onEsc = vi.fn();
-    window.addEventListener('keydown', onEsc);
+    const onDocEsc = vi.fn();
+    const onWinEsc = vi.fn();
+    document.addEventListener('keydown', onDocEsc);
+    window.addEventListener('keydown', onWinEsc);
 
     renderHook(() =>
       useAppBackNavigation({
@@ -173,11 +175,14 @@ describe('useAppBackNavigation', () => {
       window.dispatchEvent(new PopStateEvent('popstate'));
     });
 
-    expect(onEsc).toHaveBeenCalledTimes(1);
-    expect((onEsc.mock.calls[0][0] as KeyboardEvent).key).toBe('Escape');
+    expect(onDocEsc).toHaveBeenCalledTimes(1);
+    expect((onDocEsc.mock.calls[0][0] as KeyboardEvent).key).toBe('Escape');
+    expect(onWinEsc).toHaveBeenCalledTimes(1);
+    expect((onWinEsc.mock.calls[0][0] as KeyboardEvent).key).toBe('Escape');
     expect(useCrmStore.getState().selectedCustomerId).toBe('cust_1');
 
-    window.removeEventListener('keydown', onEsc);
+    document.removeEventListener('keydown', onDocEsc);
+    window.removeEventListener('keydown', onWinEsc);
   });
 
   it('requires double-back at root (Ana Sayfa) within exit window before allowing exit', () => {
