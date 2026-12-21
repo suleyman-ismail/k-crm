@@ -1,6 +1,6 @@
-// K CRM (Kadnar Group) Service Worker v1.3.0
-// Cache-first for immutable Vite hashed assets + network-first shell + payloadless VAPID Web Push receiver
-const CACHE_NAME = 'k-crm-v1.3.0';
+// K CRM (Kadnar Group) Service Worker v1.3.1
+// Cache-first for immutable Vite hashed assets + stale-while-revalidate shell for instant launch + payloadless VAPID Web Push receiver
+const CACHE_NAME = 'k-crm-v1.3.1';
 const CORE_SHELL = [
   './',
   'index.html',
@@ -9,8 +9,10 @@ const CORE_SHELL = [
   'icon-180.png',
   'icon-192.png',
   'icon-512.png',
+  'icon-maskable-512.png',
   'kadnar-logo-dark.png',
   'kadnar-logo-light.png',
+  'kadnar-mark.png',
 ];
 
 self.addEventListener('install', (event) => {
@@ -71,21 +73,41 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first for HTML shell & version.json so updates activate promptly
+  // Keep version.json network-first so update checks always detect new releases immediately
+  if (url.pathname.endsWith('/version.json')) {
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => {
+          if (response && response.ok) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          }
+          return response;
+        })
+        .catch(() =>
+          caches
+            .open(CACHE_NAME)
+            .then((cache) => cache.match(event.request, { ignoreSearch: true })),
+        ),
+    );
+    return;
+  }
+
+  // Stale-while-revalidate for app shell, manifest & icons so phone launches instantaneously from cache
   event.respondWith(
-    fetch(event.request)
-      .then((response) => {
-        if (response && response.ok) {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-        }
-        return response;
-      })
-      .catch(() =>
-        caches
-          .open(CACHE_NAME)
-          .then((cache) => cache.match(event.request, { ignoreSearch: true })),
-      ),
+    caches.open(CACHE_NAME).then((cache) =>
+      cache.match(event.request, { ignoreSearch: true }).then((cached) => {
+        const networkPromise = fetch(event.request)
+          .then((response) => {
+            if (response && response.ok) {
+              cache.put(event.request, response.clone());
+            }
+            return response;
+          })
+          .catch(() => cached);
+        return cached || networkPromise;
+      }),
+    ),
   );
 });
 

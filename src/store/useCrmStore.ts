@@ -227,6 +227,41 @@ const EMPTY_BACKUP_STATUS: BackupStatus = {
 
 let isFlushingQueue = false;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let bgUploadCount = 0;
+const tempIdMap = new Map<string, string>();
+const tempIdWaiters = new Map<string, Array<(realId: string) => void>>();
+
+function resolveTempIdWaiters(tempId: string, realId: string): void {
+  tempIdMap.set(tempId, realId);
+  const waiters = tempIdWaiters.get(tempId);
+  if (waiters) {
+    tempIdWaiters.delete(tempId);
+    for (const fn of waiters) fn(realId);
+  }
+}
+
+function resolveCustomerIdForUpload(id: string): Promise<string> {
+  if (!id.startsWith('tmp_cus_')) return Promise.resolve(id);
+  const mapped = tempIdMap.get(id);
+  if (mapped) return Promise.resolve(mapped);
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      const list = tempIdWaiters.get(id) ?? [];
+      tempIdWaiters.set(
+        id,
+        list.filter((fn) => fn !== onResolved),
+      );
+      resolve(tempIdMap.get(id) ?? id);
+    }, 25000);
+    const onResolved = (realId: string) => {
+      clearTimeout(timer);
+      resolve(realId);
+    };
+    const list = tempIdWaiters.get(id) ?? [];
+    list.push(onResolved);
+    tempIdWaiters.set(id, list);
+  });
+}
 
 function extractSnapshot(state: CrmStoreState): BootstrapPayload | null {
   if (!state.user) return null;
@@ -271,6 +306,37 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
 
     set((s) => {
       switch (entityKind) {
+        case 'customer':
+          return {
+            customers: s.customers.map((c) =>
+              c.id === tempId ? ({ ...c, ...(serverData as Partial<Customer>), id: realId }) : c,
+            ),
+            selectedCustomerId: s.selectedCustomerId === tempId ? realId : s.selectedCustomerId,
+            workspaceItems: s.workspaceItems.map((w) =>
+              w.customerId === tempId ? { ...w, customerId: realId } : w,
+            ),
+            itemComments: s.itemComments.map((c) =>
+              c.customerId === tempId ? { ...c, customerId: realId } : c,
+            ),
+            pricingItems: s.pricingItems.map((p) =>
+              p.customerId === tempId ? { ...p, customerId: realId } : p,
+            ),
+            logisticsPayments: s.logisticsPayments.map((l) =>
+              l.customerId === tempId ? { ...l, customerId: realId } : l,
+            ),
+            customerMessages: s.customerMessages.map((m) =>
+              m.customerId === tempId ? { ...m, customerId: realId } : m,
+            ),
+            tasks: s.tasks.map((t) =>
+              t.customerId === tempId ? { ...t, customerId: realId } : t,
+            ),
+            calendarEvents: s.calendarEvents.map((e) =>
+              e.customerId === tempId ? { ...e, customerId: realId } : e,
+            ),
+            activityLogs: s.activityLogs.map((a) =>
+              a.customerId === tempId ? { ...a, customerId: realId } : a,
+            ),
+          };
         case 'workspaceItem':
           return {
             workspaceItems: s.workspaceItems.map((w) =>
@@ -350,19 +416,24 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
     };
     const next = [...current, entry];
     writeMutationQueue(next);
-    set({ pendingSyncCount: next.length });
+    set({ pendingSyncCount: next.length + bgUploadCount });
     persistStateSnapshot(get());
     void get().flushPendingQueue();
   };
 
+  const bootApiUrl = getConfiguredApiUrl();
+  const bootToken = getStoredToken();
+  const bootCache = bootApiUrl && bootToken ? readCachedSnapshot(bootApiUrl, bootToken) : null;
+  const bootQueue = bootApiUrl && bootToken ? readMutationQueue(bootApiUrl, bootToken) : [];
+
   return {
-    initialized: false,
+    initialized: Boolean(bootCache),
     loading: false,
-    syncing: false,
+    syncing: Boolean(bootCache),
     isOnline: initialOnline,
-    pendingSyncCount: 0,
-    lastSyncedAt: '',
-    syncMeta: null,
+    pendingSyncCount: bootQueue.length,
+    lastSyncedAt: bootCache?.cachedAt ?? '',
+    syncMeta: bootCache?.syncMeta ?? null,
     darkMode: initialDark,
     activeTab: 'dashboard',
     selectedCustomerId: null,
@@ -373,21 +444,21 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
     quickSearchOpen: false,
     toasts: [],
 
-    user: null,
-    users: [],
-    customers: [],
-    workspaceItems: [],
-    itemComments: [],
-    pricingItems: [],
-    logisticsPayments: [],
-    customerMessages: [],
-    tasks: [],
-    calendarEvents: [],
-    managementJournal: [],
-    notifications: [],
-    activityLogs: [],
-    backupStatus: EMPTY_BACKUP_STATUS,
-    vapidPublicKey: '',
+    user: bootCache?.payload.user ?? null,
+    users: bootCache?.payload.users ?? [],
+    customers: bootCache?.payload.customers ?? [],
+    workspaceItems: bootCache?.payload.workspaceItems ?? [],
+    itemComments: bootCache?.payload.itemComments ?? [],
+    pricingItems: bootCache?.payload.pricingItems ?? [],
+    logisticsPayments: bootCache?.payload.logisticsPayments ?? [],
+    customerMessages: bootCache?.payload.customerMessages ?? [],
+    tasks: bootCache?.payload.tasks ?? [],
+    calendarEvents: bootCache?.payload.calendarEvents ?? [],
+    managementJournal: bootCache?.payload.managementJournal ?? [],
+    notifications: bootCache?.payload.notifications ?? [],
+    activityLogs: bootCache?.payload.activityLogs ?? [],
+    backupStatus: bootCache?.payload.backupStatus ?? EMPTY_BACKUP_STATUS,
+    vapidPublicKey: bootCache?.payload.vapidPublicKey ?? '',
 
     pushToast: (kind, message, opts) => {
       const id = secureUid('tst');
@@ -493,12 +564,16 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
               const realId = (res as { id?: string }).id;
               if (typeof realId === 'string' && realId && realId !== head.tempId) {
                 reconcileTempEntity(head.entityKind, head.tempId, res);
+                resolveTempIdWaiters(head.tempId, realId);
                 remaining = remapTempIdInQueue(remaining, head.tempId, realId);
               }
             }
 
             writeMutationQueue(remaining);
-            set({ pendingSyncCount: remaining.length, lastSyncedAt: new Date().toISOString() });
+            set({
+              pendingSyncCount: remaining.length + bgUploadCount,
+              lastSyncedAt: new Date().toISOString(),
+            });
           } catch (err) {
             if (!getStoredToken()) {
               // Session expired (401)
@@ -569,19 +644,23 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
       }
 
       // Instant startup hydration from session-scoped local snapshot (< 50 ms)
-      if (!get().initialized && apiUrl) {
-        const cached = readCachedSnapshot(apiUrl, token);
-        const queued = readMutationQueue(apiUrl, token);
-        if (cached) {
-          set({
-            ...cached.payload,
-            syncMeta: cached.syncMeta,
-            pendingSyncCount: queued.length,
-            initialized: true,
-            loading: false,
-            syncing: true,
-          });
+      if (apiUrl) {
+        if (get().initialized && get().user && !forceFull) {
           silent = true;
+        } else if (!get().initialized) {
+          const cached = readCachedSnapshot(apiUrl, token);
+          const queued = readMutationQueue(apiUrl, token);
+          if (cached) {
+            set({
+              ...cached.payload,
+              syncMeta: cached.syncMeta,
+              pendingSyncCount: queued.length + bgUploadCount,
+              initialized: true,
+              loading: false,
+              syncing: true,
+            });
+            silent = true;
+          }
         }
       }
 
@@ -775,6 +854,31 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
     },
 
     createCustomer: async (input) => {
+      if (getConfiguredApiUrl()) {
+        const actor = get().user;
+        const now = new Date().toISOString();
+        const tempId = secureUid('tmp_cus');
+        const optimistic: Customer = {
+          ...input,
+          id: tempId,
+          driveFolderId: '',
+          driveFolderUrl: '',
+          createdBy: actor?.id ?? '',
+          createdAt: now,
+          updatedAt: now,
+        };
+        set((s) => ({
+          customers: [optimistic, ...s.customers.filter((c) => c.id !== tempId)],
+        }));
+        get().pushToast('success', `${optimistic.companyName} eklendi — arka planda kaydediliyor.`);
+        enqueueRemoteMutation(
+          'createCustomer',
+          input as unknown as Record<string, unknown>,
+          { tempId, entityKind: 'customer' },
+        );
+        return optimistic;
+      }
+
       const created = await crmApi.createCustomer(input);
       set((s) => ({
         customers: [created, ...s.customers.filter((c) => c.id !== created.id)],
@@ -929,6 +1033,81 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
     },
 
     uploadWorkspaceFile: async (input) => {
+      if (getConfiguredApiUrl()) {
+        const actor = get().user;
+        const now = new Date().toISOString();
+        const tempId = secureUid('tmp_wrk');
+        const optimistic: WorkspaceItem = {
+          id: tempId,
+          customerId: input.customerId,
+          bucket: input.bucket,
+          title: input.title,
+          content: input.content,
+          color: input.color,
+          pinned: input.pinned,
+          fileName: input.fileName,
+          mimeType: input.mimeType,
+          fileSize: input.fileSize,
+          driveFileId: '',
+          driveUrl: '',
+          previewDataUrl: input.previewDataUrl,
+          versionLabel: input.versionLabel ?? '',
+          createdBy: actor?.id ?? '',
+          createdAt: now,
+          updatedAt: now,
+        };
+        set((s) => ({
+          workspaceItems: [optimistic, ...s.workspaceItems.filter((w) => w.id !== tempId)],
+        }));
+        persistStateSnapshot(get());
+        get().pushToast('success', `${input.fileName} eklendi — arka planda yükleniyor.`);
+
+        bgUploadCount += 1;
+        set((s) => ({ pendingSyncCount: s.pendingSyncCount + 1 }));
+
+        void (async () => {
+          try {
+            const realCustomerId = await resolveCustomerIdForUpload(input.customerId);
+            const created = await crmApi.uploadWorkspaceFile({
+              ...input,
+              customerId: realCustomerId,
+            });
+            set((s) => ({
+              workspaceItems: s.workspaceItems.map((w) =>
+                w.id === tempId
+                  ? {
+                      ...created,
+                      previewDataUrl: created.previewDataUrl ?? w.previewDataUrl,
+                    }
+                  : w,
+              ),
+              itemComments: s.itemComments.map((c) =>
+                c.itemId === tempId ? { ...c, itemId: created.id } : c,
+              ),
+            }));
+            persistStateSnapshot(get());
+          } catch (err) {
+            set((s) => ({
+              workspaceItems: s.workspaceItems.filter((w) => w.id !== tempId),
+            }));
+            persistStateSnapshot(get());
+            get().pushToast(
+              'error',
+              err instanceof Error
+                ? `${input.fileName} yüklenemedi: ${err.message}`
+                : `${input.fileName} arka planda yüklenemedi.`,
+            );
+          } finally {
+            bgUploadCount = Math.max(0, bgUploadCount - 1);
+            const apiUrl = getConfiguredApiUrl();
+            const token = getStoredToken();
+            const remaining = apiUrl && token ? readMutationQueue(apiUrl, token).length : 0;
+            set({ pendingSyncCount: remaining + bgUploadCount });
+          }
+        })();
+        return;
+      }
+
       const created = await crmApi.uploadWorkspaceFile(input);
       set((s) => ({
         workspaceItems: [created, ...s.workspaceItems.filter((w) => w.id !== created.id)],

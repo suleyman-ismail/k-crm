@@ -118,6 +118,19 @@ describe('syncCache', () => {
     expect(remapped[0].payload.id).toBe('tsk_real_99');
     expect(remapped[1].payload.itemId).toBe('tmp_wrk_xyz');
 
+    const withCustomer: QueuedMutation[] = [
+      {
+        id: 'mut_3',
+        scopeKey,
+        action: 'saveTask',
+        payload: { customerId: 'tmp_cus_111', title: 'Ara' },
+        createdAt: '2026-12-21T00:00:02Z',
+        attempts: 0,
+      },
+    ];
+    const remappedCus = remapTempIdInQueue(withCustomer, 'tmp_cus_111', 'cus_real_77');
+    expect(remappedCus[0].payload.customerId).toBe('cus_real_77');
+
     writeMutationQueue(remapped);
     expect(readMutationQueue(apiUrl, token)).toHaveLength(2);
     expect(readMutationQueue(apiUrl, 'other_token')).toHaveLength(0);

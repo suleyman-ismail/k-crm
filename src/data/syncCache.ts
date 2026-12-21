@@ -24,6 +24,7 @@ export interface QueuedMutation {
   payload: Record<string, unknown>;
   tempId?: string;
   entityKind?:
+    | 'customer'
     | 'workspaceItem'
     | 'itemComment'
     | 'pricingItem'
