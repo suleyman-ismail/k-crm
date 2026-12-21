@@ -102,7 +102,11 @@ export function usePullToRefresh({
       const dy = touch.clientY - startYRef.current;
       const dx = touch.clientX - startXRef.current;
 
-      // Cancel if user scrolls horizontally or upward
+      // Immediately hand off to native scrolling when user swipes upward (scroll down) or horizontally
+      if (dy < -6 || (Math.abs(dx) > 18 && Math.abs(dx) > Math.abs(dy) * 1.15)) {
+        reset();
+        return;
+      }
       if (dy <= 0 || Math.abs(dx) > dy * 1.15) {
         if (distanceRef.current > 0) reset();
         return;

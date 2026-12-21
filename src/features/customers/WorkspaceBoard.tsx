@@ -640,9 +640,9 @@ export function WorkspaceBoard({
             {KADNAR_CATALOGS_2026.map((cat) => (
               <div
                 key={cat.id}
-                className="flex items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-950"
+                className="flex min-w-0 items-center justify-between gap-2.5 rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-950"
               >
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <p className="truncate text-xs font-bold text-zinc-900 dark:text-white">
                     {cat.title}
                   </p>

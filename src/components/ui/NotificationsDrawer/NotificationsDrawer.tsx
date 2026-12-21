@@ -1,4 +1,6 @@
+import { useEffect } from 'react';
 import { Bell, Calendar, CheckCheck, CheckSquare, FileText, MessageSquare, UserPlus, X } from 'lucide-react';
+import { lockBodyScroll } from '@/domain/bodyScrollLock';
 import { useCrmStore } from '@/store/useCrmStore';
 
 export function NotificationsDrawer() {
@@ -8,6 +10,22 @@ export function NotificationsDrawer() {
   const markRead = useCrmStore((s) => s.markNotificationsRead);
   const openCustomer = useCrmStore((s) => s.openCustomer);
   const setActiveTab = useCrmStore((s) => s.setActiveTab);
+
+  useEffect(() => {
+    if (!open) return;
+    const releaseScrollLock = lockBodyScroll();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      releaseScrollLock();
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open, setOpen]);
 
   if (!open) return null;
 
@@ -45,10 +63,10 @@ export function NotificationsDrawer() {
       onClick={() => setOpen(false)}
     >
       <div
-        className="flex h-full w-full max-w-md flex-col bg-white shadow-2xl dark:bg-zinc-950 border-s border-zinc-200 dark:border-zinc-800"
+        className="flex h-dvh w-full max-w-md flex-col border-s border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-950"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-zinc-200 px-4 py-3.5 dark:border-zinc-800">
+        <div className="flex shrink-0 items-center justify-between border-b border-zinc-200 px-4 py-3.5 pt-safe dark:border-zinc-800">
           <div className="flex items-center gap-2">
             <Bell className="h-5 w-5 text-[#F39211]" />
             <h2 className="text-base font-bold text-zinc-900 dark:text-white">
@@ -78,7 +96,7 @@ export function NotificationsDrawer() {
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-3 space-y-2">
+        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-y-contain p-3 pb-safe">
           {sorted.length === 0 ? (
             <div className="py-16 text-center text-sm text-zinc-500 dark:text-zinc-400">
               Henüz bildiriminiz yok. Ekip hareketleri anında buraya düşer.

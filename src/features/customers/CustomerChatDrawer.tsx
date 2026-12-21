@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { MessageSquare, Send, X } from 'lucide-react';
+import { lockBodyScroll } from '@/domain/bodyScrollLock';
 import { canWrite, getUnreadCustomerChatCount } from '@/domain/permissions';
 import { useCrmStore } from '@/store/useCrmStore';
 import type { Customer } from '@/types/crm';
@@ -31,11 +32,18 @@ export function CustomerChatWidget({ customer, inModal = false }: CustomerChatWi
 
   useEffect(() => {
     if (!open) return;
+    const releaseScrollLock = lockBodyScroll();
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setOpen(false);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      releaseScrollLock();
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [open, setOpen]);
 
   useEffect(() => {
@@ -70,7 +78,7 @@ export function CustomerChatWidget({ customer, inModal = false }: CustomerChatWi
         title="Ekip Sohbeti"
         className={`fixed flex h-12 w-12 items-center justify-center gap-2 rounded-full bg-[#1D1D1D] text-xs font-bold text-white shadow-xl ring-2 ring-[#F39211] transition hover:scale-105 active:scale-95 sm:h-auto sm:w-auto sm:px-4 sm:py-3 ${
           inModal
-            ? 'end-4 bottom-4 z-[45] sm:bottom-6 sm:end-6'
+            ? 'end-3.5 bottom-20 z-[45] sm:bottom-6 sm:end-6'
             : 'end-3.5 bottom-22 z-30 lg:bottom-6 lg:end-6'
         }`}
       >
@@ -93,10 +101,10 @@ export function CustomerChatWidget({ customer, inModal = false }: CustomerChatWi
           onClick={() => setOpen(false)}
         >
           <div
-            className="flex h-full w-full max-w-md flex-col border-s border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-950"
+            className="flex h-dvh w-full max-w-md flex-col border-s border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-950"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-zinc-200 bg-[#1D1D1D] px-4 py-3.5 text-white dark:border-zinc-800">
+            <div className="flex shrink-0 items-center justify-between border-b border-zinc-200 bg-[#1D1D1D] px-4 py-3.5 pt-safe text-white dark:border-zinc-800">
               <div className="min-w-0">
                 <p className="truncate text-sm font-bold">{customer.companyName}</p>
                 <p className="text-[11px] text-[#F39211]">
@@ -113,7 +121,7 @@ export function CustomerChatWidget({ customer, inModal = false }: CustomerChatWi
               </button>
             </div>
 
-            <div className="flex-1 space-y-3 overflow-y-auto bg-zinc-50 p-4 dark:bg-[#0D0E10]">
+            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-y-contain bg-zinc-50 p-4 dark:bg-[#0D0E10]">
               {customerMsgs.length === 0 ? (
                 <div className="py-16 text-center text-xs text-zinc-500">
                   Bu müşteri için henüz ekip mesajı yok. Ekip arkadaşlarınızla fiyat, teknik detay veya sevkiyat konuşmalarını buradan yürütün.
@@ -148,7 +156,7 @@ export function CustomerChatWidget({ customer, inModal = false }: CustomerChatWi
             </div>
 
             {writable && (
-              <div className="border-t border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-950 space-y-2">
+              <div className="shrink-0 space-y-2 border-t border-zinc-200 bg-white p-3 pb-safe dark:border-zinc-800 dark:bg-zinc-950">
                 {/* Quick @mention chips */}
                 {users.length > 1 && (
                   <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">

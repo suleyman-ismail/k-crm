@@ -4,6 +4,7 @@ import { CustomerEmailModal } from '@/components/ui/CustomerEmailModal/CustomerE
 import { LossReasonModal } from '@/components/ui/LossReasonModal/LossReasonModal';
 import { QuickStageMenu } from '@/components/ui/QuickStageMenu/QuickStageMenu';
 import { getStageDef } from '@/domain/constants';
+import { lockBodyScroll } from '@/domain/bodyScrollLock';
 import { triggerHaptic } from '@/domain/haptics';
 import { buildWhatsAppUrl } from '@/domain/pricing';
 import { CustomerDetailView } from '@/features/customers/CustomerDetailView';
@@ -38,8 +39,7 @@ export function CustomerQuickModal({
   useEffect(() => {
     if (!open || !customer) return;
 
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const releaseScrollLock = lockBodyScroll();
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
@@ -52,7 +52,7 @@ export function CustomerQuickModal({
 
     window.addEventListener('keydown', onKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
+      releaseScrollLock();
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [open, customer, onClose]);
@@ -203,9 +203,9 @@ export function CustomerQuickModal({
         <div
           role="toolbar"
           aria-label="Hızlı müşteri aksiyonları"
-          className="flex shrink-0 items-center justify-between gap-2 border-t border-zinc-200 bg-white/95 px-3 pt-2 pb-safe backdrop-blur dark:border-zinc-800 dark:bg-[#16171A]/95 sm:hidden"
+          className="flex shrink-0 items-center justify-between gap-1.5 border-t border-zinc-200 bg-white/95 px-2.5 pt-2 pb-safe backdrop-blur dark:border-zinc-800 dark:bg-[#16171A]/95 sm:hidden"
         >
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center gap-1.5">
             {hasPhone ? (
               <>
                 <a
@@ -213,31 +213,31 @@ export function CustomerQuickModal({
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="Müşteriye WhatsApp ile yaz"
-                  className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-xs font-bold text-white shadow-xs transition active:scale-95 hover:bg-emerald-700"
+                  className="inline-flex h-10 shrink-0 items-center gap-1 rounded-xl bg-emerald-600 px-2.5 text-xs font-bold text-white shadow-xs transition active:scale-95 hover:bg-emerald-700"
                 >
-                  <MessageCircle className="h-4 w-4" />
+                  <MessageCircle className="h-4 w-4 shrink-0" />
                   <span>WhatsApp</span>
                 </a>
                 <a
                   href={`tel:${sanitizedTel}`}
                   aria-label="Müşteriyi telefonla ara"
-                  className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs font-bold text-zinc-800 transition active:scale-95 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                  className="inline-flex h-10 shrink-0 items-center gap-1 rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 text-xs font-bold text-zinc-800 transition active:scale-95 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
                 >
-                  <Phone className="h-4 w-4" />
+                  <Phone className="h-4 w-4 shrink-0" />
                   <span>Ara</span>
                 </a>
               </>
             ) : (
-              <span className="text-[11px] font-medium text-zinc-400">Telefon kayıtlı değil</span>
+              <span className="truncate text-[11px] font-medium text-zinc-400">Telefon yok</span>
             )}
             {writable && (
               <button
                 type="button"
                 onClick={() => setEmailModalOpen(true)}
                 aria-label="Müşteriye e-posta gönder"
-                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs font-bold text-zinc-800 transition active:scale-95 hover:border-[#F39211] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                className="inline-flex h-10 shrink-0 items-center gap-1 rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 text-xs font-bold text-zinc-800 transition active:scale-95 hover:border-[#F39211] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
               >
-                <Mail className="h-4 w-4 text-[#F39211]" />
+                <Mail className="h-4 w-4 shrink-0 text-[#F39211]" />
                 <span>Mail</span>
               </button>
             )}

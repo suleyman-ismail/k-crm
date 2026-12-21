@@ -343,7 +343,7 @@ export function DashboardView({ onOpenExcelImport }: DashboardViewProps) {
 
       {/* Pipeline Funnel + Country Distribution */}
       <div className="grid gap-4 lg:grid-cols-3">
-        <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 sm:p-5 lg:col-span-2">
+        <div className="min-w-0 rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 sm:p-5 lg:col-span-2">
           <div className="mb-3.5 flex items-center justify-between gap-2 sm:mb-4">
             <h2 className="min-w-0 text-sm font-bold text-zinc-900 dark:text-white">
               Satış &amp; Üretim Süreci Dağılımı
@@ -419,7 +419,7 @@ export function DashboardView({ onOpenExcelImport }: DashboardViewProps) {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="min-w-0 rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="inline-flex items-center gap-1.5 text-sm font-bold text-zinc-900 dark:text-white">
               <Globe2 className="h-4 w-4 text-[#F39211]" />
@@ -451,16 +451,16 @@ export function DashboardView({ onOpenExcelImport }: DashboardViewProps) {
 
       {/* Upcoming Calendar + Active Tasks */}
       <div className="grid gap-4 lg:grid-cols-2">
-        <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="inline-flex items-center gap-1.5 text-sm font-bold text-zinc-900 dark:text-white">
-              <CalendarClock className="h-4 w-4 text-[#F39211]" />
-              Yaklaşan Sevkiyat, Görüşme & Toplantılar
+        <div className="min-w-0 rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 sm:p-5">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 className="inline-flex min-w-0 items-center gap-1.5 text-sm font-bold text-zinc-900 dark:text-white">
+              <CalendarClock className="h-4 w-4 shrink-0 text-[#F39211]" />
+              <span className="truncate">Yaklaşan Sevkiyat, Görüşme & Toplantılar</span>
             </h2>
             <button
               type="button"
               onClick={() => setActiveTab('calendar')}
-              className="kcrm-orange-text text-xs font-semibold hover:underline"
+              className="kcrm-orange-text shrink-0 whitespace-nowrap text-xs font-semibold hover:underline"
             >
               Takvimi Aç
             </button>
@@ -496,15 +496,15 @@ export function DashboardView({ onOpenExcelImport }: DashboardViewProps) {
           )}
         </div>
 
-        <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
-          <div className="mb-3 flex items-center justify-between">
+        <div className="min-w-0 rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 sm:p-5">
+          <div className="mb-3 flex items-center justify-between gap-2">
             <h2 className="text-sm font-bold text-zinc-900 dark:text-white">
               Son Eklenen Müşteriler
             </h2>
             <button
               type="button"
               onClick={() => setActiveTab('customers')}
-              className="kcrm-orange-text text-xs font-semibold hover:underline"
+              className="kcrm-orange-text shrink-0 whitespace-nowrap text-xs font-semibold hover:underline"
             >
               Tümünü Gör
             </button>

@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
 import { X } from 'lucide-react';
+import { lockBodyScroll } from '@/domain/bodyScrollLock';
 
 interface ModalProps {
   open: boolean;
@@ -20,11 +21,18 @@ export function Modal({
 }: ModalProps) {
   useEffect(() => {
     if (!open) return;
+    const releaseScrollLock = lockBodyScroll();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      releaseScrollLock();
+      window.removeEventListener('keydown', onKey);
+    };
   }, [open, onClose]);
 
   if (!open) return null;
@@ -38,7 +46,7 @@ export function Modal({
       onClick={onClose}
     >
       <div
-        className={`w-full ${maxWidthClass} max-h-[92dvh] overflow-y-auto rounded-t-2xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-950 sm:rounded-2xl`}
+        className={`w-full ${maxWidthClass} max-h-[92dvh] overflow-y-auto overscroll-y-contain rounded-t-2xl border border-zinc-200 bg-white pb-safe shadow-2xl dark:border-zinc-800 dark:bg-zinc-950 sm:rounded-2xl`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-zinc-200 bg-white/95 px-5 py-4 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
