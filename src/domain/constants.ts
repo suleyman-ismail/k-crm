@@ -11,7 +11,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.3.11';
+export const APP_VERSION = '1.3.12';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
   { value: 'm²', label: 'm²' },
@@ -148,6 +148,16 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.3.12',
+    releasedAt: '2026-12-21',
+    title: 'K CRM v1.3.12 — Mobil Geri Tuşu Koruması & Web Sitesi Form Köprüsü',
+    highlights: [
+      'Telefonda geri tuşuna veya kaydırma hareketine basıldığında uygulamadan hemen çıkmaz; açık pencere, müşteri balonu/sayfası ve önceki sekmeler sırayla kapanır',
+      'Ana Sayfada yanlışlıkla çıkmayı önlemek için "Çıkmak için tekrar geri basın" uyarısı eklendi',
+      'kadnargroup.com formlarından gelen B2B talepler otomatik Yeni Talep olarak K CRM\'e düşer',
+    ],
+  },
   {
     version: '1.3.11',
     releasedAt: '2026-12-21',

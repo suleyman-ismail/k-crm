@@ -18,6 +18,7 @@ import { JournalView } from '@/features/journal/JournalView';
 import { AppShell } from '@/features/layout/AppShell';
 import { AdminSettingsView } from '@/features/settings/AdminSettingsView';
 import { TasksView } from '@/features/tasks/TasksView';
+import { useAppBackNavigation } from '@/hooks/useAppBackNavigation';
 import { usePwaUpdates } from '@/hooks/usePwaUpdates';
 import { useCrmStore } from '@/store/useCrmStore';
 
@@ -45,6 +46,14 @@ export function App() {
   const [excelImportOpen, setExcelImportOpen] = useState(false);
 
   const pwa = usePwaUpdates(vapidPublicKey);
+
+  useAppBackNavigation({
+    enabled: Boolean(user),
+    excelImportOpen,
+    closeExcelImport: () => setExcelImportOpen(false),
+    whatsNewOpen: Boolean(pwa.whatsNewRelease),
+    dismissWhatsNew: pwa.dismissWhatsNew,
+  });
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
