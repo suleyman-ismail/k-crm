@@ -5,6 +5,30 @@ import { base64UrlDecode } from '@/domain/vapidCrypto';
 import type { ChangelogRelease } from '@/types/crm';
 
 const LS_SEEN_VERSION = 'kcrm_seen_version';
+const LS_INSTALL_BANNER_DISMISSED = 'kcrm_install_banner_dismissed';
+
+function detectStandalone(): boolean {
+  if (typeof window === 'undefined') return false;
+  const nav = window.navigator as Navigator & { standalone?: boolean };
+  const mq =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(display-mode: standalone)').matches;
+  return Boolean(mq || nav.standalone);
+}
+
+function detectIos(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  return (
+    /iphone|ipad|ipod/i.test(ua) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  );
+}
+
+function detectMobile(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return detectIos() || /android|mobile/i.test(navigator.userAgent || '');
+}
 
 export interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -15,6 +39,16 @@ export function usePwaUpdates(vapidPublicKey: string) {
   const [whatsNewRelease, setWhatsNewRelease] = useState<ChangelogRelease | null>(null);
   const [updateReady, setUpdateReady] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [isStandalone, setIsStandalone] = useState<boolean>(() => detectStandalone());
+  const [installBannerDismissed, setInstallBannerDismissed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(LS_INSTALL_BANNER_DISMISSED) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const isIos = detectIos();
+  const isMobile = detectMobile();
   const [pushState, setPushState] = useState<'unsupported' | 'default' | 'granted' | 'denied'>(
     typeof Notification === 'undefined' ? 'unsupported' : Notification.permission,
   );
@@ -29,7 +63,12 @@ export function usePwaUpdates(vapidPublicKey: string) {
       e.preventDefault();
       setInstallPrompt(e as BeforeInstallPromptEvent);
     };
+    const onAppInstalled = () => {
+      setInstallPrompt(null);
+      setIsStandalone(true);
+    };
     window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onAppInstalled);
 
     let regRef: ServiceWorkerRegistration | null = null;
     if ('serviceWorker' in navigator) {
@@ -73,8 +112,18 @@ export function usePwaUpdates(vapidPublicKey: string) {
 
     return () => {
       window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onAppInstalled);
       window.removeEventListener('focus', onFocus);
     };
+  }, []);
+
+  const dismissInstallBanner = useCallback(() => {
+    try {
+      localStorage.setItem(LS_INSTALL_BANNER_DISMISSED, '1');
+    } catch {
+      // Ignore storage quota errors
+    }
+    setInstallBannerDismissed(true);
   }, []);
 
   const dismissWhatsNew = useCallback(() => {
@@ -90,7 +139,7 @@ export function usePwaUpdates(vapidPublicKey: string) {
       }
       await reg?.update().catch(() => undefined);
     }
-    if ('caches' in window) {
+    if ('caches' in window && navigator.onLine !== false) {
       const keys = await caches.keys().catch(() => [] as string[]);
       await Promise.all(
         keys
@@ -154,12 +203,19 @@ export function usePwaUpdates(vapidPublicKey: string) {
     }
   }, [vapidPublicKey]);
 
+  const canShowInstallBanner =
+    !isStandalone && !installBannerDismissed && (Boolean(installPrompt) || isIos || isMobile);
+
   return {
     whatsNewRelease,
     updateReady,
     installPrompt,
+    isStandalone,
+    isIos,
+    canShowInstallBanner,
     pushState,
     dismissWhatsNew,
+    dismissInstallBanner,
     applyUpdateNow,
     triggerInstallPrompt,
     enablePushNotifications,

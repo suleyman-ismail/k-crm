@@ -11,7 +11,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.3.9';
+export const APP_VERSION = '1.3.10';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
   { value: 'm²', label: 'm²' },
@@ -148,6 +148,16 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.3.10',
+    releasedAt: '2026-12-21',
+    title: 'K CRM v1.3.10 — Üst "Uygulamayı İndir" Çubuğu',
+    highlights: [
+      'Telefon tarayıcısından açıldığında ekranın üstünde doğrudan "K CRM Uygulamasını İndir" çubuğu görünür',
+      'Android Chrome/Edge cihazlarda tek dokunuşla kurulum penceresi açılır; iPhone Safari için 2 adımlık mini kurulum rehberi sunulur',
+      'Uygulama ana ekrana kurulduğunda veya çubuk kapatıldığında bir daha görünmez',
+    ],
+  },
   {
     version: '1.3.9',
     releasedAt: '2026-12-21',

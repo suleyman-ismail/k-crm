@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary/ErrorBoundary';
+import { InstallAppBanner } from '@/components/ui/InstallAppBanner/InstallAppBanner';
 import { NotificationsDrawer } from '@/components/ui/NotificationsDrawer/NotificationsDrawer';
 import { QuickSearchModal } from '@/components/ui/QuickSearchModal/QuickSearchModal';
 import { ToastStack } from '@/components/ui/ToastStack/ToastStack';
@@ -148,9 +149,20 @@ export function App() {
     );
   }
 
+  const installBanner = (
+    <InstallAppBanner
+      visible={pwa.canShowInstallBanner}
+      canNativeInstall={Boolean(pwa.installPrompt)}
+      isIos={pwa.isIos}
+      onInstall={pwa.triggerInstallPrompt}
+      onDismiss={pwa.dismissInstallBanner}
+    />
+  );
+
   if (!user) {
     return (
       <ErrorBoundary>
+        {installBanner}
         <LoginScreen />
         <ToastStack />
       </ErrorBoundary>
@@ -163,6 +175,7 @@ export function App() {
 
   return (
     <ErrorBoundary>
+      {installBanner}
       <WhatsNewModal
         release={pwa.whatsNewRelease}
         updateReady={pwa.updateReady}
