@@ -26,6 +26,7 @@ const MAX_UPLOAD_BYTES = 25 * 1024 * 1024; // 25 MB güvenli Apps Script sınır
 const MAX_DOWNLOAD_PREVIEW_BYTES = 18 * 1024 * 1024; // 18 MB güvenli tarayıcı içi önizleme sınırı
 const MAX_EMAIL_ATTACHMENTS_BYTES = 15 * 1024 * 1024; // 15 MB ham ek (~20 MB base64 MIME, Gmail 25 MB sınırının güvenli altında)
 const MAX_EMAIL_RECIPIENTS = 5;
+const STALE_QUOTE_DAYS = 3;
 const APP_TIMEZONE = 'Europe/Istanbul';
 const APP_UTC_OFFSET = '+03:00';
 const PASSWORD_HASH_ITERATIONS = 2000;
@@ -2509,6 +2510,7 @@ function runReminderDispatcher(nowOverride) {
     const lookbackMs = nowMs - 24 * 3600000;
     let calendarSent = 0;
     let tasksSent = 0;
+    let staleQuotesSent = 0;
 
     // Calendar reminders (Istanbul UTC+3 aware comparison for naive datetime-local values)
     readTable_(ss, 'calendar_events').forEach(function (ev) {
@@ -2551,11 +2553,85 @@ function runReminderDispatcher(nowOverride) {
       }
     });
 
-    if (calendarSent > 0 || tasksSent > 0) {
+    // Stale quote reminders: customers in 'quote_sent' with no activity for 3+ days
+    const quoteSentCustomers = readTable_(ss, 'customers').filter(function (c) {
+      return String(c.stage || '') === 'quote_sent';
+    });
+    if (quoteSentCustomers.length > 0) {
+      const staleThresholdMs = STALE_QUOTE_DAYS * 24 * 3600000;
+      const latestByCustomer = {};
+      quoteSentCustomers.forEach(function (c) {
+        const uMs = Date.parse(String(c.updatedAt || '')) || 0;
+        const cMs = Date.parse(String(c.createdAt || '')) || 0;
+        latestByCustomer[c.id] = Math.max(uMs, cMs);
+      });
+
+      const bumpLast = function (cid, iso) {
+        if (latestByCustomer[cid] === undefined) return;
+        const ms = Date.parse(String(iso || '')) || 0;
+        if (ms > latestByCustomer[cid]) latestByCustomer[cid] = ms;
+      };
+
+      readTable_(ss, 'activity_logs').forEach(function (a) { bumpLast(a.customerId, a.createdAt); });
+      readTable_(ss, 'customer_messages').forEach(function (m) { bumpLast(m.customerId, m.createdAt); });
+      readTable_(ss, 'workspace_items').forEach(function (w) { bumpLast(w.customerId, w.updatedAt || w.createdAt); });
+
+      const metaRows = readTable_(ss, 'app_meta');
+      const notifiedRow = metaRows.find(function (r) { return r.key === 'staleQuoteNotifiedJson'; });
+      const prevNotifiedMap = notifiedRow ? parseJson_(notifiedRow.value, {}) : {};
+      const nextNotifiedMap = {};
+      const activeUsers = readTable_(ss, 'users').filter(function (u) { return toBool_(u.active); });
+      const adminIds = activeUsers
+        .filter(function (u) { return u.role === 'SUPER_ADMIN' || u.role === 'ADMIN'; })
+        .map(function (u) { return u.id; });
+
+      quoteSentCustomers.forEach(function (c) {
+        if (prevNotifiedMap[c.id]) {
+          nextNotifiedMap[c.id] = prevNotifiedMap[c.id];
+        }
+        const lastMs = latestByCustomer[c.id] || 0;
+        if (lastMs <= 0) return;
+        const silentMs = nowMs - lastMs;
+        if (silentMs < staleThresholdMs) return;
+
+        const lastNotifiedMs = Date.parse(String(prevNotifiedMap[c.id] || '')) || 0;
+        if (lastNotifiedMs >= lastMs && nowMs - lastNotifiedMs < staleThresholdMs) {
+          return;
+        }
+
+        const daysSilent = Math.floor(silentMs / (24 * 3600000));
+        const targetIds = adminIds.slice();
+        if (c.assignedTo && targetIds.indexOf(c.assignedTo) === -1) {
+          targetIds.push(c.assignedTo);
+        }
+        if (targetIds.length > 0) {
+          notifyTeam_(ss, '', targetIds, {
+            type: 'task_reminder',
+            title: 'Sessiz Teklif (' + daysSilent + ' gün): ' + c.companyName,
+            body:
+              c.companyName +
+              (c.country ? ' (' + c.country + ')' : '') +
+              ' ' +
+              daysSilent +
+              ' gündür hareket görmüyor — takip zamanı.',
+            linkPath: '/customer/' + c.id,
+            sendEmail: false,
+          });
+        }
+        nextNotifiedMap[c.id] = nowIso;
+        staleQuotesSent++;
+      });
+
+      if (staleQuotesSent > 0 || Object.keys(prevNotifiedMap).length !== Object.keys(nextNotifiedMap).length) {
+        setMeta_(ss, 'staleQuoteNotifiedJson', JSON.stringify(nextNotifiedMap));
+      }
+    }
+
+    if (calendarSent > 0 || tasksSent > 0 || staleQuotesSent > 0) {
       bumpDomainVersions_(['tasks', 'calendarEvents', 'notifications']);
     }
 
-    return { calendarSent: calendarSent, tasksSent: tasksSent };
+    return { calendarSent: calendarSent, tasksSent: tasksSent, staleQuotesSent: staleQuotesSent };
   } finally {
     lock.releaseLock();
   }

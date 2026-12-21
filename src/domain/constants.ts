@@ -151,11 +151,12 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
     version: '1.3.14',
     releasedAt: '2026-12-22',
-    title: 'K CRM v1.3.14 — Uygulama İçi Dosya Ekli E-posta Gönderimi',
+    title: 'K CRM v1.3.14 — Uygulama İçi Dosya Ekli E-posta & 3 Günlük Sessiz Teklif Uyarısı',
     highlights: [
       'Müşteri kartından, önizleme balonundan ve doğrudan dosya kartlarından tek tıkla @kadnargroup.com hesabıyla e-posta gönderimi',
       'Müşterinin Google Drive dosyalarını tek dokunuşla seçme ve cihazdan anında PDF, fotoğraf, Excel veya CAD dosyası ekleme (15 MB)',
       'Hazır TR/EN B2B şablonları, gönderilen ekleri Teklif Belgelerine otomatik kaydetme ve temas geçmişine/notlara otomatik işleme',
+      'Teklif Gönderildi aşamasında 3+ gündür hareket görmeyen müşterileri Pano\'da öne çıkarma ve telefona otomatik takip bildirimi gönderme',
     ],
   },
   {

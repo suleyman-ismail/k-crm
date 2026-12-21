@@ -1,10 +1,10 @@
 {
   "version": "1.3.14",
   "releasedAt": "2026-12-22",
-  "title": "K CRM v1.3.14 — Uygulama İçi Dosya Ekli E-posta Gönderimi",
+  "title": "K CRM v1.3.14 — Dosya Ekli E-posta & 3 Günlük Sessiz Teklif Uyarısı",
   "highlights": [
-    "Müşteri kartı, önizleme balonu ve dosya kartlarından tek tıkla @kadnargroup.com hesabıyla e-posta gönderimi",
-    "Müşterinin Google Drive dosyalarını tek dokunuşla ekleme ve cihazdan anında yeni dosya (PDF, fotoğraf, Excel, CAD) seçme",
-    "Hazır TR/EN B2B şablonları ve gönderimlerin otomatik olarak müşteri notları ile temas geçmişine işlenmesi"
+    "Müşteri kartı, önizleme balonu ve dosya kartlarından tek tıkla @kadnargroup.com hesabıyla 15 MB'a kadar dosya ekli e-posta gönderimi",
+    "Hazır TR/EN B2B şablonları ve gönderimlerin otomatik olarak müşteri notları ile temas geçmişine işlenmesi",
+    "Teklif Gönderildi aşamasında 3+ gündür hareket görmeyen müşterileri Pano'da öne çıkarma ve telefona otomatik takip bildirimi"
   ]
 }

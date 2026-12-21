@@ -4,9 +4,11 @@ import {
   BookOpenText,
   CalendarClock,
   CheckCircle2,
+  ClockAlert,
   FileSpreadsheet,
   FileX2,
   Globe2,
+  MessageCircle,
   Plus,
   TrendingUp,
   UserX,
@@ -23,7 +25,8 @@ import {
   isActivePipelineStage,
   isWonStage,
 } from '@/domain/stages';
-import { calculatePricingSummary, formatMoney } from '@/domain/pricing';
+import { findStaleQuoteCustomers, STALE_QUOTE_DAYS } from '@/domain/staleQuotes';
+import { buildWhatsAppUrl, calculatePricingSummary, formatMoney } from '@/domain/pricing';
 import { canViewCosts, canWrite } from '@/domain/permissions';
 import { useCrmStore } from '@/store/useCrmStore';
 
@@ -33,8 +36,12 @@ interface DashboardViewProps {
 
 export function DashboardView({ onOpenExcelImport }: DashboardViewProps) {
   const user = useCrmStore((s) => s.user);
+  const users = useCrmStore((s) => s.users);
   const customers = useCrmStore((s) => s.customers);
   const customerTags = useCrmStore((s) => s.customerTags);
+  const workspaceItems = useCrmStore((s) => s.workspaceItems);
+  const customerMessages = useCrmStore((s) => s.customerMessages);
+  const activityLogs = useCrmStore((s) => s.activityLogs);
   const pricingItems = useCrmStore((s) => s.pricingItems);
   const tasks = useCrmStore((s) => s.tasks);
   const calendarEvents = useCrmStore((s) => s.calendarEvents);
@@ -141,6 +148,17 @@ export function DashboardView({ onOpenExcelImport }: DashboardViewProps) {
     j.decisions.filter((d) => d.status !== 'done').map((d) => ({ ...d, journalTitle: j.title })),
   );
 
+  const staleQuotes = useMemo(
+    () =>
+      findStaleQuoteCustomers({
+        customers,
+        activityLogs,
+        customerMessages,
+        workspaceItems,
+      }),
+    [customers, activityLogs, customerMessages, workspaceItems],
+  );
+
   return (
     <div className="space-y-5">
       {/* Compact Welcome & Quick Actions */}
@@ -232,6 +250,83 @@ export function DashboardView({ onOpenExcelImport }: DashboardViewProps) {
           </p>
         </div>
       </div>
+
+      {/* Stale Quotes Alert Card (3+ days without activity in quote_sent) */}
+      {staleQuotes.length > 0 && (
+        <section
+          aria-label="Sessiz kalan teklifler"
+          className="rounded-2xl border-2 border-amber-300 bg-amber-50/75 p-4 shadow-xs dark:border-amber-700/70 dark:bg-amber-950/25 sm:p-5"
+        >
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#F39211] text-[#1D1D1D]">
+                <ClockAlert className="h-4 w-4 stroke-[2.25]" />
+              </span>
+              <div>
+                <h2 className="text-sm font-extrabold text-zinc-900 dark:text-white">
+                  {STALE_QUOTE_DAYS}+ Gündür Sessiz Kalan Teklifler ({staleQuotes.length})
+                </h2>
+                <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
+                  Teklif Gönderildi aşamasında {STALE_QUOTE_DAYS} günden fazla hareket görmeyen sıcak müşteriler
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="divide-y divide-amber-200/80 overflow-hidden rounded-xl border border-amber-200 bg-white dark:divide-amber-900/50 dark:border-amber-900/60 dark:bg-zinc-900">
+            {staleQuotes.slice(0, 6).map(({ customer, daysSilent }) => {
+              const owner = users.find((u) => u.id === customer.assignedTo);
+              const followUpText = `Hello${customer.contactName ? ` ${customer.contactName}` : ''}, following up on our Kadnar Group quotation for ${customer.companyName}. Please let us know if you have any questions.`;
+              return (
+                <div
+                  key={customer.id}
+                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:px-4"
+                >
+                  <button
+                    type="button"
+                    onClick={() => openCustomer(customer.id)}
+                    className="flex min-w-0 flex-1 items-center gap-2.5 text-start hover:opacity-85"
+                  >
+                    <span className="shrink-0 rounded-lg bg-rose-100 px-2 py-0.5 text-[11px] font-extrabold text-rose-800 dark:bg-rose-950 dark:text-rose-200">
+                      {daysSilent} gün
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-bold text-zinc-900 dark:text-white sm:text-sm">
+                        {customer.companyName}
+                      </p>
+                      <p className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+                        {[customer.country, owner?.fullName].filter(Boolean).join(' · ')}
+                      </p>
+                    </div>
+                  </button>
+
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {customer.phone && (
+                      <a
+                        href={buildWhatsAppUrl(customer.phone, followUpText)}
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label={`${customer.companyName} için WhatsApp takip mesajı aç`}
+                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-emerald-700"
+                      >
+                        <MessageCircle className="h-3.5 w-3.5" />
+                        <span>Takip Et</span>
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => openCustomer(customer.id)}
+                      className="rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-[11px] font-semibold text-zinc-800 hover:border-[#F39211] dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                    >
+                      Aç
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Pipeline Funnel + Country Distribution */}
       <div className="grid gap-4 lg:grid-cols-3">

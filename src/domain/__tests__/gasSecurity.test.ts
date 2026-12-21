@@ -1709,4 +1709,63 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
     expect(dupSendRes.ok).toBe(false);
     expect(dupSendRes.error).toMatch(/az önce gönderildi/i);
   });
+
+  it('runReminderDispatcher alerts on quote_sent customers silent for 3+ days without spamming within 72h', () => {
+    const { ctx, sheets, pushFetchCalls } = createGasHarness();
+    const setupKCRM = ctx.setupKCRM as (u: string, p: string, f: string, e: string) => void;
+    setupKCRM('admin', 'AdminPass!23', 'Kadnar Admin', 'export@kadnargroup.com');
+
+    const token = (
+      callDoPost(ctx, {
+        action: 'login',
+        payload: { username: 'admin', password: 'AdminPass!23' },
+      }).data as { token: string }
+    ).token;
+
+    callDoPost(ctx, {
+      action: 'savePushSubscription',
+      token,
+      payload: {
+        endpoint: 'https://fcm.googleapis.com/fcm/send/stale-test-sub',
+        p256dh: 'testp256',
+        auth: 'testauth',
+      },
+    });
+
+    const created = callDoPost(ctx, {
+      action: 'createCustomer',
+      token,
+      payload: {
+        companyName: 'Silent Quote GmbH',
+        contactName: 'Klaus',
+        phone: '+49 170 5550000',
+        email: 'klaus@silent.de',
+        country: 'Almanya',
+        stage: 'quote_sent',
+      },
+    }).data as { id: string };
+
+    // Simulate 4 days passing with no new activity
+    const fourDaysLater = new Date(Date.now() + 4 * 24 * 3600000);
+    const runReminderDispatcher = ctx.runReminderDispatcher as (d?: Date) => {
+      calendarSent: number;
+      tasksSent: number;
+      staleQuotesSent: number;
+    };
+
+    const firstRun = runReminderDispatcher(fourDaysLater);
+    expect(firstRun.staleQuotesSent).toBe(1);
+    expect(pushFetchCalls.length).toBeGreaterThanOrEqual(1);
+    const notifRows = sheets.get('notifications')!.rows;
+    expect(
+      notifRows.some(
+        (r) => String(r[3]).includes('Sessiz Teklif') && String(r[5]) === `/customer/${created.id}`,
+      ),
+    ).toBe(true);
+
+    // Re-running 1 hour later must NOT re-alert (72h cooldown)
+    const oneHourLater = new Date(fourDaysLater.getTime() + 3600000);
+    const secondRun = runReminderDispatcher(oneHourLater);
+    expect(secondRun.staleQuotesSent).toBe(0);
+  });
 });
