@@ -14,13 +14,15 @@ import {
   Phone,
   StickyNote,
   Trash2,
-  Wrench,
 } from 'lucide-react';
-import { PRODUCT_GROUP_LABELS, getVisibleStages } from '@/domain/constants';
+import { LossReasonModal } from '@/components/ui/LossReasonModal/LossReasonModal';
+import { StagePipelineBar } from '@/components/ui/StagePipelineBar/StagePipelineBar';
+import { PRODUCT_GROUP_LABELS } from '@/domain/constants';
+import { buildFollowUpDueDate } from '@/domain/stages';
 import { buildWhatsAppUrl } from '@/domain/pricing';
 import { canManageUsers, canWrite } from '@/domain/permissions';
 import { useCrmStore } from '@/store/useCrmStore';
-import type { Customer, CustomerDetailTab, CustomerStage } from '@/types/crm';
+import type { Customer, CustomerDetailTab, CustomerStage, LostCustomerStage } from '@/types/crm';
 import { NewCustomerModal } from './NewCustomerModal';
 import { WorkspaceBoard } from './WorkspaceBoard';
 import { PricingQuotePanel } from './PricingQuotePanel';
@@ -38,19 +40,25 @@ export function CustomerDetailView({ customer }: CustomerDetailViewProps) {
   const updateCustomer = useCrmStore((s) => s.updateCustomer);
   const updateCustomerStage = useCrmStore((s) => s.updateCustomerStage);
   const deleteCustomer = useCrmStore((s) => s.deleteCustomer);
+  const saveTask = useCrmStore((s) => s.saveTask);
   const workspaceItems = useCrmStore((s) => s.workspaceItems);
   const tasks = useCrmStore((s) => s.tasks);
 
   const [tab, setTab] = useState<CustomerDetailTab>(selectedCustomerTab);
   const [editOpen, setEditOpen] = useState(false);
+  const [lossModalOpen, setLossModalOpen] = useState(false);
+  const [showFollowUpPrompt, setShowFollowUpPrompt] = useState(false);
 
   useEffect(() => {
     setTab(selectedCustomerTab);
   }, [selectedCustomerTab, customer.id]);
 
+  useEffect(() => {
+    setShowFollowUpPrompt(false);
+  }, [customer.id]);
+
   const writable = canWrite(user);
   const isAdmin = canManageUsers(user);
-  const stages = getVisibleStages(customer.includesInstallation);
 
   const notesCount = workspaceItems.filter(
     (w) => w.customerId === customer.id && w.bucket === 'note',
@@ -65,7 +73,32 @@ export function CustomerDetailView({ customer }: CustomerDetailViewProps) {
 
   const handleStageSelect = async (stage: CustomerStage) => {
     if (!writable || stage === customer.stage) return;
-    await updateCustomerStage(customer.id, stage);
+    const prevStage = customer.stage;
+    await updateCustomerStage(customer.id, stage, '');
+    if (stage === 'quote_sent' && prevStage !== 'quote_sent') {
+      setShowFollowUpPrompt(true);
+    } else if (stage !== 'quote_sent') {
+      setShowFollowUpPrompt(false);
+    }
+  };
+
+  const handleLossConfirm = async (lossType: LostCustomerStage, reason: string) => {
+    if (!writable) return;
+    setShowFollowUpPrompt(false);
+    await updateCustomerStage(customer.id, lossType, reason);
+  };
+
+  const handleAddFollowUpTask = async () => {
+    const assignee = customer.assignedTo || user?.id || '';
+    setShowFollowUpPrompt(false);
+    await saveTask({
+      customerId: customer.id,
+      title: `Teklif takibi — ${customer.companyName}`,
+      notes: 'Gönderilen teklif sonrası 3. gün müşteri geri dönüş kontrolü.',
+      dueAt: buildFollowUpDueDate(new Date(), 3),
+      assignedTo: assignee,
+      notifyUsers: assignee ? [assignee] : [],
+    });
   };
 
   const handleToggleInstallation = async () => {
@@ -187,48 +220,17 @@ export function CustomerDetailView({ customer }: CustomerDetailViewProps) {
           </div>
         </div>
 
-        {/* Interactive Stage Pipeline + Installation Toggle */}
-        <div className="space-y-2 border-t border-zinc-100 pt-3.5 dark:border-zinc-800">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
-              Müşteri Süreci (Tıklayarak Güncelle)
-            </span>
-            <button
-              type="button"
-              disabled={!writable}
-              onClick={() => void handleToggleInstallation()}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
-                customer.includesInstallation
-                  ? 'border-indigo-500 bg-indigo-50 text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200'
-                  : 'border-zinc-200 text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-400'
-              }`}
-            >
-              <Wrench className="h-3.5 w-3.5" />
-              {customer.includesInstallation ? 'Montaj Dahil (Aktif)' : 'Montajı Biz Yapacağız'}
-            </button>
-          </div>
-
-          <div className="flex flex-wrap gap-1.5">
-            {stages.map((st) => {
-              const active = customer.stage === st.id;
-              return (
-                <button
-                  key={st.id}
-                  type="button"
-                  disabled={!writable}
-                  onClick={() => void handleStageSelect(st.id)}
-                  className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
-                    active
-                      ? 'bg-[#1D1D1D] text-[#F39211] ring-2 ring-[#F39211]'
-                      : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700'
-                  }`}
-                >
-                  {st.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        {/* Interactive Stage Progress Stepper + Separate Loss Flow */}
+        <StagePipelineBar
+          customer={customer}
+          writable={writable}
+          showFollowUpPrompt={showFollowUpPrompt}
+          onSelectStage={(stage) => void handleStageSelect(stage)}
+          onOpenLossModal={() => setLossModalOpen(true)}
+          onToggleInstallation={() => void handleToggleInstallation()}
+          onAddFollowUpTask={() => void handleAddFollowUpTask()}
+          onDismissFollowUpPrompt={() => setShowFollowUpPrompt(false)}
+        />
       </div>
 
       {/* Workspace Navigation Tabs (Scrollable horizontally on mobile without overflow) */}
@@ -280,6 +282,15 @@ export function CustomerDetailView({ customer }: CustomerDetailViewProps) {
         open={editOpen}
         onClose={() => setEditOpen(false)}
         editingCustomer={customer}
+      />
+
+      <LossReasonModal
+        open={lossModalOpen}
+        companyName={customer.companyName}
+        currentStage={customer.stage}
+        initialReason={customer.rejectionReason}
+        onClose={() => setLossModalOpen(false)}
+        onConfirm={handleLossConfirm}
       />
     </div>
   );

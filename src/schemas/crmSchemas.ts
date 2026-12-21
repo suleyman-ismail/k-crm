@@ -7,11 +7,13 @@ export const customerStageSchema = z.enum([
   'quote_preparing',
   'quote_sent',
   'accepted',
-  'rejected',
   'in_production',
   'delivered',
   'in_installation',
   'completed',
+  'lost_customer',
+  'lost_quote',
+  'rejected',
 ]);
 
 export const productGroupSchema = z.enum([

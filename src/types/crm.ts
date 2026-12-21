@@ -5,11 +5,15 @@ export type CustomerStage =
   | 'quote_preparing'
   | 'quote_sent'
   | 'accepted'
-  | 'rejected'
   | 'in_production'
   | 'delivered'
   | 'in_installation'
-  | 'completed';
+  | 'completed'
+  | 'lost_customer'
+  | 'lost_quote'
+  | 'rejected';
+
+export type LostCustomerStage = 'lost_customer' | 'lost_quote';
 
 export type ProductGroup =
   | 'prefab_materials'

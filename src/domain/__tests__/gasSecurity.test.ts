@@ -770,7 +770,7 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
     const pingRes = callDoPost(ctx, { action: 'ping' });
     expect(pingRes.ok).toBe(true);
     expect((pingRes.data as { pong: boolean; version: string }).pong).toBe(true);
-    expect((pingRes.data as { version: string }).version).toBe('1.2.0');
+    expect((pingRes.data as { version: string }).version).toBe('1.3.0');
 
     // Warmup trigger handler works cleanly
     const warmup = (ctx.warmupKCRM as () => { ok: boolean; rev: number })();
@@ -928,5 +928,86 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
     const deviceBCheck = callDoPost(ctx, { action: 'bootstrap', token: loginB.token });
     expect(deviceBCheck.ok).toBe(false);
     expect(deviceBCheck.code).toBe('UNAUTHORIZED');
+  });
+
+  it('v1.3.0: validates allowed customer stages (lost_customer, lost_quote, legacy rejected) and rejects unknown stage IDs', () => {
+    const { ctx } = createGasHarness();
+    const setup = ctx.setupKCRM as (u: string, p: string, f: string, e: string) => unknown;
+    setup('boss', 'BossStrong#2026', 'Patron', 'boss@kadnargroup.com');
+    const login = callDoPost(ctx, {
+      action: 'login',
+      payload: { username: 'boss', password: 'BossStrong#2026' },
+    }).data as { token: string };
+
+    const created = callDoPost(ctx, {
+      action: 'createCustomer',
+      token: login.token,
+      payload: {
+        companyName: 'Rhein Prefab GmbH',
+        phone: '+491701112233',
+        country: 'Almanya',
+      },
+    }).data as { id: string };
+
+    const lostQuoteRes = callDoPost(ctx, {
+      action: 'updateCustomerStage',
+      token: login.token,
+      payload: {
+        id: created.id,
+        stage: 'lost_quote',
+        rejectionReason: 'Fiyat yüksek bulundu',
+      },
+    });
+    expect(lostQuoteRes.ok).toBe(true);
+    expect((lostQuoteRes.data as { stage: string; rejectionReason: string }).stage).toBe('lost_quote');
+    expect((lostQuoteRes.data as { rejectionReason: string }).rejectionReason).toBe(
+      'Fiyat yüksek bulundu',
+    );
+
+    const invalidRes = callDoPost(ctx, {
+      action: 'updateCustomerStage',
+      token: login.token,
+      payload: {
+        id: created.id,
+        stage: 'hacked_stage',
+      },
+    });
+    expect(invalidRes.ok).toBe(false);
+
+    const protoRes = callDoPost(ctx, {
+      action: 'updateCustomerStage',
+      token: login.token,
+      payload: {
+        id: created.id,
+        stage: 'toString',
+      },
+    });
+    expect(protoRes.ok).toBe(false);
+
+    const invalidCreate = callDoPost(ctx, {
+      action: 'createCustomer',
+      token: login.token,
+      payload: {
+        companyName: 'Bad Stage Co',
+        phone: '+491701112299',
+        country: 'Almanya',
+        stage: 'constructor',
+      },
+    });
+    expect(invalidCreate.ok).toBe(false);
+
+    const trimmedCreate = callDoPost(ctx, {
+      action: 'createCustomer',
+      token: login.token,
+      payload: {
+        companyName: 'Long Reason Co',
+        phone: '+491701112288',
+        country: 'Almanya',
+        stage: 'lost_customer',
+        rejectionReason: '  ' + 'a'.repeat(400) + '  ',
+      },
+    });
+    expect(trimmedCreate.ok).toBe(true);
+    expect((trimmedCreate.data as { rejectionReason: string }).rejectionReason.length).toBe(300);
   });
 });

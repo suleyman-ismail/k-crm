@@ -4,12 +4,20 @@ import {
   CalendarClock,
   CheckCircle2,
   FileSpreadsheet,
+  FileX2,
   Globe2,
   Plus,
   TrendingUp,
+  UserX,
   Users,
 } from 'lucide-react';
-import { CALENDAR_TYPE_META, STAGE_DEFINITIONS } from '@/domain/constants';
+import { CALENDAR_TYPE_META, getStageDef } from '@/domain/constants';
+import {
+  computeLossAnalytics,
+  getActivePipelineStages,
+  isActivePipelineStage,
+  isWonStage,
+} from '@/domain/stages';
 import { calculatePricingSummary, formatMoney } from '@/domain/pricing';
 import { canViewCosts } from '@/domain/permissions';
 import { useCrmStore } from '@/store/useCrmStore';
@@ -31,14 +39,11 @@ export function DashboardView({ onOpenExcelImport }: DashboardViewProps) {
 
   const allowCosts = canViewCosts(user);
 
-  const activeDeals = customers.filter(
-    (c) => !['rejected', 'completed'].includes(c.stage),
-  );
+  const activeDeals = customers.filter((c) => isActivePipelineStage(c.stage));
   const wonCustomerIds = new Set(
-    customers
-      .filter((c) => ['accepted', 'in_production', 'delivered', 'in_installation', 'completed'].includes(c.stage))
-      .map((c) => c.id),
+    customers.filter((c) => isWonStage(c.stage)).map((c) => c.id),
   );
+  const lossAnalytics = computeLossAnalytics(customers);
   const wonSummary = calculatePricingSummary(
     pricingItems.filter((p) => wonCustomerIds.has(p.customerId)),
     allowCosts,
@@ -50,7 +55,7 @@ export function DashboardView({ onOpenExcelImport }: DashboardViewProps) {
     .sort((a, b) => a.startAt.localeCompare(b.startAt))
     .slice(0, 5);
 
-  const stageCounts = STAGE_DEFINITIONS.map((st) => ({
+  const stageCounts = getActivePipelineStages(true).map((st) => ({
     ...st,
     count: customers.filter((c) => c.stage === st.id).length,
   }));
@@ -196,6 +201,46 @@ export function DashboardView({ onOpenExcelImport }: DashboardViewProps) {
               </div>
             ))}
           </div>
+
+          {/* Loss Summary Strip */}
+          <div className="mt-4 border-t border-zinc-100 pt-3.5 dark:border-zinc-800">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200">
+                Kayıp Özeti ({lossAnalytics.totalLost})
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+                <span className="inline-flex items-center gap-1 rounded-lg bg-rose-100 px-2 py-0.5 text-rose-900 dark:bg-rose-950 dark:text-rose-200">
+                  <UserX className="h-3 w-3" />
+                  Kaybedilen Müşteri: {lossAnalytics.lostCustomerCount}
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-lg bg-red-100 px-2 py-0.5 text-red-900 dark:bg-red-950 dark:text-red-200">
+                  <FileX2 className="h-3 w-3" />
+                  Kaybedilen Teklif: {lossAnalytics.lostQuoteCount}
+                </span>
+                {lossAnalytics.legacyRejectedCount > 0 && (
+                  <span className="rounded-lg bg-zinc-100 px-2 py-0.5 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                    Eski Kayıt: {lossAnalytics.legacyRejectedCount}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {lossAnalytics.topReasons.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {lossAnalytics.topReasons.map((r) => (
+                  <span
+                    key={r.reason}
+                    className="inline-flex items-center gap-1 rounded-lg border border-rose-200/80 bg-rose-50/70 px-2 py-0.5 text-[11px] font-medium text-rose-900 dark:border-rose-900/70 dark:bg-rose-950/30 dark:text-rose-200"
+                  >
+                    <span className="max-w-44 truncate">{r.reason}</span>
+                    <span className="rounded bg-rose-200/80 px-1 text-[10px] font-extrabold text-rose-950 dark:bg-rose-900 dark:text-rose-100">
+                      {r.count}
+                    </span>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
@@ -303,7 +348,7 @@ export function DashboardView({ onOpenExcelImport }: DashboardViewProps) {
           ) : (
             <div className="space-y-2">
               {customers.slice(0, 5).map((c) => {
-                const st = STAGE_DEFINITIONS.find((s) => s.id === c.stage) ?? STAGE_DEFINITIONS[0];
+                const st = getStageDef(c.stage);
                 return (
                   <button
                     key={c.id}

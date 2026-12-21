@@ -17,7 +17,7 @@
  *  4. Çıkan Web App URL'sini ve Logger'da görünen VAPID Public Key'i K CRM Ayarları veya GitHub Pages değişkenine girin.
  */
 
-const KCRM_VERSION = '1.2.0';
+const KCRM_VERSION = '1.3.0';
 const ROOT_FOLDER_NAME = 'Kadnar Group';
 const APP_FOLDER_NAME = 'K CRM';
 const DB_SPREADSHEET_NAME = 'K_CRM_Database';
@@ -975,6 +975,10 @@ function handleBootstrap_(ss, actor, payload) {
 
 function handleCreateCustomer_(ss, actor, payload) {
   requireWrite_(actor);
+  const rawStage = String(payload.stage || 'new_lead');
+  if (!Object.prototype.hasOwnProperty.call(ALLOWED_CUSTOMER_STAGES, rawStage)) {
+    throw new Error('Geçersiz müşteri aşaması: ' + rawStage);
+  }
   const now = new Date().toISOString();
   const id = 'cus_' + Utilities.getUuid().slice(0, 8);
   const folder = ensureCustomerDriveFolder_(String(payload.companyName || id));
@@ -989,8 +993,8 @@ function handleCreateCustomer_(ss, actor, payload) {
     city: String(payload.city || '').trim(),
     address: String(payload.address || '').trim(),
     productGroup: String(payload.productGroup || 'prefab_materials'),
-    stage: String(payload.stage || 'new_lead'),
-    rejectionReason: String(payload.rejectionReason || ''),
+    stage: rawStage,
+    rejectionReason: String(payload.rejectionReason || '').trim().slice(0, 300),
     includesInstallation: Boolean(payload.includesInstallation),
     assignedTo: String(payload.assignedTo || actor.id),
     driveFolderId: folder.id,
@@ -1035,11 +1039,30 @@ function handleUpdateCustomer_(ss, actor, payload) {
   return Object.assign({ id: id }, updates);
 }
 
+const ALLOWED_CUSTOMER_STAGES = {
+  new_lead: 'Yeni Müşteri',
+  quote_preparing: 'Teklif Hazırlanıyor',
+  quote_sent: 'Teklif Gönderildi',
+  accepted: 'Kabul Edildi',
+  in_production: 'Üretimde',
+  delivered: 'Teslim Edildi',
+  in_installation: 'Montajda',
+  completed: 'Tamamlandı',
+  lost_customer: 'Kaybedilen Müşteri',
+  lost_quote: 'Kaybedilen Teklif',
+  rejected: 'Kaybedildi (Eski)',
+};
+
 function handleUpdateCustomerStage_(ss, actor, payload) {
   requireWrite_(actor);
   const id = String(payload.id || '');
-  const stage = String(payload.stage || 'new_lead');
-  const reason = String(payload.rejectionReason || '');
+  const rawStage = String(payload.stage || 'new_lead');
+  if (!Object.prototype.hasOwnProperty.call(ALLOWED_CUSTOMER_STAGES, rawStage)) {
+    throw new Error('Geçersiz müşteri aşaması: ' + rawStage);
+  }
+  const stage = rawStage;
+  const stageLabel = ALLOWED_CUSTOMER_STAGES[stage];
+  const reason = String(payload.rejectionReason || '').trim().slice(0, 300);
   const now = new Date().toISOString();
   updateRowById_(ss, 'customers', id, {
     stage: stage,
@@ -1047,13 +1070,16 @@ function handleUpdateCustomerStage_(ss, actor, payload) {
     updatedAt: now,
   });
   const customer = readTable_(ss, 'customers').find(function (c) { return c.id === id; });
-  logActivity_(ss, id, actor.id, 'Durum Değişti', actor.fullName + ' durumu güncelledi: ' + stage);
+  const detailText = reason
+    ? actor.fullName + ' durumu güncelledi: ' + stageLabel + ' (' + reason + ')'
+    : actor.fullName + ' durumu güncelledi: ' + stageLabel;
+  logActivity_(ss, id, actor.id, 'Durum Değişti', detailText);
 
   if (customer) {
     notifyTeam_(ss, actor.id, null, {
       type: 'stage_change',
-      title: customer.companyName + ' — Durum Güncellendi',
-      body: actor.fullName + ' müşteri aşamasını güncelledi.',
+      title: customer.companyName + ' — ' + stageLabel,
+      body: detailText,
       linkPath: '/customer/' + id,
     });
   }

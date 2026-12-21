@@ -18,6 +18,7 @@ import type {
   WorkspaceItem,
 } from '@/types/crm';
 import { canSeeCalendarEvent, canViewCosts } from '@/domain/permissions';
+import { getStageDef } from '@/domain/constants';
 import {
   base64ToArrayBuffer,
   clearAllLocalFileBlobs,
@@ -588,19 +589,24 @@ export const crmApi = {
     const idx = db.customers.findIndex((c) => c.id === id);
     if (idx === -1) throw new Error('Müşteri bulunamadı.');
     const now = new Date().toISOString();
-    db.customers[idx] = { ...db.customers[idx], stage, rejectionReason, updatedAt: now };
+    const stageLabel = getStageDef(stage).label;
+    const cleanReason = rejectionReason.trim().slice(0, 300);
+    db.customers[idx] = { ...db.customers[idx], stage, rejectionReason: cleanReason, updatedAt: now };
+    const detailText = cleanReason
+      ? `${actor.fullName} aşamayı güncelledi: ${stageLabel} (${cleanReason})`
+      : `${actor.fullName} aşamayı güncelledi: ${stageLabel}`;
     db.activityLogs.unshift({
       id: uid('act'),
       customerId: id,
       actorId: actor.id,
       action: 'Durum Değişti',
-      detail: `${actor.fullName} aşamayı güncelledi: ${stage}`,
+      detail: detailText,
       createdAt: now,
     });
     pushLocalNotif(db, actor.id, null, {
       type: 'stage_change',
-      title: `${db.customers[idx].companyName} — Durum Güncellendi`,
-      body: `${actor.fullName} müşteri durumunu güncelledi.`,
+      title: `${db.customers[idx].companyName} — ${stageLabel}`,
+      body: detailText,
       linkPath: `/customer/${id}`,
     });
     writeLocalDb(db);

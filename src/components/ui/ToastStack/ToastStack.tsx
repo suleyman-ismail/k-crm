@@ -15,7 +15,7 @@ export function ToastStack() {
       {toasts.map((t) => (
         <div
           key={t.id}
-          className={`pointer-events-none flex w-full max-w-sm items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-sm shadow-lg ${
+          className={`pointer-events-auto flex w-full max-w-md items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-sm shadow-lg ${
             t.kind === 'error'
               ? 'border-rose-300 bg-rose-50 text-rose-950 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-100'
               : t.kind === 'success'
@@ -31,11 +31,24 @@ export function ToastStack() {
             <Info className="h-4 w-4 shrink-0 text-[#F39211]" />
           )}
           <span className="flex-1 text-xs font-medium sm:text-sm">{t.message}</span>
+          {t.actionLabel && t.onAction && (
+            <button
+              type="button"
+              onClick={() => {
+                const fn = t.onAction;
+                dismissToast(t.id);
+                fn?.();
+              }}
+              className="shrink-0 rounded-lg bg-[#1D1D1D] px-2.5 py-1 text-xs font-bold text-[#F39211] transition hover:bg-zinc-800 dark:bg-[#F39211] dark:text-[#1D1D1D] dark:hover:bg-amber-400"
+            >
+              {t.actionLabel}
+            </button>
+          )}
           <button
             type="button"
             aria-label="Bildirimi kapat"
             onClick={() => dismissToast(t.id)}
-            className="pointer-events-auto rounded p-1 opacity-70 hover:opacity-100"
+            className="rounded p-1 opacity-70 hover:opacity-100"
           >
             <X className="h-3.5 w-3.5" />
           </button>

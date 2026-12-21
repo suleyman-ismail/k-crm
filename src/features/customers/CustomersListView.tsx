@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import {
   FileSpreadsheet,
+  Kanban,
+  LayoutGrid,
   MapPin,
   MessageCircle,
   MessageSquare,
@@ -8,18 +10,33 @@ import {
   Search,
   Wrench,
 } from 'lucide-react';
+import { LossReasonModal } from '@/components/ui/LossReasonModal/LossReasonModal';
+import { QuickStageMenu } from '@/components/ui/QuickStageMenu/QuickStageMenu';
 import {
   PRODUCT_GROUP_LABELS,
   STAGE_DEFINITIONS,
   getStageDef,
 } from '@/domain/constants';
+import { isLostStage } from '@/domain/stages';
 import { buildWhatsAppUrl } from '@/domain/pricing';
-import { getUnreadCustomerChatCount } from '@/domain/permissions';
+import { canWrite, getUnreadCustomerChatCount } from '@/domain/permissions';
 import { useCrmStore } from '@/store/useCrmStore';
-import type { CustomerStage } from '@/types/crm';
+import type { Customer, CustomerStage, LostCustomerStage } from '@/types/crm';
+import { CustomersBoardView } from './CustomersBoardView';
 
 interface CustomersListViewProps {
   onOpenExcelImport: () => void;
+}
+
+type CustomersViewMode = 'list' | 'board';
+type StageFilterValue = CustomerStage | 'all' | 'active_all' | 'lost_all';
+
+function readInitialViewMode(): CustomersViewMode {
+  try {
+    return localStorage.getItem('kcrm_customers_view') === 'board' ? 'board' : 'list';
+  } catch {
+    return 'list';
+  }
 }
 
 export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps) {
@@ -29,26 +46,74 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
   const customerMessages = useCrmStore((s) => s.customerMessages);
   const tasks = useCrmStore((s) => s.tasks);
   const openCustomer = useCrmStore((s) => s.openCustomer);
+  const updateCustomerStage = useCrmStore((s) => s.updateCustomerStage);
   const setNewCustomerModalOpen = useCrmStore((s) => s.setNewCustomerModalOpen);
 
+  const [viewMode, setViewMode] = useState<CustomersViewMode>(readInitialViewMode);
   const [query, setQuery] = useState('');
-  const [stageFilter, setStageFilter] = useState<CustomerStage | 'all'>('all');
+  const [stageFilter, setStageFilter] = useState<StageFilterValue>('all');
   const [countryFilter, setCountryFilter] = useState<string>('all');
   const [onlyInstallation, setOnlyInstallation] = useState(false);
+  const [lossTarget, setLossTarget] = useState<{
+    customer: Customer;
+    lossType?: LostCustomerStage;
+  } | null>(null);
+
+  const writable = canWrite(currentUser);
+
+  const handleSetViewMode = (mode: CustomersViewMode) => {
+    setViewMode(mode);
+    try {
+      localStorage.setItem('kcrm_customers_view', mode);
+    } catch {
+      // Ignore storage quota errors in restricted modes
+    }
+  };
+
+  const handleQuickStageChange = (customerId: string, stage: CustomerStage) => {
+    if (!writable) return;
+    void updateCustomerStage(customerId, stage, '', { suggestFollowUpToast: true });
+  };
+
+  const handleLossConfirm = async (lossType: LostCustomerStage, reason: string) => {
+    if (!writable || !lossTarget) return;
+    await updateCustomerStage(lossTarget.customer.id, lossType, reason);
+  };
 
   const countries = useMemo(() => {
     const set = new Set(customers.map((c) => c.country).filter(Boolean));
     return [...set].sort((a, b) => a.localeCompare(b, 'tr'));
   }, [customers]);
 
+  const filterStageOptions = useMemo(
+    () =>
+      STAGE_DEFINITIONS.filter(
+        (st) => !st.legacy || customers.some((c) => c.stage === 'rejected'),
+      ),
+    [customers],
+  );
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return customers.filter((c) => {
-      if (stageFilter !== 'all' && c.stage !== stageFilter) return false;
+      if (stageFilter === 'active_all' && (isLostStage(c.stage) || c.stage === 'completed')) {
+        return false;
+      }
+      if (stageFilter === 'lost_all' && !isLostStage(c.stage)) {
+        return false;
+      }
+      if (
+        stageFilter !== 'all' &&
+        stageFilter !== 'active_all' &&
+        stageFilter !== 'lost_all' &&
+        c.stage !== stageFilter
+      ) {
+        return false;
+      }
       if (countryFilter !== 'all' && c.country !== countryFilter) return false;
       if (onlyInstallation && !c.includesInstallation) return false;
       if (!q) return true;
-      return [c.companyName, c.contactName, c.phone, c.email, c.country, c.city]
+      return [c.companyName, c.contactName, c.phone, c.email, c.country, c.city, c.rejectionReason]
         .join(' ')
         .toLowerCase()
         .includes(q);
@@ -64,7 +129,42 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
             {filtered.length} / {customers.length} müşteri gösteriliyor
           </p>
         </div>
-        <div className="flex items-center gap-2">
+
+        <div className="flex flex-wrap items-center gap-2">
+          {/* List / Board Switcher */}
+          <div
+            role="group"
+            aria-label="Müşteri görünüm modu"
+            className="inline-flex rounded-xl border border-zinc-200 bg-white p-0.5 dark:border-zinc-800 dark:bg-zinc-900"
+          >
+            <button
+              type="button"
+              aria-pressed={viewMode === 'list'}
+              onClick={() => handleSetViewMode('list')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
+                viewMode === 'list'
+                  ? 'bg-[#1D1D1D] text-[#F39211] dark:bg-[#F39211] dark:text-[#1D1D1D]'
+                  : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'
+              }`}
+            >
+              <LayoutGrid className="h-3.5 w-3.5" />
+              Liste
+            </button>
+            <button
+              type="button"
+              aria-pressed={viewMode === 'board'}
+              onClick={() => handleSetViewMode('board')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
+                viewMode === 'board'
+                  ? 'bg-[#1D1D1D] text-[#F39211] dark:bg-[#F39211] dark:text-[#1D1D1D]'
+                  : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'
+              }`}
+            >
+              <Kanban className="h-3.5 w-3.5" />
+              Pano
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={onOpenExcelImport}
@@ -85,14 +185,14 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
       </div>
 
       {/* Search & Filters */}
-      <div className="rounded-2xl border border-zinc-200 bg-white p-3 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 space-y-2.5">
+      <div className="space-y-2.5 rounded-2xl border border-zinc-200 bg-white p-3 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
         <div className="relative">
           <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
           <input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Firma, yetkili, telefon, ülke veya şehir ara..."
+            placeholder="Firma, yetkili, telefon, ülke, şehir veya kayıp nedeni ara..."
             aria-label="Müşteri ara"
             className="w-full rounded-xl border border-zinc-200 bg-zinc-50 py-2.5 ps-9 pe-3 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#F39211] focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-white"
           />
@@ -102,11 +202,13 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
           <select
             aria-label="Aşamaya göre filtrele"
             value={stageFilter}
-            onChange={(e) => setStageFilter(e.target.value as CustomerStage | 'all')}
+            onChange={(e) => setStageFilter(e.target.value as StageFilterValue)}
             className="rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs font-semibold text-zinc-800 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-200"
           >
             <option value="all">Tüm Aşamalar</option>
-            {STAGE_DEFINITIONS.map((st) => (
+            <option value="active_all">Tüm Aktif Süreçler</option>
+            <option value="lost_all">Tüm Kaybedilenler</option>
+            {filterStageOptions.map((st) => (
               <option key={st.id} value={st.id}>
                 {st.label}
               </option>
@@ -142,7 +244,7 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
         </div>
       </div>
 
-      {/* Customer Cards Grid */}
+      {/* Customers Content: Empty / Board / List */}
       {filtered.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-zinc-300 bg-white py-14 text-center dark:border-zinc-700 dark:bg-zinc-900">
           <p className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">
@@ -152,26 +254,39 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
             Alttaki <strong>+</strong> butonundan yeni müşteri ekleyebilir veya Excel listesi yükleyebilirsiniz.
           </p>
         </div>
+      ) : viewMode === 'board' ? (
+        <CustomersBoardView
+          customers={filtered}
+          users={users}
+          currentUserId={currentUser?.id}
+          customerMessages={customerMessages}
+          tasks={tasks}
+          writable={writable}
+          onOpenCustomer={(id, openChat) => openCustomer(id, openChat)}
+          onChangeStage={handleQuickStageChange}
+          onRequestLost={(customer, lossType) => setLossTarget({ customer, lossType })}
+        />
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((c) => {
-            const st = getStageDef(c.stage);
             const unread = getUnreadCustomerChatCount(customerMessages, c.id, currentUser?.id);
             const openTaskCount = tasks.filter((t) => t.customerId === c.id && !t.completed).length;
             const owner = users.find((u) => u.id === c.assignedTo);
+            const lost = isLostStage(c.stage);
+            const stageDef = getStageDef(c.stage);
 
             return (
               <div
                 key={c.id}
                 className="flex flex-col justify-between rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs transition hover:border-[#F39211] dark:border-zinc-800 dark:bg-zinc-900"
               >
-                <button
-                  type="button"
-                  onClick={() => openCustomer(c.id)}
-                  className="text-start focus-visible:outline-2 focus-visible:outline-[#F39211]"
-                >
+                <div>
                   <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => openCustomer(c.id)}
+                      className="min-w-0 flex-1 text-start focus-visible:outline-2 focus-visible:outline-[#F39211]"
+                    >
                       <h2 className="truncate text-base font-bold text-zinc-900 dark:text-white">
                         {c.companyName}
                       </h2>
@@ -180,33 +295,50 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
                           {c.contactName}
                         </p>
                       )}
+                    </button>
+
+                    <QuickStageMenu
+                      customer={c}
+                      writable={writable}
+                      onSelectStage={(stage) => handleQuickStageChange(c.id, stage)}
+                      onSelectLost={(lossType) => setLossTarget({ customer: c, lossType })}
+                    />
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => openCustomer(c.id)}
+                    className="mt-2.5 block w-full text-start focus-visible:outline-2 focus-visible:outline-[#F39211]"
+                  >
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-600 dark:text-zinc-400">
+                      <span className="inline-flex items-center gap-1 rounded-md bg-zinc-100 px-2 py-0.5 font-medium dark:bg-zinc-800">
+                        <MapPin className="h-3 w-3 text-[#F39211]" />
+                        {[c.city, c.country].filter(Boolean).join(', ')}
+                      </span>
+                      {c.includesInstallation && (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-indigo-50 px-2 py-0.5 font-semibold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
+                          <Wrench className="h-3 w-3" /> Montajlı
+                        </span>
+                      )}
+                      {openTaskCount > 0 && (
+                        <span className="rounded-md bg-amber-50 px-2 py-0.5 font-semibold text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+                          {openTaskCount} görev
+                        </span>
+                      )}
                     </div>
-                    <span className={`shrink-0 rounded-lg px-2 py-0.5 text-[11px] font-bold ${st.badgeClass}`}>
-                      {st.shortLabel}
-                    </span>
-                  </div>
 
-                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-600 dark:text-zinc-400">
-                    <span className="inline-flex items-center gap-1 rounded-md bg-zinc-100 px-2 py-0.5 font-medium dark:bg-zinc-800">
-                      <MapPin className="h-3 w-3 text-[#F39211]" />
-                      {[c.city, c.country].filter(Boolean).join(', ')}
-                    </span>
-                    {c.includesInstallation && (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-indigo-50 px-2 py-0.5 font-semibold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
-                        <Wrench className="h-3 w-3" /> Montajlı
-                      </span>
+                    {lost && c.rejectionReason && (
+                      <p className="mt-2 line-clamp-1 rounded-lg bg-rose-50 px-2 py-1 text-[11px] text-rose-800 dark:bg-rose-950/50 dark:text-rose-200">
+                        <span className="font-bold">{stageDef.shortLabel}:</span> {c.rejectionReason}
+                      </p>
                     )}
-                    {openTaskCount > 0 && (
-                      <span className="rounded-md bg-amber-50 px-2 py-0.5 font-semibold text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
-                        {openTaskCount} görev
-                      </span>
-                    )}
-                  </div>
 
-                  <p className="mt-2 truncate text-[11px] text-zinc-500">
-                    {PRODUCT_GROUP_LABELS[c.productGroup]} {owner ? `· ${owner.fullName.split(' ')[0]}` : ''}
-                  </p>
-                </button>
+                    <p className="mt-2 truncate text-[11px] text-zinc-500">
+                      {PRODUCT_GROUP_LABELS[c.productGroup]}{' '}
+                      {owner ? `· ${owner.fullName.split(' ')[0]}` : ''}
+                    </p>
+                  </button>
+                </div>
 
                 <div className="mt-3 flex items-center justify-between gap-2 border-t border-zinc-100 pt-3 dark:border-zinc-800">
                   <a
@@ -248,6 +380,18 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
             );
           })}
         </div>
+      )}
+
+      {lossTarget && (
+        <LossReasonModal
+          open
+          companyName={lossTarget.customer.companyName}
+          currentStage={lossTarget.customer.stage}
+          initialLossType={lossTarget.lossType}
+          initialReason={lossTarget.customer.rejectionReason}
+          onClose={() => setLossTarget(null)}
+          onConfirm={handleLossConfirm}
+        />
       )}
     </div>
   );

@@ -1,0 +1,227 @@
+import {
+  ArrowRight,
+  BellPlus,
+  Check,
+  Edit3,
+  RotateCcw,
+  Wrench,
+  X,
+  XCircle,
+} from 'lucide-react';
+import { getStageDef } from '@/domain/constants';
+import {
+  getActivePipelineStages,
+  getNextActiveStage,
+  getReopenStageForLost,
+  getStageStepIndex,
+  isLostStage,
+} from '@/domain/stages';
+import type { Customer, CustomerStage } from '@/types/crm';
+
+interface StagePipelineBarProps {
+  customer: Customer;
+  writable: boolean;
+  showFollowUpPrompt: boolean;
+  onSelectStage: (stage: CustomerStage) => void;
+  onOpenLossModal: () => void;
+  onToggleInstallation: () => void;
+  onAddFollowUpTask: () => void;
+  onDismissFollowUpPrompt: () => void;
+}
+
+export function StagePipelineBar({
+  customer,
+  writable,
+  showFollowUpPrompt,
+  onSelectStage,
+  onOpenLossModal,
+  onToggleInstallation,
+  onAddFollowUpTask,
+  onDismissFollowUpPrompt,
+}: StagePipelineBarProps) {
+  const activeStages = getActivePipelineStages(customer.includesInstallation);
+  const lost = isLostStage(customer.stage);
+  const currentIndex = getStageStepIndex(customer.stage, customer.includesInstallation);
+  const nextStage = getNextActiveStage(customer.stage, customer.includesInstallation);
+  const currentDef = getStageDef(customer.stage);
+
+  return (
+    <div className="space-y-3 border-t border-zinc-100 pt-3.5 dark:border-zinc-800">
+      {/* Header Row: Current Status + Primary Actions */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+            Müşteri Süreci
+          </span>
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-0.5 text-[11px] font-bold ${currentDef.badgeClass}`}
+          >
+            <span
+              className="h-1.5 w-1.5 rounded-full"
+              style={{ backgroundColor: currentDef.dotColor }}
+            />
+            {currentDef.label}
+          </span>
+          {!lost && currentIndex >= 0 && (
+            <span className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+              Adım {currentIndex + 1} / {activeStages.length}
+            </span>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            disabled={!writable}
+            onClick={onToggleInstallation}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition disabled:opacity-50 ${
+              customer.includesInstallation
+                ? 'border-indigo-500 bg-indigo-50 text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200'
+                : 'border-zinc-200 text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800'
+            }`}
+          >
+            <Wrench className="h-3.5 w-3.5" />
+            {customer.includesInstallation ? 'Montaj Dahil' : 'Montaj Ekle'}
+          </button>
+
+          {writable && !lost && nextStage && (
+            <button
+              type="button"
+              onClick={() => onSelectStage(nextStage.id)}
+              className="kcrm-orange-btn inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs shadow-xs"
+            >
+              <span>Sonraki: {nextStage.shortLabel}</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          )}
+
+          {writable && !lost && (
+            <button
+              type="button"
+              onClick={onOpenLossModal}
+              className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1.5 text-xs font-bold text-rose-800 transition hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-200 dark:hover:bg-rose-950"
+            >
+              <XCircle className="h-3.5 w-3.5" />
+              Kaybedildi
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Lost Banner (shown when stage is lost_customer, lost_quote, or legacy rejected) */}
+      {lost && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50/90 px-3.5 py-2.5 dark:border-rose-900 dark:bg-rose-950/40">
+          <div className="min-w-0 space-y-0.5">
+            <p className="text-xs font-bold text-rose-900 dark:text-rose-200">
+              {currentDef.label}
+            </p>
+            <p className="text-xs text-rose-800/90 dark:text-rose-300">
+              {customer.rejectionReason
+                ? `Neden: ${customer.rejectionReason}`
+                : 'Kayıp nedeni henüz eklenmedi.'}
+            </p>
+          </div>
+          {writable && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={onOpenLossModal}
+                className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-rose-800 hover:bg-rose-50 dark:border-rose-800 dark:bg-zinc-900 dark:text-rose-200"
+              >
+                <Edit3 className="h-3.5 w-3.5" />
+                Nedeni Düzenle
+              </button>
+              <button
+                type="button"
+                onClick={() => onSelectStage(getReopenStageForLost(customer.stage))}
+                className="inline-flex items-center gap-1 rounded-lg bg-[#1D1D1D] px-3 py-1.5 text-xs font-bold text-[#F39211] hover:bg-zinc-800 dark:bg-[#F39211] dark:text-[#1D1D1D]"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Süreci Yeniden Aç
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Horizontal Visual Stepper (Active Path Only) */}
+      <nav
+        aria-label="Müşteri süreç ilerleme çubuğu"
+        className="overflow-x-auto pb-1"
+      >
+        <ol className="flex min-w-max items-center gap-1 sm:w-full sm:min-w-0">
+          {activeStages.map((st, idx) => {
+            const isCurrent = !lost && customer.stage === st.id;
+            const isPast = !lost && currentIndex > idx;
+            return (
+              <li key={st.id} className="flex flex-1 items-center">
+                <button
+                  type="button"
+                  disabled={!writable}
+                  aria-current={isCurrent ? 'step' : undefined}
+                  onClick={() => onSelectStage(st.id)}
+                  className={`group flex w-full items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-bold whitespace-nowrap transition focus-visible:outline-2 focus-visible:outline-[#F39211] disabled:cursor-default ${
+                    isCurrent
+                      ? 'border-[#F39211] bg-[#1D1D1D] text-[#F39211] shadow-xs dark:bg-[#F39211] dark:text-[#1D1D1D]'
+                      : isPast
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-900 hover:border-emerald-400 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200'
+                        : 'border-zinc-200 bg-zinc-50 text-zinc-600 hover:border-zinc-300 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900/60 dark:text-zinc-400 dark:hover:bg-zinc-800'
+                  }`}
+                >
+                  <span
+                    className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-extrabold ${
+                      isCurrent
+                        ? 'bg-[#F39211] text-[#1D1D1D] dark:bg-[#1D1D1D] dark:text-[#F39211]'
+                        : isPast
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-zinc-200 text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200'
+                    }`}
+                  >
+                    {isPast ? <Check className="h-2.5 w-2.5 stroke-[3]" /> : idx + 1}
+                  </span>
+                  <span className="hidden xl:inline">{st.label}</span>
+                  <span className="xl:hidden">{st.shortLabel}</span>
+                </button>
+                {idx < activeStages.length - 1 && (
+                  <div
+                    aria-hidden="true"
+                    className={`mx-0.5 hidden h-0.5 w-2 shrink-0 rounded-full sm:block ${
+                      isPast ? 'bg-emerald-400 dark:bg-emerald-700' : 'bg-zinc-200 dark:bg-zinc-800'
+                    }`}
+                  />
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      </nav>
+
+      {/* 3-Day Quote Follow-Up Suggestion Banner */}
+      {showFollowUpPrompt && writable && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 dark:border-amber-800 dark:bg-amber-950/40">
+          <div className="flex items-center gap-2 text-xs font-semibold text-amber-950 dark:text-amber-100">
+            <BellPlus className="h-4 w-4 shrink-0 text-[#F39211]" />
+            <span>Teklif gönderildi. 3 gün sonraya otomatik takip görevi ekleyelim mi?</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={onAddFollowUpTask}
+              className="kcrm-orange-btn rounded-lg px-3 py-1.5 text-xs"
+            >
+              + 3 Gün Takip Ekle
+            </button>
+            <button
+              type="button"
+              aria-label="Takip önerisini kapat"
+              onClick={onDismissFollowUpPrompt}
+              className="rounded-lg p-1 text-amber-900/70 hover:bg-amber-200/50 dark:text-amber-200"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

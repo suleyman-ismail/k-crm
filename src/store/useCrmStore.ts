@@ -20,6 +20,8 @@ import type {
   WorkspaceItem,
 } from '@/types/crm';
 import { crmApi, getConfiguredApiUrl, getStoredToken } from '@/data/apiClient';
+import { getStageDef } from '@/domain/constants';
+import { buildFollowUpDueDate } from '@/domain/stages';
 import {
   clearCachedSnapshot,
   clearMutationQueue,
@@ -40,6 +42,13 @@ export interface ToastNotice {
   id: string;
   kind: 'success' | 'error' | 'info';
   message: string;
+  actionLabel?: string;
+  onAction?: () => void;
+}
+
+export interface StageUpdateOptions {
+  skipUndo?: boolean;
+  suggestFollowUpToast?: boolean;
 }
 
 interface CrmStoreState {
@@ -76,7 +85,11 @@ interface CrmStoreState {
   backupStatus: BackupStatus;
   vapidPublicKey: string;
 
-  pushToast: (kind: ToastNotice['kind'], message: string) => void;
+  pushToast: (
+    kind: ToastNotice['kind'],
+    message: string,
+    opts?: { actionLabel?: string; onAction?: () => void; durationMs?: number },
+  ) => void;
   dismissToast: (id: string) => void;
   setOnlineStatus: (online: boolean) => void;
   toggleDarkMode: () => void;
@@ -122,7 +135,12 @@ interface CrmStoreState {
     input: Omit<Customer, 'id' | 'driveFolderId' | 'driveFolderUrl' | 'createdBy' | 'createdAt' | 'updatedAt'>,
   ) => Promise<Customer>;
   updateCustomer: (id: string, input: Partial<Customer>) => Promise<void>;
-  updateCustomerStage: (id: string, stage: CustomerStage, rejectionReason?: string) => Promise<void>;
+  updateCustomerStage: (
+    id: string,
+    stage: CustomerStage,
+    rejectionReason?: string,
+    opts?: StageUpdateOptions,
+  ) => Promise<void>;
   deleteCustomer: (id: string) => Promise<void>;
 
   saveWorkspaceItem: (
@@ -371,12 +389,24 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
     backupStatus: EMPTY_BACKUP_STATUS,
     vapidPublicKey: '',
 
-    pushToast: (kind, message) => {
+    pushToast: (kind, message, opts) => {
       const id = secureUid('tst');
-      set((s) => ({ toasts: [...s.toasts.slice(-3), { id, kind, message }] }));
+      const duration = opts?.durationMs ?? (opts?.actionLabel ? 5500 : 3600);
+      set((s) => ({
+        toasts: [
+          ...s.toasts.slice(-3),
+          {
+            id,
+            kind,
+            message,
+            actionLabel: opts?.actionLabel,
+            onAction: opts?.onAction,
+          },
+        ],
+      }));
       setTimeout(() => {
         set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
-      }, 3600);
+      }, duration);
     },
 
     dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
@@ -769,18 +799,86 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
       }
     },
 
-    updateCustomerStage: async (id, stage, rejectionReason = '') => {
+    updateCustomerStage: async (id, stage, rejectionReason = '', opts) => {
+      const prevCustomer = get().customers.find((c) => c.id === id);
+      const prevStage = prevCustomer?.stage;
+      const prevReason = prevCustomer?.rejectionReason ?? '';
+      const companyName = prevCustomer?.companyName ?? 'Müşteri';
       const now = new Date().toISOString();
+      const stageLabel = getStageDef(stage).label;
+
       set((s) => ({
         customers: s.customers.map((c) =>
-          c.id === id ? { ...c, stage, rejectionReason, updatedAt: now } : c,
+          c.id === id
+            ? {
+                ...c,
+                stage,
+                rejectionReason,
+                includesInstallation: stage === 'in_installation' ? true : c.includesInstallation,
+                updatedAt: now,
+              }
+            : c,
         ),
       }));
-      get().pushToast('success', 'Müşteri aşaması güncellendi.');
+
+      if (!opts?.skipUndo && prevStage && (prevStage !== stage || prevReason !== rejectionReason)) {
+        get().pushToast('success', `${companyName} → ${stageLabel}`, {
+          actionLabel: 'Geri Al',
+          durationMs: 5500,
+          onAction: () => {
+            void get().updateCustomerStage(id, prevStage, prevReason, { skipUndo: true });
+          },
+        });
+      } else if (opts?.skipUndo) {
+        get().pushToast('info', `${companyName} aşaması geri alındı (${stageLabel}).`);
+      } else {
+        get().pushToast('success', `${companyName} → ${stageLabel}`);
+      }
+
+      if (
+        opts?.suggestFollowUpToast &&
+        !opts?.skipUndo &&
+        stage === 'quote_sent' &&
+        prevStage !== 'quote_sent'
+      ) {
+        const assignee = prevCustomer?.assignedTo || get().user?.id || '';
+        get().pushToast('info', `${companyName}: 3 gün sonraya teklif takibi eklensin mi?`, {
+          actionLabel: '+ Takip Ekle',
+          durationMs: 7000,
+          onAction: () => {
+            void get().saveTask({
+              customerId: id,
+              title: `Teklif takibi — ${companyName}`,
+              notes: 'Gönderilen teklif sonrası 3. gün müşteri geri dönüş kontrolü.',
+              dueAt: buildFollowUpDueDate(new Date(), 3),
+              assignedTo: assignee,
+              notifyUsers: assignee ? [assignee] : [],
+            });
+          },
+        });
+      }
 
       if (getConfiguredApiUrl()) {
         enqueueRemoteMutation('updateCustomerStage', { id, stage, rejectionReason });
+        if (stage === 'in_installation' && prevCustomer && !prevCustomer.includesInstallation) {
+          enqueueRemoteMutation('updateCustomer', {
+            id,
+            companyName: prevCustomer.companyName,
+            contactName: prevCustomer.contactName,
+            phone: prevCustomer.phone,
+            email: prevCustomer.email,
+            country: prevCustomer.country,
+            city: prevCustomer.city,
+            address: prevCustomer.address,
+            productGroup: prevCustomer.productGroup,
+            includesInstallation: true,
+            assignedTo: prevCustomer.assignedTo,
+          });
+        }
       } else {
+        if (stage === 'in_installation' && prevCustomer && !prevCustomer.includesInstallation) {
+          await crmApi.updateCustomer(id, { includesInstallation: true });
+        }
         await crmApi.updateCustomerStage(id, stage, rejectionReason);
         await get().hydrate(true);
       }

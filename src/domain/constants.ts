@@ -9,7 +9,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.2.0';
+export const APP_VERSION = '1.3.0';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
   { value: 'm²', label: 'm²' },
@@ -51,6 +51,17 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.3.0',
+    releasedAt: '2026-12-21',
+    title: 'K CRM v1.3.0 — İlerleme Çubuğu, Pano Görünümü & Kayıp Analizi',
+    highlights: [
+      'Müşteri profilinde görsel ilerleme çubuğu, tek tık "Sonraki Adım" düğmesi ve ayrı Kaybedildi akışı',
+      'Kaybedilen Müşteri ve Kaybedilen Teklif ayrımı, hazır kayıp nedenleri ve panoda otomatik kayıp özeti',
+      'Müşteriler ekranında sürükle-bırak Pano (sütunlu) görünüm ve listeden tek tıkla evre değiştirme menüsü',
+      'Evre değişikliklerinde 5 saniyelik "Geri Al" şeridi ve Teklif Gönderildi aşamasında 3 günlük takip görevi önerisi',
+    ],
+  },
   {
     version: '1.2.0',
     releasedAt: '2026-12-21',
@@ -97,6 +108,8 @@ export interface StageDefinition {
   badgeClass: string;
   dotColor: string;
   optionalInstallation?: boolean;
+  isLost?: boolean;
+  legacy?: boolean;
 }
 
 export const STAGE_DEFINITIONS: StageDefinition[] = [
@@ -129,13 +142,6 @@ export const STAGE_DEFINITIONS: StageDefinition[] = [
     dotColor: '#059669',
   },
   {
-    id: 'rejected',
-    label: 'Reddedildi',
-    shortLabel: 'Red',
-    badgeClass: 'bg-rose-100 text-rose-900 dark:bg-rose-950 dark:text-rose-200',
-    dotColor: '#E11D48',
-  },
-  {
     id: 'in_production',
     label: 'Üretimde',
     shortLabel: 'Üretim',
@@ -164,6 +170,31 @@ export const STAGE_DEFINITIONS: StageDefinition[] = [
     badgeClass: 'bg-zinc-200 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100',
     dotColor: '#52525B',
   },
+  {
+    id: 'lost_customer',
+    label: 'Kaybedilen Müşteri',
+    shortLabel: 'Kayıp Müşteri',
+    badgeClass: 'bg-rose-100 text-rose-900 dark:bg-rose-950 dark:text-rose-200',
+    dotColor: '#E11D48',
+    isLost: true,
+  },
+  {
+    id: 'lost_quote',
+    label: 'Kaybedilen Teklif',
+    shortLabel: 'Kayıp Teklif',
+    badgeClass: 'bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200',
+    dotColor: '#DC2626',
+    isLost: true,
+  },
+  {
+    id: 'rejected',
+    label: 'Kaybedildi (Eski)',
+    shortLabel: 'Kaybedildi',
+    badgeClass: 'bg-rose-100 text-rose-900 dark:bg-rose-950 dark:text-rose-200',
+    dotColor: '#BE123C',
+    isLost: true,
+    legacy: true,
+  },
 ];
 
 export function getStageDef(stage: CustomerStage): StageDefinition {
@@ -171,7 +202,9 @@ export function getStageDef(stage: CustomerStage): StageDefinition {
 }
 
 export function getVisibleStages(includesInstallation: boolean): StageDefinition[] {
-  return STAGE_DEFINITIONS.filter((s) => !s.optionalInstallation || includesInstallation);
+  return STAGE_DEFINITIONS.filter(
+    (s) => !s.legacy && (!s.optionalInstallation || includesInstallation),
+  );
 }
 
 export const PRODUCT_GROUP_LABELS: Record<ProductGroup, string> = {
