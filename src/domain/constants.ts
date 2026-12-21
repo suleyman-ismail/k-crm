@@ -11,7 +11,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.3.7';
+export const APP_VERSION = '1.3.8';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
   { value: 'm²', label: 'm²' },
@@ -148,6 +148,15 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.3.8',
+    releasedAt: '2026-12-21',
+    title: 'K CRM v1.3.8 — Varsayılan Google Drive Sunucu Bağlantısı Onarımı',
+    highlights: [
+      'Canlı GitHub Pages paketinde eksik kalan varsayılan Google Drive (Apps Script) sunucu bağlantısı geri yüklendi; tüm bilgisayar ve telefonlar otomatik olarak ortak bulut veritabanına bağlanır',
+      'Yeni eklenen müşteriler ve tüm ekip profilleri (Admin, Satış, İzleyici) bütün cihazlarda eşzamanlı görünür',
+    ],
+  },
   {
     version: '1.3.7',
     releasedAt: '2026-12-21',
