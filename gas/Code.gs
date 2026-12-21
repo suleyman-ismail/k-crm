@@ -17,7 +17,7 @@
  *  4. Çıkan Web App URL'sini ve Logger'da görünen VAPID Public Key'i K CRM Ayarları veya GitHub Pages değişkenine girin.
  */
 
-const KCRM_VERSION = '1.3.5';
+const KCRM_VERSION = '1.3.9';
 const ROOT_FOLDER_NAME = 'Kadnar Group';
 const APP_FOLDER_NAME = 'K CRM';
 const DB_SPREADSHEET_NAME = 'K_CRM_Database';
@@ -52,6 +52,7 @@ const DATA_DOMAINS = [
 const ACTION_AFFECTED_DOMAINS = {
   logout: ['sessions'],
   changePassword: ['users', 'sessions'],
+  updateOwnProfile: ['users'],
   createUser: ['users'],
   updateUser: ['users', 'sessions'],
   resetUserPassword: ['users', 'sessions'],
@@ -462,6 +463,8 @@ function dispatchMutation_(ss, actor, action, payload, token) {
       return handleLogout_(ss, token);
     case 'changePassword':
       return handleChangePassword_(ss, actor, payload, token);
+    case 'updateOwnProfile':
+      return handleUpdateOwnProfile_(ss, actor, payload);
     case 'createUser':
       return handleCreateUser_(ss, actor, payload);
     case 'updateUser':
@@ -730,9 +733,30 @@ function handleUpdateUser_(ss, actor, payload) {
       throw new Error('Sistemdeki son aktif Süper Admin hesabı düşürülemez veya dondurulamaz.');
     }
   }
+  const nextFullName = String(payload.fullName != null ? payload.fullName : target.fullName).trim();
+  if (nextFullName.length < 2 || nextFullName.length > 100) {
+    throw new Error('Ad soyad 2 ile 100 karakter arasında olmalıdır.');
+  }
+  const nextUsername = String(payload.username != null ? payload.username : target.username)
+    .trim()
+    .toLowerCase();
+  if (nextUsername.length < 3 || nextUsername.length > 40 || !/^[a-z0-9._-]+$/.test(nextUsername)) {
+    throw new Error('Kullanıcı adı 3-40 karakter olmalı ve sadece harf, rakam, nokta, alt çizgi veya tire içermelidir.');
+  }
+  const usernameConflict = users.find(function (u) {
+    return u.id !== targetId && String(u.username || '').toLowerCase() === nextUsername;
+  });
+  if (usernameConflict) {
+    throw new Error('Bu kullanıcı adı başka bir ekip üyesi tarafından kullanılıyor.');
+  }
+  const nextEmail = String(payload.email != null ? payload.email : target.email).trim();
+  if (nextEmail.length > 120 || (nextEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail))) {
+    throw new Error('Geçerli bir e-posta adresi girin.');
+  }
   const updates = {
-    fullName: String(payload.fullName != null ? payload.fullName : target.fullName),
-    email: String(payload.email != null ? payload.email : target.email),
+    username: nextUsername,
+    fullName: nextFullName,
+    email: nextEmail,
     role: role,
     canViewCosts: role === 'SUPER_ADMIN' || role === 'ADMIN' ? true : Boolean(payload.canViewCosts),
     active: nextActive,
@@ -740,6 +764,46 @@ function handleUpdateUser_(ss, actor, payload) {
   updateRowById_(ss, 'users', targetId, updates);
   if (!nextActive) {
     deleteRowByField_(ss, 'sessions', 'userId', targetId);
+  }
+  return sanitizeUser_(Object.assign({}, target, updates));
+}
+
+function handleUpdateOwnProfile_(ss, actor, payload) {
+  const req = payload || {};
+  const users = readTable_(ss, 'users');
+  const target = users.find(function (u) { return u.id === actor.id; });
+  if (!target) throw new Error('Kullanıcı hesabı bulunamadı.');
+
+  const fullName = String(req.fullName != null ? req.fullName : target.fullName).trim();
+  if (fullName.length < 2 || fullName.length > 100) {
+    throw new Error('Ad soyad 2 ile 100 karakter arasında olmalıdır.');
+  }
+
+  const username = String(req.username != null ? req.username : target.username)
+    .trim()
+    .toLowerCase();
+  if (username.length < 3 || username.length > 40 || !/^[a-z0-9._-]+$/.test(username)) {
+    throw new Error('Kullanıcı adı 3-40 karakter olmalı ve sadece harf, rakam, nokta, alt çizgi veya tire içermelidir.');
+  }
+  const conflict = users.find(function (u) {
+    return u.id !== actor.id && String(u.username || '').toLowerCase() === username;
+  });
+  if (conflict) {
+    throw new Error('Bu kullanıcı adı başka bir ekip üyesi tarafından kullanılıyor.');
+  }
+
+  const email = String(req.email != null ? req.email : target.email).trim();
+  if (email.length > 120 || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+    throw new Error('Geçerli bir e-posta adresi girin.');
+  }
+
+  const updates = {
+    fullName: fullName,
+    username: username,
+    email: email,
+  };
+  if (!updateRowById_(ss, 'users', actor.id, updates)) {
+    throw new Error('Profil güncellenemedi.');
   }
   return sanitizeUser_(Object.assign({}, target, updates));
 }

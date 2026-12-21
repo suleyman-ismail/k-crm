@@ -770,7 +770,7 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
     const pingRes = callDoPost(ctx, { action: 'ping' });
     expect(pingRes.ok).toBe(true);
     expect((pingRes.data as { pong: boolean; version: string }).pong).toBe(true);
-    expect((pingRes.data as { version: string }).version).toBe('1.3.5');
+    expect((pingRes.data as { version: string }).version).toBe('1.3.9');
 
     // Warmup trigger handler works cleanly
     const warmup = (ctx.warmupKCRM as () => { ok: boolean; rev: number })();
@@ -1246,5 +1246,89 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
       customers: Array<{ id: string; tags: string[] }>;
     };
     expect(boot2.customers[0].tags).toEqual(['tag_vip']);
+  });
+
+  it('v1.3.9: updateOwnProfile & updateUser allow editing fullName/username/email while enforcing uniqueness and preventing role escalation', () => {
+    const { ctx } = createGasHarness();
+    const setup = ctx.setupKCRM as (...args: unknown[]) => unknown;
+    setup('admin', 'BossStrong#2026', 'Kadnar Yönetici', 'export@kadnargroup.com');
+
+    const bossLogin = callDoPost(ctx, {
+      action: 'login',
+      payload: { username: 'admin', password: 'BossStrong#2026' },
+    }).data as { token: string; user: { id: string } };
+
+    // Create a second user
+    const created = callDoPost(ctx, {
+      action: 'createUser',
+      token: bossLogin.token,
+      payload: {
+        username: 'ethem',
+        password: 'UserPass#2026',
+        fullName: 'Ethem Narin',
+        email: 'ethem@kadnargroup.com',
+        role: 'SALES',
+        canViewCosts: false,
+      },
+    }).data as { id: string };
+
+    // Boss updates own profile (admin -> suleyman)
+    const ownRes = callDoPost(ctx, {
+      action: 'updateOwnProfile',
+      token: bossLogin.token,
+      payload: {
+        fullName: 'Süleyman',
+        username: 'Suleyman',
+        email: 'suleyman@kadnargroup.com',
+      },
+    });
+    expect(ownRes.ok).toBe(true);
+    expect((ownRes.data as { fullName: string; username: string }).fullName).toBe('Süleyman');
+    expect((ownRes.data as { username: string }).username).toBe('suleyman');
+
+    // Duplicate username must be rejected
+    const dupRes = callDoPost(ctx, {
+      action: 'updateOwnProfile',
+      token: bossLogin.token,
+      payload: { fullName: 'Süleyman', username: 'ethem', email: '' },
+    });
+    expect(dupRes.ok).toBe(false);
+
+    // Non-admin user updates own profile but CANNOT escalate role
+    const salesLogin = callDoPost(ctx, {
+      action: 'login',
+      payload: { username: 'ethem', password: 'UserPass#2026' },
+    }).data as { token: string };
+    const salesOwn = callDoPost(ctx, {
+      action: 'updateOwnProfile',
+      token: salesLogin.token,
+      payload: {
+        fullName: 'Ethem N.',
+        username: 'ethem_n',
+        email: 'ethem.n@kadnargroup.com',
+        role: 'SUPER_ADMIN',
+        canViewCosts: true,
+      },
+    });
+    expect(salesOwn.ok).toBe(true);
+    expect((salesOwn.data as { role: string; canViewCosts: boolean }).role).toBe('SALES');
+    expect((salesOwn.data as { canViewCosts: boolean }).canViewCosts).toBe(false);
+
+    // Admin updates team member's profile via updateUser
+    const adminEdit = callDoPost(ctx, {
+      action: 'updateUser',
+      token: bossLogin.token,
+      payload: {
+        id: created.id,
+        fullName: 'Ethem Narin (İhracat)',
+        username: 'ethem',
+        email: 'ethem@kadnargroup.com',
+      },
+    });
+    expect(adminEdit.ok).toBe(true);
+    expect((adminEdit.data as { fullName: string; username: string }).fullName).toBe(
+      'Ethem Narin (İhracat)',
+    );
+    expect((adminEdit.data as { username: string }).username).toBe('ethem');
   });
 });

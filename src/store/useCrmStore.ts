@@ -122,6 +122,11 @@ interface CrmStoreState {
   login: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
+  updateOwnProfile: (input: {
+    fullName: string;
+    username: string;
+    email: string;
+  }) => Promise<UserProfile>;
 
   createUser: (input: {
     username: string;
@@ -133,6 +138,7 @@ interface CrmStoreState {
   }) => Promise<UserProfile>;
   updateUser: (input: {
     id: string;
+    username?: string;
     fullName?: string;
     email?: string;
     role?: UserRole;
@@ -956,7 +962,18 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
         user: s.user?.id === updated.id ? updated : s.user,
       }));
       persistStateSnapshot(get());
-      get().pushToast('success', 'Kullanıcı yetkileri güncellendi.');
+      get().pushToast('success', 'Kullanıcı bilgileri güncellendi.');
+    },
+
+    updateOwnProfile: async (input) => {
+      const updated = await crmApi.updateOwnProfile(input);
+      set((s) => ({
+        users: s.users.map((u) => (u.id === updated.id ? updated : u)),
+        user: s.user?.id === updated.id ? updated : s.user,
+      }));
+      persistStateSnapshot(get());
+      get().pushToast('success', 'Hesap bilgileriniz güncellendi.');
+      return updated;
     },
 
     resetUserPassword: async (id, newPassword) => {

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   BellRing,
   CheckCircle2,
@@ -13,9 +13,11 @@ import {
   Link2,
   Lock,
   LogOut,
+  Pencil,
   Shield,
   Smartphone,
   Sparkles,
+  UserCog,
   UserPlus,
   X,
 } from 'lucide-react';
@@ -28,7 +30,7 @@ import {
   getConfiguredApiUrl,
   setConfiguredApiUrl,
 } from '@/data/apiClient';
-import { createUserInputSchema } from '@/schemas/crmSchemas';
+import { createUserInputSchema, updateOwnProfileInputSchema } from '@/schemas/crmSchemas';
 import { useCrmStore } from '@/store/useCrmStore';
 import type { UserRole } from '@/types/crm';
 
@@ -73,6 +75,7 @@ export function AdminSettingsView({
   const backupStatus = useCrmStore((s) => s.backupStatus);
   const createUser = useCrmStore((s) => s.createUser);
   const updateUser = useCrmStore((s) => s.updateUser);
+  const updateOwnProfile = useCrmStore((s) => s.updateOwnProfile);
   const resetUserPassword = useCrmStore((s) => s.resetUserPassword);
   const changePassword = useCrmStore((s) => s.changePassword);
   const triggerBackupNow = useCrmStore((s) => s.triggerBackupNow);
@@ -95,6 +98,19 @@ export function AdminSettingsView({
   const [inviteCard, setInviteCard] = useState<PendingInviteCard | null>(null);
   const [showInvitePwd, setShowInvitePwd] = useState(false);
 
+  // Clean modal for editing another team member's profile (Admin / Super Admin)
+  const [editModalUser, setEditModalUser] = useState<{
+    id: string;
+    fullName: string;
+    username: string;
+    email: string;
+  } | null>(null);
+  const [editFullName, setEditFullName] = useState('');
+  const [editUsername, setEditUsername] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const [editErr, setEditErr] = useState('');
+  const [savingEditUser, setSavingEditUser] = useState(false);
+
   // Clean modal for resetting another user's password (replaces window.prompt)
   const [resetModalUser, setResetModalUser] = useState<{
     id: string;
@@ -104,6 +120,19 @@ export function AdminSettingsView({
   const [resetNewPassword, setResetNewPassword] = useState('');
   const [resetErr, setResetErr] = useState('');
   const [resettingPwd, setResettingPwd] = useState(false);
+
+  // Own profile edit form (available to every signed-in user)
+  const [profileFullName, setProfileFullName] = useState(() => user?.fullName ?? '');
+  const [profileUsername, setProfileUsername] = useState(() => user?.username ?? '');
+  const [profileEmail, setProfileEmail] = useState(() => user?.email ?? '');
+  const [profileErr, setProfileErr] = useState('');
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  useEffect(() => {
+    setProfileFullName(user?.fullName ?? '');
+    setProfileUsername(user?.username ?? '');
+    setProfileEmail(user?.email ?? '');
+  }, [user?.id, user?.fullName, user?.username, user?.email]);
 
   // Own password change form (available to every signed-in user)
   const [currentPwd, setCurrentPwd] = useState('');
@@ -186,6 +215,48 @@ export function AdminSettingsView({
     }
   };
 
+  const openEditUserModal = (target: {
+    id: string;
+    fullName: string;
+    username: string;
+    email: string;
+  }) => {
+    setEditModalUser(target);
+    setEditFullName(target.fullName);
+    setEditUsername(target.username);
+    setEditEmail(target.email);
+    setEditErr('');
+  };
+
+  const handleSubmitEditUser = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!editModalUser) return;
+    setEditErr('');
+    const parsed = updateOwnProfileInputSchema.safeParse({
+      fullName: editFullName,
+      username: editUsername.trim().toLowerCase(),
+      email: editEmail,
+    });
+    if (!parsed.success) {
+      setEditErr(parsed.error.issues[0]?.message ?? 'Bilgileri kontrol edin.');
+      return;
+    }
+    setSavingEditUser(true);
+    try {
+      await updateUser({
+        id: editModalUser.id,
+        fullName: parsed.data.fullName,
+        username: parsed.data.username.toLowerCase(),
+        email: parsed.data.email,
+      });
+      setEditModalUser(null);
+    } catch (err) {
+      setEditErr(err instanceof Error ? err.message : 'Profil güncellenemedi.');
+    } finally {
+      setSavingEditUser(false);
+    }
+  };
+
   const handleSubmitResetPwd = async (e: FormEvent) => {
     e.preventDefault();
     if (!resetModalUser) return;
@@ -210,6 +281,32 @@ export function AdminSettingsView({
       setResetErr(err instanceof Error ? err.message : 'Parola sıfırlanamadı.');
     } finally {
       setResettingPwd(false);
+    }
+  };
+
+  const handleSaveOwnProfile = async (e: FormEvent) => {
+    e.preventDefault();
+    setProfileErr('');
+    const parsed = updateOwnProfileInputSchema.safeParse({
+      fullName: profileFullName,
+      username: profileUsername.trim().toLowerCase(),
+      email: profileEmail,
+    });
+    if (!parsed.success) {
+      setProfileErr(parsed.error.issues[0]?.message ?? 'Profil bilgilerini kontrol edin.');
+      return;
+    }
+    setSavingProfile(true);
+    try {
+      await updateOwnProfile({
+        fullName: parsed.data.fullName,
+        username: parsed.data.username.toLowerCase(),
+        email: parsed.data.email,
+      });
+    } catch (err) {
+      setProfileErr(err instanceof Error ? err.message : 'Profil bilgileri güncellenemedi.');
+    } finally {
+      setSavingProfile(false);
     }
   };
 
@@ -301,6 +398,101 @@ export function AdminSettingsView({
           Çıkış Yap
         </button>
       </div>
+
+      {/* Own Account Profile Settings (Available to Every User) */}
+      <section className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="flex items-center gap-2">
+          <UserCog className="h-5 w-5 text-[#F39211]" />
+          <div>
+            <h2 className="text-base font-bold text-zinc-900 dark:text-white">
+              Hesap Bilgilerim
+            </h2>
+            <p className="text-xs text-zinc-500">
+              Uygulamada görünen adınızı, giriş kullanıcı adınızı (@etiket) ve e-posta adresinizi güncelleyin.
+            </p>
+          </div>
+        </div>
+
+        <form onSubmit={handleSaveOwnProfile} className="grid gap-3 sm:grid-cols-3">
+          <div>
+            <label
+              htmlFor="own-profile-fullname"
+              className="mb-1 block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
+            >
+              Ad Soyad
+            </label>
+            <input
+              id="own-profile-fullname"
+              type="text"
+              value={profileFullName}
+              onChange={(e) => setProfileFullName(e.target.value)}
+              placeholder="Örn. Süleyman"
+              required
+              maxLength={100}
+              className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-900 focus:border-[#F39211] focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-white"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="own-profile-username"
+              className="mb-1 block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
+            >
+              Kullanıcı Adı (@etiket)
+            </label>
+            <input
+              id="own-profile-username"
+              type="text"
+              value={profileUsername}
+              onChange={(e) => setProfileUsername(e.target.value)}
+              placeholder="Örn. suleyman"
+              required
+              maxLength={40}
+              autoCapitalize="none"
+              autoCorrect="off"
+              className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-900 focus:border-[#F39211] focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-white"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="own-profile-email"
+              className="mb-1 block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
+            >
+              E-posta
+            </label>
+            <input
+              id="own-profile-email"
+              type="email"
+              value={profileEmail}
+              onChange={(e) => setProfileEmail(e.target.value)}
+              placeholder="ad@kadnargroup.com"
+              maxLength={120}
+              className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-900 focus:border-[#F39211] focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-white"
+            />
+          </div>
+
+          {profileErr && (
+            <p role="alert" className="text-xs font-medium text-rose-600 sm:col-span-3">
+              {profileErr}
+            </p>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-3">
+            <p className="text-[11px] text-zinc-500">
+              Kullanıcı adını değiştirirseniz mevcut oturumunuz açık kalır; sonraki girişte yeni kullanıcı adınızı kullanırsınız.
+            </p>
+            <button
+              type="submit"
+              disabled={savingProfile}
+              aria-label="Hesap bilgilerimi kaydet"
+              className="kcrm-orange-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs disabled:opacity-60"
+            >
+              {savingProfile ? 'Kaydediliyor...' : 'Bilgileri Kaydet'}
+            </button>
+          </div>
+        </form>
+      </section>
 
       {/* Team & Role Management (Admin / Super Admin Only) */}
       {isAdmin && (
@@ -480,6 +672,18 @@ export function AdminSettingsView({
                     <Copy className="h-3.5 w-3.5" />
                     Davet Linki
                   </button>
+
+                  {(u.role !== 'SUPER_ADMIN' || user?.role === 'SUPER_ADMIN') && (
+                    <button
+                      type="button"
+                      onClick={() => openEditUserModal(u)}
+                      aria-label={`${u.fullName} profilini düzenle`}
+                      className="inline-flex items-center gap-1 rounded-lg border border-zinc-300 px-2.5 py-1 text-[11px] font-semibold hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                    >
+                      <Pencil className="h-3.5 w-3.5 text-[#F39211]" />
+                      Düzenle
+                    </button>
+                  )}
 
                   {u.role !== 'SUPER_ADMIN' && (
                     <>
@@ -729,6 +933,92 @@ export function AdminSettingsView({
           </div>
         ))}
       </section>
+
+      {/* Edit Team Member Profile Modal */}
+      <Modal
+        open={Boolean(editModalUser)}
+        onClose={() => setEditModalUser(null)}
+        title={editModalUser ? `${editModalUser.fullName} — Profili Düzenle` : 'Profili Düzenle'}
+        subtitle="Ekip üyesinin görünen adını, kullanıcı adını (@etiket) ve e-posta adresini güncelleyin."
+        maxWidthClass="max-w-md"
+      >
+        <form onSubmit={handleSubmitEditUser} className="space-y-3">
+          <div>
+            <label
+              htmlFor="edit-member-fullname"
+              className="mb-1 block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
+            >
+              Ad Soyad
+            </label>
+            <input
+              id="edit-member-fullname"
+              type="text"
+              required
+              maxLength={100}
+              value={editFullName}
+              onChange={(e) => setEditFullName(e.target.value)}
+              className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs text-zinc-900 focus:border-[#F39211] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="edit-member-username"
+              className="mb-1 block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
+            >
+              Kullanıcı Adı (@etiket)
+            </label>
+            <input
+              id="edit-member-username"
+              type="text"
+              required
+              maxLength={40}
+              autoCapitalize="none"
+              autoCorrect="off"
+              value={editUsername}
+              onChange={(e) => setEditUsername(e.target.value)}
+              className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs text-zinc-900 focus:border-[#F39211] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="edit-member-email"
+              className="mb-1 block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
+            >
+              E-posta
+            </label>
+            <input
+              id="edit-member-email"
+              type="email"
+              maxLength={120}
+              value={editEmail}
+              onChange={(e) => setEditEmail(e.target.value)}
+              className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs text-zinc-900 focus:border-[#F39211] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
+            />
+          </div>
+
+          {editErr && <p role="alert" className="text-xs font-semibold text-rose-600">{editErr}</p>}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setEditModalUser(null)}
+              className="rounded-xl border border-zinc-300 px-4 py-2 text-xs font-semibold text-zinc-700 dark:border-zinc-700 dark:text-zinc-300"
+            >
+              Vazgeç
+            </button>
+            <button
+              type="submit"
+              disabled={savingEditUser}
+              aria-label="Ekip üyesi profilini kaydet"
+              className="kcrm-orange-btn rounded-xl px-4 py-2 text-xs disabled:opacity-60"
+            >
+              {savingEditUser ? 'Kaydediliyor...' : 'Kaydet'}
+            </button>
+          </div>
+        </form>
+      </Modal>
 
       {/* Reset User Password Modal */}
       <Modal

@@ -83,6 +83,17 @@ export const createUserInputSchema = z.object({
   canViewCosts: z.boolean(),
 });
 
+export const updateOwnProfileInputSchema = z.object({
+  fullName: z.string().trim().min(2, 'Ad soyad en az 2 karakter olmalıdır').max(100),
+  username: z
+    .string()
+    .trim()
+    .min(3, 'Kullanıcı adı en az 3 karakter olmalıdır')
+    .max(40, 'Kullanıcı adı en fazla 40 karakter olabilir')
+    .regex(/^[a-zA-Z0-9._-]+$/, 'Kullanıcı adında sadece harf, rakam, nokta, alt çizgi ve tire kullanılabilir'),
+  email: z.string().trim().email('Geçerli e-posta adresi girin').max(120).or(z.literal('')),
+});
+
 export const customerInputSchema = z.object({
   companyName: z.string().trim().min(2, 'Firma veya müşteri adı gereklidir').max(160),
   contactName: z.string().trim().max(120).default(''),

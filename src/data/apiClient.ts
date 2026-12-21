@@ -464,6 +464,7 @@ export const crmApi = {
 
   async updateUser(input: {
     id: string;
+    username?: string;
     fullName?: string;
     email?: string;
     role?: UserRole;
@@ -497,16 +498,77 @@ export const crmApi = {
         throw new Error('Sistemdeki son aktif Süper Admin hesabı düşürülemez veya dondurulamaz.');
       }
     }
+    const nextUsername = (input.username ?? prev.username).trim().toLowerCase();
+    if (nextUsername.length < 3 || nextUsername.length > 40 || !/^[a-z0-9._-]+$/.test(nextUsername)) {
+      throw new Error(
+        'Kullanıcı adı 3-40 karakter olmalı ve sadece harf, rakam, nokta, alt çizgi veya tire içermelidir.',
+      );
+    }
+    if (db.users.some((u) => u.id !== prev.id && u.username.toLowerCase() === nextUsername)) {
+      throw new Error('Bu kullanıcı adı başka bir ekip üyesi tarafından kullanılıyor.');
+    }
+    const nextFullName = (input.fullName ?? prev.fullName).trim();
+    if (nextFullName.length < 2 || nextFullName.length > 100) {
+      throw new Error('Ad soyad 2 ile 100 karakter arasında olmalıdır.');
+    }
     const updated: LocalUserRecord = {
       ...prev,
-      fullName: input.fullName ?? prev.fullName,
-      email: input.email ?? prev.email,
+      username: nextUsername,
+      fullName: nextFullName,
+      email: (input.email ?? prev.email).trim(),
       role: nextRole,
       canViewCosts:
         nextRole === 'SUPER_ADMIN' || nextRole === 'ADMIN'
           ? true
           : (input.canViewCosts ?? prev.canViewCosts),
       active: nextActive,
+    };
+    db.users[idx] = updated;
+    writeLocalDb(db);
+    return stripUserSecrets(updated);
+  },
+
+  async updateOwnProfile(input: {
+    fullName: string;
+    username: string;
+    email: string;
+  }): Promise<UserProfile> {
+    const normalized = {
+      fullName: input.fullName.trim(),
+      username: input.username.trim().toLowerCase(),
+      email: input.email.trim(),
+    };
+    if (getConfiguredApiUrl()) {
+      return postGas<UserProfile>('updateOwnProfile', normalized);
+    }
+    const db = readLocalDb();
+    const actor = getLocalActor(db);
+    if (normalized.fullName.length < 2 || normalized.fullName.length > 100) {
+      throw new Error('Ad soyad 2 ile 100 karakter arasında olmalıdır.');
+    }
+    if (
+      normalized.username.length < 3 ||
+      normalized.username.length > 40 ||
+      !/^[a-z0-9._-]+$/.test(normalized.username)
+    ) {
+      throw new Error(
+        'Kullanıcı adı 3-40 karakter olmalı ve sadece harf, rakam, nokta, alt çizgi veya tire içermelidir.',
+      );
+    }
+    if (
+      db.users.some(
+        (u) => u.id !== actor.id && u.username.toLowerCase() === normalized.username,
+      )
+    ) {
+      throw new Error('Bu kullanıcı adı başka bir ekip üyesi tarafından kullanılıyor.');
+    }
+    const idx = db.users.findIndex((u) => u.id === actor.id);
+    if (idx === -1) throw new Error('Kullanıcı hesabı bulunamadı.');
+    const updated: LocalUserRecord = {
+      ...db.users[idx],
+      fullName: normalized.fullName,
+      username: normalized.username,
+      email: normalized.email,
     };
     db.users[idx] = updated;
     writeLocalDb(db);
