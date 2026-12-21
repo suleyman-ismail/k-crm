@@ -1,0 +1,150 @@
+import { z } from 'zod';
+
+export const userRoleSchema = z.enum(['SUPER_ADMIN', 'ADMIN', 'SALES', 'VIEWER']);
+
+export const customerStageSchema = z.enum([
+  'new_lead',
+  'quote_preparing',
+  'quote_sent',
+  'accepted',
+  'rejected',
+  'in_production',
+  'delivered',
+  'in_installation',
+  'completed',
+]);
+
+export const productGroupSchema = z.enum([
+  'prefab_materials',
+  'light_steel',
+  'flatpack_container',
+  'steel_hangar',
+  'workforce_camp',
+  'other',
+]);
+
+export const cardColorSchema = z.enum(['white', 'amber', 'sand', 'sage', 'ice', 'coral']);
+
+export const workspaceBucketSchema = z.enum(['note', 'client_file', 'our_doc']);
+
+export const currencyCodeSchema = z.enum(['EUR', 'USD', 'TRY']);
+
+export const incotermsSchema = z.enum(['EXW', 'FOB', 'CIF', 'DAP', 'DDP']);
+
+export const calendarEventTypeSchema = z.enum([
+  'shipment',
+  'meeting',
+  'installation',
+  'team_meeting',
+  'payment',
+]);
+
+export const loginInputSchema = z.object({
+  username: z.string().trim().min(2, 'Kullanıcı adı en az 2 karakter olmalıdır').max(64),
+  password: z.string().min(4, 'Parola en az 4 karakter olmalıdır').max(128),
+});
+
+export const createUserInputSchema = z.object({
+  username: z
+    .string()
+    .trim()
+    .min(3, 'Kullanıcı adı en az 3 karakter olmalıdır')
+    .max(40)
+    .regex(/^[a-zA-Z0-9._-]+$/, 'Sadece harf, rakam, nokta, alt çizgi ve tire kullanılabilir'),
+  password: z.string().min(6, 'Parola en az 6 karakter olmalıdır').max(128),
+  fullName: z.string().trim().min(2, 'Ad soyad gereklidir').max(100),
+  email: z.string().trim().email('Geçerli e-posta adresi girin').or(z.literal('')),
+  role: userRoleSchema,
+  canViewCosts: z.boolean(),
+});
+
+export const customerInputSchema = z.object({
+  companyName: z.string().trim().min(2, 'Firma veya müşteri adı gereklidir').max(160),
+  contactName: z.string().trim().max(120).default(''),
+  phone: z.string().trim().min(5, 'Geçerli bir telefon numarası girin').max(40),
+  email: z.string().trim().email('Geçerli e-posta girin').or(z.literal('')).default(''),
+  country: z.string().trim().min(2, 'Ülke gereklidir').max(80),
+  city: z.string().trim().max(80).default(''),
+  address: z.string().trim().max(400).default(''),
+  productGroup: productGroupSchema.default('prefab_materials'),
+  stage: customerStageSchema.default('new_lead'),
+  rejectionReason: z.string().trim().max(300).default(''),
+  includesInstallation: z.boolean().default(false),
+  assignedTo: z.string().trim().default(''),
+});
+
+export const workspaceItemInputSchema = z.object({
+  id: z.string().optional(),
+  customerId: z.string().min(1),
+  bucket: workspaceBucketSchema,
+  title: z.string().trim().min(1, 'Başlık gereklidir').max(200),
+  content: z.string().max(10000).default(''),
+  color: cardColorSchema.default('white'),
+  pinned: z.boolean().default(false),
+  fileName: z.string().max(260).default(''),
+  mimeType: z.string().max(120).default(''),
+  fileSize: z.number().nonnegative().default(0),
+  driveFileId: z.string().default(''),
+  driveUrl: z.string().default(''),
+  previewDataUrl: z.string().optional(),
+  versionLabel: z.string().max(24).default(''),
+});
+
+export const pricingItemInputSchema = z.object({
+  id: z.string().optional(),
+  customerId: z.string().min(1),
+  itemName: z.string().trim().min(1, 'Kalem adı gereklidir').max(200),
+  unit: z.string().trim().min(1).max(32).default('m²'),
+  quantity: z.number().positive('Miktar sıfırdan büyük olmalıdır'),
+  supplierName: z.string().trim().max(160).optional(),
+  costPrice: z.number().nonnegative().optional(),
+  costCurrency: currencyCodeSchema.optional(),
+  sellPrice: z.number().nonnegative(),
+  sellCurrency: currencyCodeSchema.default('EUR'),
+  fxUsdToEur: z.number().positive().default(0.92),
+  fxTryToEur: z.number().positive().default(0.027),
+  notes: z.string().max(500).default(''),
+});
+
+export const taskInputSchema = z.object({
+  id: z.string().optional(),
+  customerId: z.string().min(1),
+  title: z.string().trim().min(1, 'Görev başlığı gereklidir').max(220),
+  notes: z.string().max(1000).default(''),
+  dueAt: z.string().default(''),
+  assignedTo: z.string().default(''),
+  notifyUsers: z.array(z.string()).default([]),
+});
+
+export const calendarEventInputSchema = z.object({
+  id: z.string().optional(),
+  title: z.string().trim().min(2, 'Etkinlik başlığı gereklidir').max(180),
+  type: calendarEventTypeSchema,
+  customerId: z.string().default(''),
+  startAt: z.string().min(1, 'Başlangıç tarih ve saati gereklidir'),
+  endAt: z.string().default(''),
+  description: z.string().max(2000).default(''),
+  visibleTo: z.array(z.string()).min(1, 'En az bir kişi veya Tüm Ekip seçilmelidir'),
+  notifyEmail: z.boolean().default(true),
+});
+
+export const journalDecisionSchema = z.object({
+  id: z.string().min(1),
+  text: z.string().trim().min(1).max(500),
+  ownerId: z.string().default(''),
+  dueDate: z.string().default(''),
+  status: z.enum(['open', 'in_progress', 'done']).default('open'),
+});
+
+export const journalEntryInputSchema = z.object({
+  id: z.string().optional(),
+  date: z.string().min(1, 'Tarih gereklidir'),
+  title: z.string().trim().min(2, 'Toplantı veya karar başlığı gereklidir').max(200),
+  attendees: z.array(z.string()).default([]),
+  summary: z.string().max(5000).default(''),
+  decisions: z.array(journalDecisionSchema).default([]),
+  isMilestone: z.boolean().default(false),
+  milestoneTag: z.string().max(80).default(''),
+  pinned: z.boolean().default(false),
+  color: cardColorSchema.default('white'),
+});

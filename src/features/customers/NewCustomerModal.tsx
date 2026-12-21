@@ -1,0 +1,305 @@
+import { useState, type FormEvent } from 'react';
+import { Modal } from '@/components/ui/Modal/Modal';
+import {
+  EXPORT_COUNTRIES,
+  PRODUCT_GROUP_LABELS,
+  getVisibleStages,
+} from '@/domain/constants';
+import { customerInputSchema } from '@/schemas/crmSchemas';
+import { useCrmStore } from '@/store/useCrmStore';
+import type { Customer, CustomerStage, ProductGroup } from '@/types/crm';
+
+interface NewCustomerModalProps {
+  open: boolean;
+  onClose: () => void;
+  editingCustomer?: Customer | null;
+}
+
+export function NewCustomerModal({ open, onClose, editingCustomer }: NewCustomerModalProps) {
+  const createCustomer = useCrmStore((s) => s.createCustomer);
+  const updateCustomer = useCrmStore((s) => s.updateCustomer);
+  const openCustomer = useCrmStore((s) => s.openCustomer);
+  const users = useCrmStore((s) => s.users);
+  const currentUser = useCrmStore((s) => s.user);
+
+  const [companyName, setCompanyName] = useState(editingCustomer?.companyName ?? '');
+  const [contactName, setContactName] = useState(editingCustomer?.contactName ?? '');
+  const [phone, setPhone] = useState(editingCustomer?.phone ?? '');
+  const [email, setEmail] = useState(editingCustomer?.email ?? '');
+  const [country, setCountry] = useState(editingCustomer?.country ?? 'Almanya');
+  const [city, setCity] = useState(editingCustomer?.city ?? '');
+  const [address, setAddress] = useState(editingCustomer?.address ?? '');
+  const [productGroup, setProductGroup] = useState<ProductGroup>(
+    editingCustomer?.productGroup ?? 'prefab_materials',
+  );
+  const [stage, setStage] = useState<CustomerStage>(editingCustomer?.stage ?? 'new_lead');
+  const [includesInstallation, setIncludesInstallation] = useState(
+    editingCustomer?.includesInstallation ?? false,
+  );
+  const [assignedTo, setAssignedTo] = useState(
+    editingCustomer?.assignedTo ?? currentUser?.id ?? '',
+  );
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+    const parsed = customerInputSchema.safeParse({
+      companyName,
+      contactName,
+      phone,
+      email,
+      country,
+      city,
+      address,
+      productGroup,
+      stage,
+      rejectionReason: editingCustomer?.rejectionReason ?? '',
+      includesInstallation,
+      assignedTo,
+    });
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? 'Lütfen zorunlu alanları kontrol edin.');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      if (editingCustomer) {
+        await updateCustomer(editingCustomer.id, parsed.data);
+        onClose();
+      } else {
+        const created = await createCustomer(parsed.data);
+        setCompanyName('');
+        setContactName('');
+        setPhone('');
+        setEmail('');
+        setCity('');
+        setAddress('');
+        setIncludesInstallation(false);
+        onClose();
+        openCustomer(created.id);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Müşteri kaydedilemedi.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={editingCustomer ? 'Müşteri Profilini Düzenle' : 'Yeni Müşteri Ekle'}
+      subtitle="Eklediğinizde ekip arkadaşlarınıza otomatik bildirim gider."
+      maxWidthClass="max-w-2xl"
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label htmlFor="cus-company" className="mb-1 block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+              Müşteri / Firma Adı *
+            </label>
+            <input
+              id="cus-company"
+              type="text"
+              required
+              value={companyName}
+              onChange={(e) => setCompanyName(e.target.value)}
+              placeholder="Örn. Bauhaus Modular GmbH"
+              className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-[#F39211] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="cus-contact" className="mb-1 block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+              Yetkili Kişi
+            </label>
+            <input
+              id="cus-contact"
+              type="text"
+              value={contactName}
+              onChange={(e) => setContactName(e.target.value)}
+              placeholder="Örn. Lukas Weber"
+              className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-[#F39211] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="cus-phone" className="mb-1 block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+              Telefon / WhatsApp * (Ülke kodu ile)
+            </label>
+            <input
+              id="cus-phone"
+              type="tel"
+              required
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="+49 170 123 4567"
+              className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-[#F39211] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="cus-email" className="mb-1 block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+              E-posta Adresi
+            </label>
+            <input
+              id="cus-email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="procurement@company.de"
+              className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-[#F39211] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="cus-country" className="mb-1 block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+              Ülke *
+            </label>
+            <input
+              id="cus-country"
+              list="export-countries-list"
+              required
+              value={country}
+              onChange={(e) => setCountry(e.target.value)}
+              className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-[#F39211] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
+            />
+            <datalist id="export-countries-list">
+              {EXPORT_COUNTRIES.map((c) => (
+                <option key={c} value={c} />
+              ))}
+            </datalist>
+          </div>
+
+          <div>
+            <label htmlFor="cus-city" className="mb-1 block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+              Şehir
+            </label>
+            <input
+              id="cus-city"
+              type="text"
+              value={city}
+              onChange={(e) => setCity(e.target.value)}
+              placeholder="Örn. Münih / Sofya"
+              className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-[#F39211] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label htmlFor="cus-address" className="mb-1 block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+            Tam Adres
+          </label>
+          <textarea
+            id="cus-address"
+            rows={2}
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+            placeholder="Cadde, sanayi bölgesi, posta kodu veya şantiye teslim adresi"
+            className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-[#F39211] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
+          />
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div>
+            <label htmlFor="cus-product" className="mb-1 block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+              Ürün Grubu
+            </label>
+            <select
+              id="cus-product"
+              value={productGroup}
+              onChange={(e) => setProductGroup(e.target.value as ProductGroup)}
+              className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-[#F39211] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
+            >
+              {Object.entries(PRODUCT_GROUP_LABELS).map(([k, label]) => (
+                <option key={k} value={k}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="cus-stage" className="mb-1 block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+              Müşteri Durumu
+            </label>
+            <select
+              id="cus-stage"
+              value={stage}
+              onChange={(e) => setStage(e.target.value as CustomerStage)}
+              className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-[#F39211] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
+            >
+              {getVisibleStages(includesInstallation).map((st) => (
+                <option key={st.id} value={st.id}>
+                  {st.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="cus-owner" className="mb-1 block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+              Sorumlu Satışçı
+            </label>
+            <select
+              id="cus-owner"
+              value={assignedTo}
+              onChange={(e) => setAssignedTo(e.target.value)}
+              className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-[#F39211] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
+            >
+              {users.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.fullName}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-3 dark:border-zinc-800 dark:bg-zinc-900">
+          <div>
+            <p className="text-sm font-semibold text-zinc-900 dark:text-white">
+              Montajı biz yapacağız
+            </p>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              Açık olduğunda müşteri sürecinde &quot;Montajda&quot; aşaması otomatik görünür.
+            </p>
+          </div>
+          <input
+            type="checkbox"
+            checked={includesInstallation}
+            onChange={(e) => setIncludesInstallation(e.target.checked)}
+            className="h-5 w-5 accent-[#F39211]"
+          />
+        </label>
+
+        {error && (
+          <div role="alert" className="rounded-xl bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-800 dark:bg-rose-950/60 dark:text-rose-200">
+            {error}
+          </div>
+        )}
+
+        <div className="flex justify-end gap-2 pt-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl border border-zinc-300 px-4 py-2.5 text-sm font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+          >
+            Vazgeç
+          </button>
+          <button
+            type="submit"
+            disabled={saving}
+            className="kcrm-orange-btn rounded-xl px-5 py-2.5 text-sm disabled:opacity-60"
+          >
+            {saving ? 'Kaydediliyor...' : editingCustomer ? 'Değişiklikleri Kaydet' : 'Müşteriyi Kaydet'}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

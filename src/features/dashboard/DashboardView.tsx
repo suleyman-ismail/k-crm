@@ -1,0 +1,330 @@
+import {
+  ArrowUpRight,
+  BookOpenText,
+  CalendarClock,
+  CheckCircle2,
+  FileSpreadsheet,
+  Globe2,
+  Plus,
+  TrendingUp,
+  Users,
+} from 'lucide-react';
+import { CALENDAR_TYPE_META, STAGE_DEFINITIONS } from '@/domain/constants';
+import { calculatePricingSummary, formatMoney } from '@/domain/pricing';
+import { canViewCosts } from '@/domain/permissions';
+import { useCrmStore } from '@/store/useCrmStore';
+
+interface DashboardViewProps {
+  onOpenExcelImport: () => void;
+}
+
+export function DashboardView({ onOpenExcelImport }: DashboardViewProps) {
+  const user = useCrmStore((s) => s.user);
+  const customers = useCrmStore((s) => s.customers);
+  const pricingItems = useCrmStore((s) => s.pricingItems);
+  const tasks = useCrmStore((s) => s.tasks);
+  const calendarEvents = useCrmStore((s) => s.calendarEvents);
+  const managementJournal = useCrmStore((s) => s.managementJournal);
+  const openCustomer = useCrmStore((s) => s.openCustomer);
+  const setActiveTab = useCrmStore((s) => s.setActiveTab);
+  const setNewCustomerModalOpen = useCrmStore((s) => s.setNewCustomerModalOpen);
+
+  const allowCosts = canViewCosts(user);
+
+  const activeDeals = customers.filter(
+    (c) => !['rejected', 'completed'].includes(c.stage),
+  );
+  const wonCustomerIds = new Set(
+    customers
+      .filter((c) => ['accepted', 'in_production', 'delivered', 'in_installation', 'completed'].includes(c.stage))
+      .map((c) => c.id),
+  );
+  const wonSummary = calculatePricingSummary(
+    pricingItems.filter((p) => wonCustomerIds.has(p.customerId)),
+    allowCosts,
+  );
+  const openTasks = tasks.filter((t) => !t.completed);
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const upcomingEvents = [...calendarEvents]
+    .filter((e) => e.startAt >= todayIso)
+    .sort((a, b) => a.startAt.localeCompare(b.startAt))
+    .slice(0, 5);
+
+  const stageCounts = STAGE_DEFINITIONS.map((st) => ({
+    ...st,
+    count: customers.filter((c) => c.stage === st.id).length,
+  }));
+  const maxStageCount = Math.max(1, ...stageCounts.map((s) => s.count));
+
+  const countryMap = new Map<string, number>();
+  for (const c of customers) {
+    countryMap.set(c.country || 'Diğer', (countryMap.get(c.country || 'Diğer') ?? 0) + 1);
+  }
+  const topCountries = [...countryMap.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 6);
+
+  const openDecisions = managementJournal.flatMap((j) =>
+    j.decisions.filter((d) => d.status !== 'done').map((d) => ({ ...d, journalTitle: j.title })),
+  );
+
+  return (
+    <div className="space-y-5">
+      {/* Compact Welcome & Quick Actions */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-extrabold tracking-tight text-zinc-900 dark:text-white sm:text-2xl">
+            Merhaba, {user?.fullName?.split(' ')[0] ?? 'Ekip'}
+          </h1>
+          <p className="text-xs text-zinc-600 dark:text-zinc-400">
+            Kadnar Group B2B İhracat Özeti · {customers.length} kayıtlı müşteri
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpenExcelImport}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 shadow-xs hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+          >
+            <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
+            Excel İçe Aktar
+          </button>
+          <button
+            type="button"
+            onClick={() => setNewCustomerModalOpen(true)}
+            className="kcrm-orange-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs shadow-xs"
+          >
+            <Plus className="h-4 w-4 stroke-[2.5]" />
+            Yeni Müşteri
+          </button>
+        </div>
+      </div>
+
+      {/* KPI Strip */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="flex items-center justify-between text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+            <span>Aktif Süreçler</span>
+            <Users className="h-4 w-4 text-[#F39211]" />
+          </div>
+          <p className="mt-2 text-2xl font-extrabold text-zinc-900 dark:text-white">
+            {activeDeals.length}
+          </p>
+          <p className="mt-0.5 text-[11px] text-zinc-500">Toplam {customers.length} firma</p>
+        </div>
+
+        <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="flex items-center justify-between text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+            <span>Onaylı Hacim</span>
+            <TrendingUp className="h-4 w-4 text-emerald-600" />
+          </div>
+          <p className="mt-2 text-xl font-extrabold text-zinc-900 dark:text-white sm:text-2xl">
+            {formatMoney(wonSummary.totalSellEur, 'EUR')}
+          </p>
+          <p className="mt-0.5 text-[11px] text-zinc-500">
+            {allowCosts && wonSummary.marginPercent !== null
+              ? `Ort. Net Marj: %${wonSummary.marginPercent}`
+              : `${wonCustomerIds.size} onaylı proje`}
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="flex items-center justify-between text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+            <span>Açık Görevler</span>
+            <CheckCircle2 className="h-4 w-4 text-sky-600" />
+          </div>
+          <p className="mt-2 text-2xl font-extrabold text-zinc-900 dark:text-white">
+            {openTasks.length}
+          </p>
+          <p className="mt-0.5 text-[11px] text-zinc-500">
+            {upcomingEvents.length} yaklaşan takvim kaydı
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="flex items-center justify-between text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+            <span>Yönetim Kararları</span>
+            <BookOpenText className="h-4 w-4 text-violet-600" />
+          </div>
+          <p className="mt-2 text-2xl font-extrabold text-zinc-900 dark:text-white">
+            {openDecisions.length}
+          </p>
+          <p className="mt-0.5 text-[11px] text-zinc-500">
+            {managementJournal.length} günlük kaydı
+          </p>
+        </div>
+      </div>
+
+      {/* Pipeline Funnel + Country Distribution */}
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 lg:col-span-2">
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="text-sm font-bold text-zinc-900 dark:text-white">
+              Satış & Üretim Süreci Dağılımı
+            </h2>
+            <button
+              type="button"
+              onClick={() => setActiveTab('customers')}
+              className="kcrm-orange-text inline-flex items-center gap-1 text-xs font-semibold hover:underline"
+            >
+              Tüm Müşteriler <ArrowUpRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <div className="space-y-2.5">
+            {stageCounts.map((st) => (
+              <div key={st.id} className="grid grid-cols-12 items-center gap-2 text-xs">
+                <span className="col-span-5 truncate font-medium text-zinc-700 dark:text-zinc-300 sm:col-span-4">
+                  {st.label}
+                </span>
+                <div className="col-span-5 h-2.5 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800 sm:col-span-6">
+                  <div
+                    className="h-full rounded-full transition-all"
+                    style={{
+                      width: `${st.count === 0 ? 0 : Math.max(8, (st.count / maxStageCount) * 100)}%`,
+                      backgroundColor: st.dotColor,
+                    }}
+                  />
+                </div>
+                <span className="col-span-2 text-end font-bold text-zinc-900 dark:text-white">
+                  {st.count}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="inline-flex items-center gap-1.5 text-sm font-bold text-zinc-900 dark:text-white">
+              <Globe2 className="h-4 w-4 text-[#F39211]" />
+              Ülke Dağılımı
+            </h2>
+            <span className="text-xs text-zinc-500">{countryMap.size} ülke</span>
+          </div>
+          {topCountries.length === 0 ? (
+            <p className="py-8 text-center text-xs text-zinc-500">
+              İlk müşterinizi eklediğinizde ülke dağılımı burada görünür.
+            </p>
+          ) : (
+            <div className="space-y-2.5">
+              {topCountries.map(([country, count]) => (
+                <div
+                  key={country}
+                  className="flex items-center justify-between rounded-xl bg-zinc-50 px-3 py-2 text-xs dark:bg-zinc-800/60"
+                >
+                  <span className="font-semibold text-zinc-800 dark:text-zinc-200">{country}</span>
+                  <span className="rounded-full bg-[#1D1D1D] px-2.5 py-0.5 font-bold text-[#F39211]">
+                    {count}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Upcoming Calendar + Active Tasks */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="inline-flex items-center gap-1.5 text-sm font-bold text-zinc-900 dark:text-white">
+              <CalendarClock className="h-4 w-4 text-[#F39211]" />
+              Yaklaşan Sevkiyat, Görüşme & Toplantılar
+            </h2>
+            <button
+              type="button"
+              onClick={() => setActiveTab('calendar')}
+              className="kcrm-orange-text text-xs font-semibold hover:underline"
+            >
+              Takvimi Aç
+            </button>
+          </div>
+          {upcomingEvents.length === 0 ? (
+            <p className="py-6 text-center text-xs text-zinc-500">
+              Yaklaşan takvim kaydı yok. Takvimden yeni sevkiyat veya toplantı planlayabilirsiniz.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {upcomingEvents.map((ev) => {
+                const meta = CALENDAR_TYPE_META[ev.type];
+                return (
+                  <div
+                    key={ev.id}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-zinc-100 bg-zinc-50/80 px-3 py-2.5 dark:border-zinc-800 dark:bg-zinc-800/40"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-zinc-900 dark:text-white">
+                        {ev.title}
+                      </p>
+                      <p className="text-[11px] text-zinc-500">
+                        {ev.startAt.replace('T', ' ')}
+                      </p>
+                    </div>
+                    <span className={`shrink-0 rounded-lg px-2 py-0.5 text-[11px] font-semibold ${meta.badgeClass}`}>
+                      {meta.label}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-bold text-zinc-900 dark:text-white">
+              Son Eklenen Müşteriler
+            </h2>
+            <button
+              type="button"
+              onClick={() => setActiveTab('customers')}
+              className="kcrm-orange-text text-xs font-semibold hover:underline"
+            >
+              Tümünü Gör
+            </button>
+          </div>
+          {customers.length === 0 ? (
+            <div className="py-6 text-center">
+              <p className="text-xs text-zinc-500">Henüz müşteri kaydı eklenmedi.</p>
+              <button
+                type="button"
+                onClick={() => setNewCustomerModalOpen(true)}
+                className="kcrm-orange-btn mt-3 inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs"
+              >
+                <Plus className="h-4 w-4" />
+                İlk Müşteriyi Ekle
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {customers.slice(0, 5).map((c) => {
+                const st = STAGE_DEFINITIONS.find((s) => s.id === c.stage) ?? STAGE_DEFINITIONS[0];
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => openCustomer(c.id)}
+                    className="flex w-full items-center justify-between gap-2 rounded-xl border border-zinc-100 bg-zinc-50/80 px-3 py-2.5 text-start transition hover:border-[#F39211] dark:border-zinc-800 dark:bg-zinc-800/40"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-zinc-900 dark:text-white">
+                        {c.companyName}
+                      </p>
+                      <p className="truncate text-[11px] text-zinc-500">
+                        {[c.contactName, c.city, c.country].filter(Boolean).join(' · ')}
+                      </p>
+                    </div>
+                    <span className={`shrink-0 rounded-lg px-2 py-0.5 text-[11px] font-semibold ${st.badgeClass}`}>
+                      {st.shortLabel}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,978 @@
+import type {
+  ActivityLog,
+  AppNotification,
+  BackupStatus,
+  BootstrapPayload,
+  CalendarEvent,
+  Customer,
+  CustomerMessage,
+  CustomerStage,
+  CustomerTask,
+  ItemComment,
+  LogisticsPayment,
+  ManagementJournalEntry,
+  PricingItem,
+  UserProfile,
+  UserRole,
+  WorkspaceItem,
+} from '@/types/crm';
+import { canSeeCalendarEvent, canViewCosts } from '@/domain/permissions';
+import { clearSwMeta, writeSwMeta } from './idbMeta';
+
+const LS_API_URL = 'kcrm_api_url';
+const LS_TOKEN = 'kcrm_session_token';
+const LS_LOCAL_DB = 'kcrm_local_db_v1';
+
+interface LocalUserRecord extends UserProfile {
+  passwordHash: string;
+  salt: string;
+}
+
+interface LocalDbState {
+  users: LocalUserRecord[];
+  customers: Customer[];
+  workspaceItems: WorkspaceItem[];
+  itemComments: ItemComment[];
+  pricingItems: PricingItem[];
+  logisticsPayments: LogisticsPayment[];
+  customerMessages: CustomerMessage[];
+  tasks: CustomerTask[];
+  calendarEvents: CalendarEvent[];
+  managementJournal: ManagementJournalEntry[];
+  notifications: AppNotification[];
+  activityLogs: ActivityLog[];
+  backupStatus: BackupStatus;
+}
+
+function emptyLocalDb(): LocalDbState {
+  return {
+    users: [],
+    customers: [],
+    workspaceItems: [],
+    itemComments: [],
+    pricingItems: [],
+    logisticsPayments: [],
+    customerMessages: [],
+    tasks: [],
+    calendarEvents: [],
+    managementJournal: [],
+    notifications: [],
+    activityLogs: [],
+    backupStatus: {
+      lastBackupAt: '',
+      lastBackupUrl: '',
+      backupCount: 0,
+      autoSchedule: 'Google Drive bağlı değil (Yerel Çalışma Modu)',
+    },
+  };
+}
+
+function readLocalDb(): LocalDbState {
+  try {
+    const raw = localStorage.getItem(LS_LOCAL_DB);
+    if (!raw) return emptyLocalDb();
+    return { ...emptyLocalDb(), ...(JSON.parse(raw) as Partial<LocalDbState>) };
+  } catch {
+    return emptyLocalDb();
+  }
+}
+
+function writeLocalDb(db: LocalDbState): void {
+  localStorage.setItem(LS_LOCAL_DB, JSON.stringify(db));
+}
+
+function uid(prefix: string): string {
+  const rand =
+    typeof crypto !== 'undefined' && crypto.randomUUID
+      ? crypto.randomUUID().slice(0, 8)
+      : Math.random().toString(36).slice(2, 10);
+  return `${prefix}_${rand}`;
+}
+
+async function sha256Hex(text: string): Promise<string> {
+  if (typeof crypto !== 'undefined' && crypto.subtle) {
+    const buf = new TextEncoder().encode(text);
+    const hash = await crypto.subtle.digest('SHA-256', buf);
+    return Array.from(new Uint8Array(hash))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+function stripUserSecrets(u: LocalUserRecord): UserProfile {
+  return {
+    id: u.id,
+    username: u.username,
+    fullName: u.fullName,
+    email: u.email,
+    role: u.role,
+    canViewCosts: u.role === 'SUPER_ADMIN' || u.role === 'ADMIN' || u.canViewCosts,
+    active: u.active,
+    createdAt: u.createdAt,
+  };
+}
+
+export function getConfiguredApiUrl(): string {
+  const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(LS_API_URL) : '';
+  const envUrl = (import.meta.env.VITE_GAS_API_URL as string | undefined) ?? '';
+  return (saved || envUrl || '').trim();
+}
+
+export function setConfiguredApiUrl(url: string): void {
+  const trimmed = url.trim();
+  if (trimmed) {
+    localStorage.setItem(LS_API_URL, trimmed);
+    void writeSwMeta('apiUrl', trimmed);
+  } else {
+    localStorage.removeItem(LS_API_URL);
+    void clearSwMeta('apiUrl');
+  }
+}
+
+export function getStoredToken(): string {
+  return typeof localStorage !== 'undefined' ? localStorage.getItem(LS_TOKEN) ?? '' : '';
+}
+
+export function setStoredToken(token: string): void {
+  if (token) {
+    localStorage.setItem(LS_TOKEN, token);
+    void writeSwMeta('sessionToken', token);
+  } else {
+    localStorage.removeItem(LS_TOKEN);
+    void clearSwMeta('sessionToken');
+  }
+}
+
+export function isLocalFirstRunRequired(): boolean {
+  if (getConfiguredApiUrl()) return false;
+  return readLocalDb().users.length === 0;
+}
+
+async function postGas<T>(action: string, payload: Record<string, unknown> = {}): Promise<T> {
+  const apiUrl = getConfiguredApiUrl();
+  if (!apiUrl) throw new Error('Google Apps Script bağlantısı tanımlı değil.');
+  const token = getStoredToken();
+  const res = await fetch(apiUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ action, token, payload }),
+  });
+  if (!res.ok) {
+    throw new Error(`Sunucu hatası (${res.status})`);
+  }
+  const json = (await res.json()) as { ok: boolean; data?: T; error?: string; code?: string };
+  if (!json.ok) {
+    if (json.code === 'UNAUTHORIZED') {
+      setStoredToken('');
+    }
+    throw new Error(json.error || 'İşlem başarısız oldu.');
+  }
+  return json.data as T;
+}
+
+function getLocalActor(db: LocalDbState): LocalUserRecord {
+  const token = getStoredToken();
+  const userId = token.startsWith('local:') ? token.slice(6) : '';
+  const actor = db.users.find((u) => u.id === userId && u.active);
+  if (!actor) throw new Error('Oturum süresi doldu, lütfen yeniden giriş yapın.');
+  return actor;
+}
+
+function pushLocalNotif(
+  db: LocalDbState,
+  excludeUserId: string | null,
+  targetUserIds: string[] | null,
+  n: Omit<AppNotification, 'id' | 'recipientUserId' | 'read' | 'createdAt'>,
+): void {
+  const now = new Date().toISOString();
+  for (const u of db.users) {
+    if (!u.active) continue;
+    if (excludeUserId && u.id === excludeUserId) continue;
+    if (targetUserIds && !targetUserIds.includes(u.id)) continue;
+    db.notifications.push({
+      id: uid('ntf'),
+      recipientUserId: u.id,
+      read: false,
+      createdAt: now,
+      ...n,
+    });
+  }
+}
+
+export const crmApi = {
+  async checkConnection(url: string): Promise<{ version: string; initialized: boolean; vapidPublicKey: string }> {
+    const res = await fetch(url.trim(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'health', payload: {} }),
+    });
+    const json = (await res.json()) as {
+      ok: boolean;
+      data?: { version: string; initialized: boolean; vapidPublicKey: string };
+      error?: string;
+    };
+    if (!json.ok || !json.data) throw new Error(json.error || 'Bağlantı doğrulanamadı.');
+    return json.data;
+  },
+
+  async setupLocalSuperAdmin(input: {
+    username: string;
+    password: string;
+    fullName: string;
+    email: string;
+  }): Promise<{ token: string; user: UserProfile }> {
+    const db = readLocalDb();
+    if (db.users.length > 0) {
+      throw new Error('İlk yönetici hesabı zaten oluşturulmuş.');
+    }
+    const salt = uid('slt');
+    const passwordHash = await sha256Hex(`${salt}:kcrm:${input.password}`);
+    const user: LocalUserRecord = {
+      id: uid('usr'),
+      username: input.username.trim().toLowerCase(),
+      fullName: input.fullName.trim(),
+      email: input.email.trim(),
+      role: 'SUPER_ADMIN',
+      canViewCosts: true,
+      active: true,
+      createdAt: new Date().toISOString(),
+      salt,
+      passwordHash,
+    };
+    db.users.push(user);
+    writeLocalDb(db);
+    const token = `local:${user.id}`;
+    setStoredToken(token);
+    return { token, user: stripUserSecrets(user) };
+  },
+
+  async login(username: string, password: string): Promise<{ token: string; user: UserProfile }> {
+    if (getConfiguredApiUrl()) {
+      const data = await postGas<{ token: string; user: UserProfile }>('login', {
+        username,
+        password,
+        deviceLabel: navigator.userAgent.slice(0, 60),
+      });
+      setStoredToken(data.token);
+      void writeSwMeta('apiUrl', getConfiguredApiUrl());
+      return data;
+    }
+
+    const db = readLocalDb();
+    const u = db.users.find((x) => x.username.toLowerCase() === username.trim().toLowerCase());
+    if (!u || !u.active) throw new Error('Kullanıcı adı veya parola hatalı.');
+    const hash = await sha256Hex(`${u.salt}:kcrm:${password}`);
+    if (hash !== u.passwordHash) throw new Error('Kullanıcı adı veya parola hatalı.');
+    const token = `local:${u.id}`;
+    setStoredToken(token);
+    return { token, user: stripUserSecrets(u) };
+  },
+
+  async logout(): Promise<void> {
+    if (getConfiguredApiUrl() && getStoredToken()) {
+      try {
+        await postGas('logout', {});
+      } catch {
+        // Always clear local session even on network failure
+      }
+    }
+    setStoredToken('');
+  },
+
+  async bootstrap(): Promise<BootstrapPayload> {
+    if (getConfiguredApiUrl()) {
+      return postGas<BootstrapPayload>('bootstrap', {});
+    }
+
+    const db = readLocalDb();
+    const actor = stripUserSecrets(getLocalActor(db));
+    const allowCosts = canViewCosts(actor);
+
+    const pricingItems: PricingItem[] = db.pricingItems.map((p) => {
+      if (allowCosts) return p;
+      const stripped: PricingItem = {
+        id: p.id,
+        customerId: p.customerId,
+        itemName: p.itemName,
+        unit: p.unit,
+        quantity: p.quantity,
+        sellPrice: p.sellPrice,
+        sellCurrency: p.sellCurrency,
+        fxUsdToEur: p.fxUsdToEur,
+        fxTryToEur: p.fxTryToEur,
+        notes: p.notes,
+        updatedAt: p.updatedAt,
+      };
+      return stripped;
+    });
+
+    return {
+      user: actor,
+      users: db.users.map(stripUserSecrets),
+      customers: db.customers,
+      workspaceItems: db.workspaceItems,
+      itemComments: db.itemComments,
+      pricingItems,
+      logisticsPayments: db.logisticsPayments,
+      customerMessages: db.customerMessages,
+      tasks: db.tasks,
+      calendarEvents: db.calendarEvents.filter((ev) => canSeeCalendarEvent(actor, ev)),
+      managementJournal: db.managementJournal,
+      notifications: db.notifications.filter((n) => n.recipientUserId === actor.id),
+      activityLogs: db.activityLogs,
+      backupStatus: db.backupStatus,
+      vapidPublicKey: (import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined) ?? '',
+    };
+  },
+
+  async createUser(input: {
+    username: string;
+    password: string;
+    fullName: string;
+    email: string;
+    role: UserRole;
+    canViewCosts: boolean;
+  }): Promise<UserProfile> {
+    if (getConfiguredApiUrl()) {
+      return postGas<UserProfile>('createUser', input);
+    }
+    const db = readLocalDb();
+    const actor = getLocalActor(db);
+    if (actor.role !== 'SUPER_ADMIN' && actor.role !== 'ADMIN') {
+      throw new Error('Bu işlem için Admin yetkisi gereklidir.');
+    }
+    const uname = input.username.trim().toLowerCase();
+    if (db.users.some((u) => u.username.toLowerCase() === uname)) {
+      throw new Error('Bu kullanıcı adı zaten kayıtlı.');
+    }
+    const salt = uid('slt');
+    const passwordHash = await sha256Hex(`${salt}:kcrm:${input.password}`);
+    const user: LocalUserRecord = {
+      id: uid('usr'),
+      username: uname,
+      fullName: input.fullName.trim(),
+      email: input.email.trim(),
+      role: input.role,
+      canViewCosts: input.role === 'SUPER_ADMIN' || input.role === 'ADMIN' ? true : input.canViewCosts,
+      active: true,
+      createdAt: new Date().toISOString(),
+      salt,
+      passwordHash,
+    };
+    db.users.push(user);
+    writeLocalDb(db);
+    return stripUserSecrets(user);
+  },
+
+  async updateUser(input: {
+    id: string;
+    fullName?: string;
+    email?: string;
+    role?: UserRole;
+    canViewCosts?: boolean;
+    active?: boolean;
+  }): Promise<UserProfile> {
+    if (getConfiguredApiUrl()) {
+      return postGas<UserProfile>('updateUser', input);
+    }
+    const db = readLocalDb();
+    const actor = getLocalActor(db);
+    if (actor.role !== 'SUPER_ADMIN' && actor.role !== 'ADMIN') {
+      throw new Error('Admin yetkisi gereklidir.');
+    }
+    const idx = db.users.findIndex((u) => u.id === input.id);
+    if (idx === -1) throw new Error('Kullanıcı bulunamadı.');
+    const prev = db.users[idx];
+    const nextRole = input.role ?? prev.role;
+    const updated: LocalUserRecord = {
+      ...prev,
+      fullName: input.fullName ?? prev.fullName,
+      email: input.email ?? prev.email,
+      role: nextRole,
+      canViewCosts:
+        nextRole === 'SUPER_ADMIN' || nextRole === 'ADMIN'
+          ? true
+          : (input.canViewCosts ?? prev.canViewCosts),
+      active: input.active ?? prev.active,
+    };
+    db.users[idx] = updated;
+    writeLocalDb(db);
+    return stripUserSecrets(updated);
+  },
+
+  async resetUserPassword(id: string, newPassword: string): Promise<void> {
+    if (getConfiguredApiUrl()) {
+      await postGas('resetUserPassword', { id, newPassword });
+      return;
+    }
+    const db = readLocalDb();
+    const actor = getLocalActor(db);
+    if (actor.role !== 'SUPER_ADMIN' && actor.role !== 'ADMIN') {
+      throw new Error('Admin yetkisi gereklidir.');
+    }
+    const idx = db.users.findIndex((u) => u.id === id);
+    if (idx === -1) throw new Error('Kullanıcı bulunamadı.');
+    const salt = uid('slt');
+    db.users[idx].salt = salt;
+    db.users[idx].passwordHash = await sha256Hex(`${salt}:kcrm:${newPassword}`);
+    writeLocalDb(db);
+  },
+
+  async createCustomer(
+    input: Omit<Customer, 'id' | 'driveFolderId' | 'driveFolderUrl' | 'createdBy' | 'createdAt' | 'updatedAt'>,
+  ): Promise<Customer> {
+    if (getConfiguredApiUrl()) {
+      return postGas<Customer>('createCustomer', input as unknown as Record<string, unknown>);
+    }
+    const db = readLocalDb();
+    const actor = getLocalActor(db);
+    const now = new Date().toISOString();
+    const customer: Customer = {
+      ...input,
+      id: uid('cus'),
+      assignedTo: input.assignedTo || actor.id,
+      driveFolderId: '',
+      driveFolderUrl: '',
+      createdBy: actor.id,
+      createdAt: now,
+      updatedAt: now,
+    };
+    db.customers.unshift(customer);
+    db.activityLogs.unshift({
+      id: uid('act'),
+      customerId: customer.id,
+      actorId: actor.id,
+      action: 'Yeni Müşteri',
+      detail: `${actor.fullName} müşteriyi oluşturdu (${customer.country})`,
+      createdAt: now,
+    });
+    pushLocalNotif(db, actor.id, null, {
+      type: 'new_customer',
+      title: `Yeni Müşteri: ${customer.companyName}`,
+      body: `${actor.fullName} (${customer.country}) yeni müşteri ekledi.`,
+      linkPath: `/customer/${customer.id}`,
+    });
+    writeLocalDb(db);
+    return customer;
+  },
+
+  async updateCustomer(id: string, input: Partial<Customer>): Promise<Customer> {
+    if (getConfiguredApiUrl()) {
+      return postGas<Customer>('updateCustomer', { id, ...input });
+    }
+    const db = readLocalDb();
+    const actor = getLocalActor(db);
+    const idx = db.customers.findIndex((c) => c.id === id);
+    if (idx === -1) throw new Error('Müşteri bulunamadı.');
+    const now = new Date().toISOString();
+    const next = { ...db.customers[idx], ...input, updatedAt: now };
+    db.customers[idx] = next;
+    db.activityLogs.unshift({
+      id: uid('act'),
+      customerId: id,
+      actorId: actor.id,
+      action: 'Profil Güncellendi',
+      detail: `${actor.fullName} müşteri bilgilerini güncelledi`,
+      createdAt: now,
+    });
+    writeLocalDb(db);
+    return next;
+  },
+
+  async updateCustomerStage(id: string, stage: CustomerStage, rejectionReason = ''): Promise<void> {
+    if (getConfiguredApiUrl()) {
+      await postGas('updateCustomerStage', { id, stage, rejectionReason });
+      return;
+    }
+    const db = readLocalDb();
+    const actor = getLocalActor(db);
+    const idx = db.customers.findIndex((c) => c.id === id);
+    if (idx === -1) throw new Error('Müşteri bulunamadı.');
+    const now = new Date().toISOString();
+    db.customers[idx] = { ...db.customers[idx], stage, rejectionReason, updatedAt: now };
+    db.activityLogs.unshift({
+      id: uid('act'),
+      customerId: id,
+      actorId: actor.id,
+      action: 'Durum Değişti',
+      detail: `${actor.fullName} aşamayı güncelledi: ${stage}`,
+      createdAt: now,
+    });
+    pushLocalNotif(db, actor.id, null, {
+      type: 'stage_change',
+      title: `${db.customers[idx].companyName} — Durum Güncellendi`,
+      body: `${actor.fullName} müşteri durumunu güncelledi.`,
+      linkPath: `/customer/${id}`,
+    });
+    writeLocalDb(db);
+  },
+
+  async deleteCustomer(id: string): Promise<void> {
+    if (getConfiguredApiUrl()) {
+      await postGas('deleteCustomer', { id });
+      return;
+    }
+    const db = readLocalDb();
+    db.customers = db.customers.filter((c) => c.id !== id);
+    writeLocalDb(db);
+  },
+
+  async saveWorkspaceItem(
+    input: Omit<WorkspaceItem, 'id' | 'createdBy' | 'createdAt' | 'updatedAt'> & { id?: string },
+  ): Promise<WorkspaceItem> {
+    if (getConfiguredApiUrl()) {
+      return postGas<WorkspaceItem>('saveWorkspaceItem', input as unknown as Record<string, unknown>);
+    }
+    const db = readLocalDb();
+    const actor = getLocalActor(db);
+    const now = new Date().toISOString();
+    const existing = input.id ? db.workspaceItems.find((w) => w.id === input.id) : undefined;
+    const item: WorkspaceItem = {
+      ...input,
+      id: existing?.id ?? uid('wrk'),
+      createdBy: existing?.createdBy ?? actor.id,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    };
+    db.workspaceItems = [item, ...db.workspaceItems.filter((w) => w.id !== item.id)];
+    writeLocalDb(db);
+    return item;
+  },
+
+  async uploadWorkspaceFile(input: {
+    customerId: string;
+    bucket: 'client_file' | 'our_doc';
+    title: string;
+    content: string;
+    color: WorkspaceItem['color'];
+    pinned: boolean;
+    fileName: string;
+    mimeType: string;
+    fileSize: number;
+    base64Data: string;
+    previewDataUrl?: string;
+    versionLabel?: string;
+  }): Promise<WorkspaceItem> {
+    if (getConfiguredApiUrl()) {
+      return postGas<WorkspaceItem>('uploadWorkspaceFile', input);
+    }
+    const db = readLocalDb();
+    const actor = getLocalActor(db);
+    const now = new Date().toISOString();
+    const item: WorkspaceItem = {
+      id: uid('wrk'),
+      customerId: input.customerId,
+      bucket: input.bucket,
+      title: input.title || input.fileName,
+      content: input.content,
+      color: input.color,
+      pinned: input.pinned,
+      fileName: input.fileName,
+      mimeType: input.mimeType,
+      fileSize: input.fileSize,
+      driveFileId: '',
+      driveUrl: '',
+      previewDataUrl: input.fileSize <= 1_500_000 ? input.previewDataUrl : undefined,
+      versionLabel: input.versionLabel ?? '',
+      createdBy: actor.id,
+      createdAt: now,
+      updatedAt: now,
+    };
+    db.workspaceItems.unshift(item);
+    db.activityLogs.unshift({
+      id: uid('act'),
+      customerId: input.customerId,
+      actorId: actor.id,
+      action: 'Belge Eklendi',
+      detail: `${actor.fullName} ekledi: ${input.fileName}`,
+      createdAt: now,
+    });
+    writeLocalDb(db);
+    return item;
+  },
+
+  async deleteWorkspaceItem(id: string): Promise<void> {
+    if (getConfiguredApiUrl()) {
+      await postGas('deleteWorkspaceItem', { id });
+      return;
+    }
+    const db = readLocalDb();
+    db.workspaceItems = db.workspaceItems.filter((w) => w.id !== id);
+    db.itemComments = db.itemComments.filter((c) => c.itemId !== id);
+    writeLocalDb(db);
+  },
+
+  async addItemComment(itemId: string, customerId: string, body: string): Promise<ItemComment> {
+    if (getConfiguredApiUrl()) {
+      return postGas<ItemComment>('addItemComment', { itemId, customerId, body });
+    }
+    const db = readLocalDb();
+    const actor = getLocalActor(db);
+    const comment: ItemComment = {
+      id: uid('cmt'),
+      itemId,
+      customerId,
+      authorId: actor.id,
+      body: body.trim(),
+      createdAt: new Date().toISOString(),
+    };
+    db.itemComments.push(comment);
+    pushLocalNotif(db, actor.id, null, {
+      type: 'item_comment',
+      title: 'Belge / Not Baloncuğu',
+      body: `${actor.fullName}: ${comment.body.slice(0, 90)}`,
+      linkPath: `/customer/${customerId}`,
+    });
+    writeLocalDb(db);
+    return comment;
+  },
+
+  async deleteItemComment(id: string): Promise<void> {
+    if (getConfiguredApiUrl()) {
+      await postGas('deleteItemComment', { id });
+      return;
+    }
+    const db = readLocalDb();
+    db.itemComments = db.itemComments.filter((c) => c.id !== id);
+    writeLocalDb(db);
+  },
+
+  async savePricingItem(input: Omit<PricingItem, 'id' | 'updatedAt'> & { id?: string }): Promise<PricingItem> {
+    if (getConfiguredApiUrl()) {
+      return postGas<PricingItem>('savePricingItem', input as unknown as Record<string, unknown>);
+    }
+    const db = readLocalDb();
+    const actor = stripUserSecrets(getLocalActor(db));
+    const allowCosts = canViewCosts(actor);
+    const existing = input.id ? db.pricingItems.find((p) => p.id === input.id) : undefined;
+    const item: PricingItem = {
+      ...input,
+      id: existing?.id ?? uid('prc'),
+      supplierName: allowCosts ? input.supplierName : existing?.supplierName,
+      costPrice: allowCosts ? input.costPrice : existing?.costPrice,
+      costCurrency: allowCosts ? input.costCurrency : existing?.costCurrency,
+      updatedAt: new Date().toISOString(),
+    };
+    db.pricingItems = [...db.pricingItems.filter((p) => p.id !== item.id), item];
+    writeLocalDb(db);
+    return allowCosts
+      ? item
+      : {
+          ...item,
+          supplierName: undefined,
+          costPrice: undefined,
+          costCurrency: undefined,
+        };
+  },
+
+  async deletePricingItem(id: string): Promise<void> {
+    if (getConfiguredApiUrl()) {
+      await postGas('deletePricingItem', { id });
+      return;
+    }
+    const db = readLocalDb();
+    db.pricingItems = db.pricingItems.filter((p) => p.id !== id);
+    writeLocalDb(db);
+  },
+
+  async saveLogisticsPayment(
+    input: Omit<LogisticsPayment, 'id' | 'updatedAt'> & { id?: string },
+  ): Promise<LogisticsPayment> {
+    if (getConfiguredApiUrl()) {
+      return postGas<LogisticsPayment>('saveLogisticsPayment', input as unknown as Record<string, unknown>);
+    }
+    const db = readLocalDb();
+    const record: LogisticsPayment = {
+      ...input,
+      id: input.id || `log_${input.customerId}`,
+      updatedAt: new Date().toISOString(),
+    };
+    db.logisticsPayments = [
+      ...db.logisticsPayments.filter((l) => l.customerId !== input.customerId),
+      record,
+    ];
+    writeLocalDb(db);
+    return record;
+  },
+
+  async sendCustomerMessage(customerId: string, body: string, mentions: string[]): Promise<CustomerMessage> {
+    if (getConfiguredApiUrl()) {
+      return postGas<CustomerMessage>('sendCustomerMessage', { customerId, body, mentions });
+    }
+    const db = readLocalDb();
+    const actor = getLocalActor(db);
+    const msg: CustomerMessage = {
+      id: uid('msg'),
+      customerId,
+      authorId: actor.id,
+      body: body.trim(),
+      mentions,
+      readBy: [actor.id],
+      createdAt: new Date().toISOString(),
+    };
+    db.customerMessages.push(msg);
+    const customer = db.customers.find((c) => c.id === customerId);
+    pushLocalNotif(db, actor.id, null, {
+      type: 'chat_message',
+      title: `${customer?.companyName ?? 'Müşteri'} — Ekip Mesajı`,
+      body: `${actor.fullName}: ${msg.body.slice(0, 90)}`,
+      linkPath: `/customer/${customerId}?chat=1`,
+    });
+    writeLocalDb(db);
+    return msg;
+  },
+
+  async markCustomerMessagesRead(customerId: string): Promise<void> {
+    if (getConfiguredApiUrl()) {
+      await postGas('markCustomerMessagesRead', { customerId });
+      return;
+    }
+    const db = readLocalDb();
+    const actor = getLocalActor(db);
+    db.customerMessages = db.customerMessages.map((m) =>
+      m.customerId === customerId && !m.readBy.includes(actor.id)
+        ? { ...m, readBy: [...m.readBy, actor.id] }
+        : m,
+    );
+    writeLocalDb(db);
+  },
+
+  async saveTask(
+    input: Omit<CustomerTask, 'id' | 'completed' | 'completedAt' | 'createdBy' | 'createdAt'> & {
+      id?: string;
+      completed?: boolean;
+    },
+  ): Promise<CustomerTask> {
+    if (getConfiguredApiUrl()) {
+      return postGas<CustomerTask>('saveTask', input as unknown as Record<string, unknown>);
+    }
+    const db = readLocalDb();
+    const actor = getLocalActor(db);
+    const now = new Date().toISOString();
+    const existing = input.id ? db.tasks.find((t) => t.id === input.id) : undefined;
+    const task: CustomerTask = {
+      id: existing?.id ?? uid('tsk'),
+      customerId: input.customerId,
+      title: input.title.trim(),
+      notes: input.notes,
+      dueAt: input.dueAt,
+      assignedTo: input.assignedTo || actor.id,
+      notifyUsers: input.notifyUsers,
+      completed: input.completed ?? existing?.completed ?? false,
+      completedAt: existing?.completedAt ?? '',
+      createdBy: existing?.createdBy ?? actor.id,
+      createdAt: existing?.createdAt ?? now,
+    };
+    db.tasks = [task, ...db.tasks.filter((t) => t.id !== task.id)];
+    writeLocalDb(db);
+    return task;
+  },
+
+  async toggleTask(id: string, completed: boolean): Promise<void> {
+    if (getConfiguredApiUrl()) {
+      await postGas('toggleTask', { id, completed });
+      return;
+    }
+    const db = readLocalDb();
+    db.tasks = db.tasks.map((t) =>
+      t.id === id ? { ...t, completed, completedAt: completed ? new Date().toISOString() : '' } : t,
+    );
+    writeLocalDb(db);
+  },
+
+  async deleteTask(id: string): Promise<void> {
+    if (getConfiguredApiUrl()) {
+      await postGas('deleteTask', { id });
+      return;
+    }
+    const db = readLocalDb();
+    db.tasks = db.tasks.filter((t) => t.id !== id);
+    writeLocalDb(db);
+  },
+
+  async saveCalendarEvent(
+    input: Omit<CalendarEvent, 'id' | 'createdBy' | 'createdAt'> & { id?: string },
+  ): Promise<CalendarEvent> {
+    if (getConfiguredApiUrl()) {
+      return postGas<CalendarEvent>('saveCalendarEvent', input as unknown as Record<string, unknown>);
+    }
+    const db = readLocalDb();
+    const actor = getLocalActor(db);
+    const now = new Date().toISOString();
+    const existing = input.id ? db.calendarEvents.find((e) => e.id === input.id) : undefined;
+    const ev: CalendarEvent = {
+      ...input,
+      id: existing?.id ?? uid('cal'),
+      createdBy: existing?.createdBy ?? actor.id,
+      createdAt: existing?.createdAt ?? now,
+    };
+    db.calendarEvents = [ev, ...db.calendarEvents.filter((e) => e.id !== ev.id)];
+    const targets = ev.visibleTo.includes('ALL') ? null : ev.visibleTo;
+    pushLocalNotif(db, actor.id, targets, {
+      type: 'calendar_event',
+      title: `Takvim: ${ev.title}`,
+      body: `${actor.fullName} yeni etkinlik ekledi (${ev.startAt.replace('T', ' ')})`,
+      linkPath: '/calendar',
+    });
+    writeLocalDb(db);
+    return ev;
+  },
+
+  async deleteCalendarEvent(id: string): Promise<void> {
+    if (getConfiguredApiUrl()) {
+      await postGas('deleteCalendarEvent', { id });
+      return;
+    }
+    const db = readLocalDb();
+    db.calendarEvents = db.calendarEvents.filter((e) => e.id !== id);
+    writeLocalDb(db);
+  },
+
+  async saveJournalEntry(
+    input: Omit<ManagementJournalEntry, 'id' | 'createdBy' | 'createdAt' | 'updatedAt'> & {
+      id?: string;
+    },
+  ): Promise<ManagementJournalEntry> {
+    if (getConfiguredApiUrl()) {
+      return postGas<ManagementJournalEntry>('saveJournalEntry', input as unknown as Record<string, unknown>);
+    }
+    const db = readLocalDb();
+    const actor = getLocalActor(db);
+    const now = new Date().toISOString();
+    const existing = input.id ? db.managementJournal.find((j) => j.id === input.id) : undefined;
+    const entry: ManagementJournalEntry = {
+      ...input,
+      id: existing?.id ?? uid('jrn'),
+      createdBy: existing?.createdBy ?? actor.id,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    };
+    db.managementJournal = [entry, ...db.managementJournal.filter((j) => j.id !== entry.id)];
+    writeLocalDb(db);
+    return entry;
+  },
+
+  async deleteJournalEntry(id: string): Promise<void> {
+    if (getConfiguredApiUrl()) {
+      await postGas('deleteJournalEntry', { id });
+      return;
+    }
+    const db = readLocalDb();
+    db.managementJournal = db.managementJournal.filter((j) => j.id !== id);
+    writeLocalDb(db);
+  },
+
+  async markNotificationsRead(ids?: string[]): Promise<void> {
+    if (getConfiguredApiUrl()) {
+      await postGas('markNotificationsRead', { ids });
+      return;
+    }
+    const db = readLocalDb();
+    const actor = getLocalActor(db);
+    db.notifications = db.notifications.map((n) => {
+      if (n.recipientUserId !== actor.id) return n;
+      if (!ids || ids.includes(n.id)) return { ...n, read: true };
+      return n;
+    });
+    writeLocalDb(db);
+  },
+
+  async importCustomersBatch(
+    customers: Array<{
+      companyName: string;
+      contactName: string;
+      phone: string;
+      email: string;
+      country: string;
+      city: string;
+      address: string;
+      productGroup: Customer['productGroup'];
+    }>,
+  ): Promise<{ addedCount: number; skippedCount: number }> {
+    if (getConfiguredApiUrl()) {
+      return postGas<{ addedCount: number; skippedCount: number }>('importCustomersBatch', {
+        customers,
+      });
+    }
+    const db = readLocalDb();
+    const actor = getLocalActor(db);
+    const now = new Date().toISOString();
+    let addedCount = 0;
+    for (const c of customers) {
+      db.customers.unshift({
+        id: uid('cus'),
+        companyName: c.companyName,
+        contactName: c.contactName,
+        phone: c.phone,
+        email: c.email,
+        country: c.country,
+        city: c.city,
+        address: c.address,
+        productGroup: c.productGroup,
+        stage: 'new_lead',
+        rejectionReason: '',
+        includesInstallation: false,
+        assignedTo: actor.id,
+        driveFolderId: '',
+        driveFolderUrl: '',
+        createdBy: actor.id,
+        createdAt: now,
+        updatedAt: now,
+      });
+      addedCount++;
+    }
+    writeLocalDb(db);
+    return { addedCount, skippedCount: 0 };
+  },
+
+  async savePushSubscription(sub: { endpoint: string; p256dh: string; auth: string }): Promise<void> {
+    if (getConfiguredApiUrl()) {
+      await postGas('savePushSubscription', sub);
+    }
+  },
+
+  async triggerBackupNow(): Promise<BackupStatus> {
+    if (getConfiguredApiUrl()) {
+      return postGas<BackupStatus>('triggerBackupNow', {});
+    }
+    const db = readLocalDb();
+    const now = new Date().toISOString();
+    const status: BackupStatus = {
+      lastBackupAt: now,
+      lastBackupUrl: '',
+      backupCount: db.backupStatus.backupCount + 1,
+      autoSchedule: 'Yerel JSON Yedeği indirildi',
+    };
+    db.backupStatus = status;
+    writeLocalDb(db);
+    return status;
+  },
+
+  exportLocalSnapshotJson(): string {
+    const db = readLocalDb();
+    return JSON.stringify(
+      {
+        exportedAt: new Date().toISOString(),
+        brand: 'Kadnar Group — K CRM',
+        users: db.users.map(stripUserSecrets),
+        customers: db.customers,
+        workspaceItems: db.workspaceItems,
+        itemComments: db.itemComments,
+        pricingItems: db.pricingItems,
+        logisticsPayments: db.logisticsPayments,
+        customerMessages: db.customerMessages,
+        tasks: db.tasks,
+        calendarEvents: db.calendarEvents,
+        managementJournal: db.managementJournal,
+      },
+      null,
+      2,
+    );
+  },
+};

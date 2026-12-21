@@ -1,0 +1,629 @@
+import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import {
+  BookOpen,
+  ExternalLink,
+  FileCode2,
+  FileText,
+  Image as ImageIcon,
+  MessageCircle,
+  MessageSquarePlus,
+  Pin,
+  PinOff,
+  Plus,
+  Send,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import { CARD_COLORS, KADNAR_CATALOGS_2026 } from '@/domain/constants';
+import { buildWhatsAppUrl, formatFileSize } from '@/domain/pricing';
+import { canWrite } from '@/domain/permissions';
+import { ColorPicker } from '@/components/ui/ColorPicker/ColorPicker';
+import { Modal } from '@/components/ui/Modal/Modal';
+import { useCrmStore } from '@/store/useCrmStore';
+import type { CardColor, Customer, WorkspaceBucket, WorkspaceItem } from '@/types/crm';
+
+interface WorkspaceBoardProps {
+  customer: Customer;
+  bucket: WorkspaceBucket;
+}
+
+export function WorkspaceBoard({ customer, bucket }: WorkspaceBoardProps) {
+  const user = useCrmStore((s) => s.user);
+  const users = useCrmStore((s) => s.users);
+  const allItems = useCrmStore((s) => s.workspaceItems);
+  const allComments = useCrmStore((s) => s.itemComments);
+  const saveWorkspaceItem = useCrmStore((s) => s.saveWorkspaceItem);
+  const uploadWorkspaceFile = useCrmStore((s) => s.uploadWorkspaceFile);
+  const deleteWorkspaceItem = useCrmStore((s) => s.deleteWorkspaceItem);
+  const addItemComment = useCrmStore((s) => s.addItemComment);
+  const deleteItemComment = useCrmStore((s) => s.deleteItemComment);
+  const pushToast = useCrmStore((s) => s.pushToast);
+
+  const writable = canWrite(user);
+
+  const items = useMemo(() => {
+    const filtered = allItems.filter((w) => w.customerId === customer.id && w.bucket === bucket);
+    return [...filtered].sort((a, b) => {
+      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+      return b.updatedAt.localeCompare(a.updatedAt);
+    });
+  }, [allItems, customer.id, bucket]);
+
+  const pinnedItems = items.filter((i) => i.pinned);
+  const regularItems = items.filter((i) => !i.pinned);
+
+  // Quick Note / Card Composer
+  const [composerOpen, setComposerOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | undefined>(undefined);
+  const [title, setTitle] = useState('');
+  const [content, setContent] = useState('');
+  const [color, setColor] = useState<CardColor>('white');
+  const [pinned, setPinned] = useState(false);
+  const [driveLink, setDriveLink] = useState('');
+  const [uploading, setUploading] = useState(false);
+
+  // Comment Bubble Modal
+  const [bubbleItemId, setBubbleItemId] = useState<string | null>(null);
+  const [commentText, setCommentText] = useState('');
+
+  // File preview modal
+  const [previewItem, setPreviewItem] = useState<WorkspaceItem | null>(null);
+
+  const bubbleItem = items.find((i) => i.id === bubbleItemId) ?? null;
+  const bubbleComments = allComments.filter((c) => c.itemId === bubbleItemId);
+
+  const resetComposer = () => {
+    setEditingId(undefined);
+    setTitle('');
+    setContent('');
+    setColor('white');
+    setPinned(false);
+    setDriveLink('');
+    setComposerOpen(false);
+  };
+
+  const openEditCard = (item: WorkspaceItem) => {
+    setEditingId(item.id);
+    setTitle(item.title);
+    setContent(item.content);
+    setColor(item.color);
+    setPinned(item.pinned);
+    setDriveLink(item.driveUrl);
+    setComposerOpen(true);
+  };
+
+  const handleSaveCard = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!title.trim()) return;
+    await saveWorkspaceItem({
+      id: editingId,
+      customerId: customer.id,
+      bucket,
+      title: title.trim(),
+      content: content.trim(),
+      color,
+      pinned,
+      fileName: '',
+      mimeType: '',
+      fileSize: 0,
+      driveFileId: '',
+      driveUrl: driveLink.trim(),
+      versionLabel: '',
+    });
+    resetComposer();
+  };
+
+  const handleFileUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    if (files.length === 0 || bucket === 'note') return;
+    setUploading(true);
+    try {
+      for (const file of files) {
+        if (file.size > 25 * 1024 * 1024) {
+          pushToast('error', `${file.name} 25 MB sınırını aşıyor. Drive bağlantısı olarak ekleyebilirsiniz.`);
+          continue;
+        }
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result ?? ''));
+          reader.onerror = () => reject(new Error('Dosya okunamadı'));
+          reader.readAsDataURL(file);
+        });
+        const base64Data = dataUrl.split(',')[1] ?? '';
+        await uploadWorkspaceFile({
+          customerId: customer.id,
+          bucket,
+          title: file.name,
+          content: '',
+          color: bucket === 'our_doc' ? 'amber' : 'ice',
+          pinned: false,
+          fileName: file.name,
+          mimeType: file.type || 'application/octet-stream',
+          fileSize: file.size,
+          base64Data,
+          previewDataUrl:
+            file.type.startsWith('image/') || file.type === 'application/pdf' ? dataUrl : undefined,
+        });
+      }
+    } catch (err) {
+      pushToast('error', err instanceof Error ? err.message : 'Dosya yüklenemedi.');
+    } finally {
+      setUploading(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleQuickTogglePin = async (item: WorkspaceItem) => {
+    await saveWorkspaceItem({ ...item, pinned: !item.pinned });
+  };
+
+  const handleQuickColor = async (item: WorkspaceItem, nextColor: CardColor) => {
+    await saveWorkspaceItem({ ...item, color: nextColor });
+  };
+
+  const handleAddComment = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!bubbleItem || !commentText.trim()) return;
+    await addItemComment(bubbleItem.id, customer.id, commentText.trim());
+    setCommentText('');
+  };
+
+  const renderFileIcon = (item: WorkspaceItem) => {
+    const ext = item.fileName.split('.').pop()?.toLowerCase() ?? '';
+    if (ext === 'dwg' || ext === 'dxf') {
+      return <FileCode2 className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />;
+    }
+    if (item.mimeType.startsWith('image/')) {
+      return <ImageIcon className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />;
+    }
+    return <FileText className="h-5 w-5 text-[#F39211]" />;
+  };
+
+  const renderCard = (item: WorkspaceItem) => {
+    const colorMeta = CARD_COLORS[item.color] ?? CARD_COLORS.white;
+    const commentsCount = allComments.filter((c) => c.itemId === item.id).length;
+    const author = users.find((u) => u.id === item.createdBy);
+    const isFile = Boolean(item.fileName || item.driveUrl);
+
+    return (
+      <article
+        key={item.id}
+        className={`group flex flex-col justify-between rounded-2xl border p-4 shadow-xs transition hover:shadow-md ${colorMeta.bgClass} ${colorMeta.borderClass}`}
+      >
+        <div>
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex min-w-0 items-start gap-2">
+              {isFile && <div className="mt-0.5 shrink-0">{renderFileIcon(item)}</div>}
+              <div className="min-w-0">
+                <h3 className="break-words text-sm font-bold text-zinc-900 dark:text-white">
+                  {item.title}
+                </h3>
+                <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                  {item.versionLabel && (
+                    <span className="rounded bg-[#1D1D1D] px-1.5 py-0.5 font-bold text-[#F39211]">
+                      {item.versionLabel}
+                    </span>
+                  )}
+                  {item.fileSize > 0 && <span>{formatFileSize(item.fileSize)}</span>}
+                  {author && <span>· {author.fullName.split(' ')[0]}</span>}
+                </div>
+              </div>
+            </div>
+
+            {writable && (
+              <button
+                type="button"
+                onClick={() => void handleQuickTogglePin(item)}
+                aria-label={item.pinned ? 'Başa tutturmayı kaldır' : 'Başa tuttur'}
+                title={item.pinned ? 'Başa tutturmayı kaldır' : 'Başa tuttur'}
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition ${
+                  item.pinned
+                    ? 'bg-[#F39211] text-[#1D1D1D]'
+                    : 'text-zinc-500 hover:bg-black/5 dark:text-zinc-400 dark:hover:bg-white/10'
+                }`}
+              >
+                {item.pinned ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />}
+              </button>
+            )}
+          </div>
+
+          {item.previewDataUrl && item.mimeType.startsWith('image/') && (
+            <button
+              type="button"
+              onClick={() => setPreviewItem(item)}
+              aria-label={`${item.title} görselini büyüt`}
+              className="mt-2.5 block w-full overflow-hidden rounded-xl border border-black/10"
+            >
+              <img
+                src={item.previewDataUrl}
+                alt={item.title}
+                className="max-h-40 w-full object-cover"
+              />
+            </button>
+          )}
+
+          {item.content && (
+            <p className="mt-2.5 whitespace-pre-wrap break-words text-xs leading-relaxed text-zinc-800 dark:text-zinc-200">
+              {item.content}
+            </p>
+          )}
+
+          {(item.driveUrl || item.previewDataUrl) && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              {item.previewDataUrl && (
+                <button
+                  type="button"
+                  onClick={() => setPreviewItem(item)}
+                  className="inline-flex items-center gap-1 rounded-lg bg-zinc-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900"
+                >
+                  Önizle / İndir
+                </button>
+              )}
+              {item.driveUrl && (
+                <a
+                  href={item.driveUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-300 bg-white/80 px-2.5 py-1 text-[11px] font-semibold text-zinc-800 hover:bg-white dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                >
+                  <ExternalLink className="h-3 w-3" />
+                  Drive&apos;da Aç
+                </a>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Keep-Style Card Footer: Color Swatches + Comment Bubble + Edit/Delete */}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-black/5 pt-2.5 dark:border-white/10">
+          {writable ? (
+            <ColorPicker
+              size="sm"
+              value={item.color}
+              onChange={(c) => void handleQuickColor(item, c)}
+            />
+          ) : (
+            <span />
+          )}
+
+          <div className="flex items-center gap-1">
+            {/* Belge / Not Yorum Baloncuğu */}
+            <button
+              type="button"
+              onClick={() => setBubbleItemId(item.id)}
+              aria-label={`${item.title} için yorum baloncukları (${commentsCount})`}
+              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold transition ${
+                commentsCount > 0
+                  ? 'bg-[#1D1D1D] text-[#F39211]'
+                  : 'text-zinc-600 hover:bg-black/5 dark:text-zinc-300 dark:hover:bg-white/10'
+              }`}
+            >
+              <MessageSquarePlus className="h-3.5 w-3.5" />
+              <span>{commentsCount > 0 ? commentsCount : 'Not Bırak'}</span>
+            </button>
+
+            {writable && !isFile && (
+              <button
+                type="button"
+                onClick={() => openEditCard(item)}
+                className="rounded-lg px-2 py-1 text-[11px] font-semibold text-zinc-600 hover:bg-black/5 dark:text-zinc-300 dark:hover:bg-white/10"
+              >
+                Düzenle
+              </button>
+            )}
+
+            {writable && (
+              <button
+                type="button"
+                onClick={() => void deleteWorkspaceItem(item.id)}
+                aria-label={`${item.title} kartını sil`}
+                className="rounded-lg p-1.5 text-zinc-500 hover:bg-rose-100 hover:text-rose-700 dark:hover:bg-rose-950/60 dark:hover:text-rose-300"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+      </article>
+    );
+  };
+
+  const bucketHeading =
+    bucket === 'note'
+      ? 'Google Keep Tarzı Müşteri Notları'
+      : bucket === 'client_file'
+        ? 'Müşteriden Gelen Proje & Dosyalar (PDF, DWG, Görsel)'
+        : 'Bizim Hazırladığımız Ön Teklif & Belgeler';
+
+  return (
+    <div className="space-y-4">
+      {/* Top Action Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-zinc-200 bg-white p-3.5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+        <div>
+          <h2 className="text-sm font-bold text-zinc-900 dark:text-white">{bucketHeading}</h2>
+          <p className="text-[11px] text-zinc-500">
+            Kartları renklendirebilir, başa tutturabilir ve her belgeye yorum baloncuğu bırakabilirsiniz.
+          </p>
+        </div>
+
+        {writable && (
+          <div className="flex flex-wrap items-center gap-2">
+            {bucket !== 'note' && (
+              <label className="kcrm-orange-btn inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs">
+                <Upload className="h-4 w-4" />
+                {uploading ? 'Yükleniyor...' : 'PDF / DWG / Dosya Yükle'}
+                <input
+                  type="file"
+                  multiple
+                  accept=".pdf,.dwg,.dxf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.doc,.docx,.csv,.zip"
+                  onChange={(e) => void handleFileUpload(e)}
+                  className="hidden"
+                />
+              </label>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                resetComposer();
+                setComposerOpen(true);
+              }}
+              className={
+                bucket === 'note'
+                  ? 'kcrm-orange-btn inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs'
+                  : 'inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200'
+              }
+            >
+              <Plus className="h-4 w-4" />
+              {bucket === 'note' ? 'Yeni Not Kartı' : 'Drive Bağlantısı / Kart Ekle'}
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Inline Keep-Style Composer */}
+      {composerOpen && (
+        <form
+          onSubmit={handleSaveCard}
+          className={`space-y-3 rounded-2xl border p-4 shadow-sm ${CARD_COLORS[color].bgClass} ${CARD_COLORS[color].borderClass}`}
+        >
+          <input
+            type="text"
+            required
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder={
+              bucket === 'note'
+                ? 'Not başlığı (örn. Müşteri çatı RAL 7016 istedi)...'
+                : 'Belge başlığı (örn. Mimari DWG Proje v1)...'
+            }
+            className="w-full bg-transparent text-sm font-bold text-zinc-900 placeholder:text-zinc-500 focus:outline-none dark:text-white"
+          />
+          <textarea
+            rows={3}
+            value={content}
+            onChange={(e) => setContent(e.target.value)}
+            placeholder="Not veya açıklama yazın..."
+            className="w-full resize-none bg-transparent text-xs text-zinc-800 placeholder:text-zinc-500 focus:outline-none dark:text-zinc-200"
+          />
+          {bucket !== 'note' && (
+            <input
+              type="url"
+              value={driveLink}
+              onChange={(e) => setDriveLink(e.target.value)}
+              placeholder="İsteğe bağlı Google Drive veya büyük CAD dosya bağlantısı (https://...)"
+              className="w-full rounded-xl border border-zinc-300 bg-white/80 px-3 py-2 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
+            />
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="flex flex-wrap items-center gap-3">
+              <ColorPicker value={color} onChange={setColor} />
+              <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                <input
+                  type="checkbox"
+                  checked={pinned}
+                  onChange={(e) => setPinned(e.target.checked)}
+                  className="accent-[#F39211]"
+                />
+                Başa Tuttur
+              </label>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={resetComposer}
+                className="rounded-lg px-3 py-1.5 text-xs font-semibold text-zinc-600 hover:bg-black/5 dark:text-zinc-300"
+              >
+                Vazgeç
+              </button>
+              <button type="submit" className="kcrm-orange-btn rounded-xl px-4 py-1.5 text-xs">
+                Kaydet
+              </button>
+            </div>
+          </div>
+        </form>
+      )}
+
+      {/* Pinned Cards Section */}
+      {pinnedItems.length > 0 && (
+        <section className="space-y-2">
+          <p className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+            <Pin className="h-3.5 w-3.5 text-[#F39211]" /> Başa Tutturulanlar
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {pinnedItems.map(renderCard)}
+          </div>
+        </section>
+      )}
+
+      {/* Regular Cards Section */}
+      {regularItems.length > 0 ? (
+        <section className="space-y-2">
+          {pinnedItems.length > 0 && (
+            <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+              Diğerleri
+            </p>
+          )}
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {regularItems.map(renderCard)}
+          </div>
+        </section>
+      ) : (
+        pinnedItems.length === 0 && (
+          <div className="rounded-2xl border border-dashed border-zinc-300 bg-white/70 py-10 text-center text-xs text-zinc-500 dark:border-zinc-700 dark:bg-zinc-900/50">
+            Bu bölümde henüz kayıt yok. Yukarıdan yeni kart ekleyebilir veya PDF/DWG yükleyebilirsiniz.
+          </div>
+        )
+      )}
+
+      {/* Kadnar 2026 Catalog Quick Share Strip inside "Teklif & Belgelerimiz" */}
+      {bucket === 'our_doc' && (
+        <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="mb-3 flex items-center gap-2">
+            <BookOpen className="h-4 w-4 text-[#F39211]" />
+            <h3 className="text-sm font-bold text-zinc-900 dark:text-white">
+              Kadnar Group 2026 Katalogları — Tek Tık Paylaşım
+            </h3>
+          </div>
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            {KADNAR_CATALOGS_2026.map((cat) => (
+              <div
+                key={cat.id}
+                className="flex items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-950"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-bold text-zinc-900 dark:text-white">
+                    {cat.title}
+                  </p>
+                  <p className="truncate text-[11px] text-zinc-500">{cat.subtitle}</p>
+                </div>
+                <a
+                  href={buildWhatsAppUrl(customer.phone, cat.whatsappTextEn)}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={`${cat.title} kataloğunu WhatsApp ile paylaş`}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700"
+                >
+                  <MessageCircle className="h-3.5 w-3.5" />
+                  Gönder
+                </a>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Comment Bubble Modal (Her belgeye/karta baloncuk notu) */}
+      <Modal
+        open={Boolean(bubbleItem)}
+        onClose={() => setBubbleItemId(null)}
+        title={`Yorum Baloncukları — ${bubbleItem?.title ?? ''}`}
+        subtitle="Bu belge veya not kartına ekip içi baloncuk notları bırakın."
+        maxWidthClass="max-w-lg"
+      >
+        <div className="space-y-4">
+          <div className="max-h-72 space-y-2.5 overflow-y-auto pe-1">
+            {bubbleComments.length === 0 ? (
+              <p className="py-8 text-center text-xs text-zinc-500">
+                Bu belgeye henüz yorum baloncuğu bırakılmadı.
+              </p>
+            ) : (
+              bubbleComments.map((c) => {
+                const author = users.find((u) => u.id === c.authorId);
+                return (
+                  <div
+                    key={c.id}
+                    className="rounded-2xl rounded-tl-sm border border-amber-200 bg-amber-50/80 p-3 dark:border-amber-800/60 dark:bg-amber-950/30"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-bold text-zinc-900 dark:text-white">
+                        {author?.fullName ?? 'Ekip Üyesi'}
+                      </span>
+                      <div className="flex items-center gap-2 text-zinc-500">
+                        <span>
+                          {new Date(c.createdAt).toLocaleString('tr-TR', {
+                            day: '2-digit',
+                            month: 'short',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </span>
+                        {writable && (
+                          <button
+                            type="button"
+                            onClick={() => void deleteItemComment(c.id)}
+                            aria-label="Yorumu sil"
+                            className="text-zinc-400 hover:text-rose-600"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <p className="mt-1 whitespace-pre-wrap text-xs text-zinc-800 dark:text-zinc-200">
+                      {c.body}
+                    </p>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {writable && (
+            <form onSubmit={handleAddComment} className="flex items-center gap-2">
+              <input
+                type="text"
+                required
+                value={commentText}
+                onChange={(e) => setCommentText(e.target.value)}
+                placeholder="Bu belge hakkında baloncuk notu yazın..."
+                className="flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs text-zinc-900 focus:border-[#F39211] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
+              />
+              <button
+                type="submit"
+                aria-label="Baloncuk notunu gönder"
+                className="kcrm-orange-btn inline-flex h-9 w-9 items-center justify-center rounded-xl"
+              >
+                <Send className="h-4 w-4" />
+              </button>
+            </form>
+          )}
+        </div>
+      </Modal>
+
+      {/* File Preview Modal */}
+      <Modal
+        open={Boolean(previewItem)}
+        onClose={() => setPreviewItem(null)}
+        title={previewItem?.title ?? 'Belge Önizleme'}
+        maxWidthClass="max-w-3xl"
+      >
+        {previewItem?.previewDataUrl && (
+          <div className="space-y-3">
+            {previewItem.mimeType.startsWith('image/') ? (
+              <img
+                src={previewItem.previewDataUrl}
+                alt={previewItem.title}
+                className="mx-auto max-h-[65vh] rounded-xl object-contain"
+              />
+            ) : previewItem.mimeType === 'application/pdf' ? (
+              <iframe
+                src={previewItem.previewDataUrl}
+                title={previewItem.title}
+                className="h-[65vh] w-full rounded-xl border border-zinc-200 dark:border-zinc-800"
+              />
+            ) : null}
+            <div className="flex justify-end">
+              <a
+                href={previewItem.previewDataUrl}
+                download={previewItem.fileName || `${previewItem.title}.pdf`}
+                className="kcrm-orange-btn rounded-xl px-4 py-2 text-xs"
+              >
+                Dosyayı İndir
+              </a>
+            </div>
+          </div>
+        )}
+      </Modal>
+    </div>
+  );
+}

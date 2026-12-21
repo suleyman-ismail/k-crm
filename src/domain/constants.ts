@@ -1,0 +1,293 @@
+import type {
+  CalendarEventType,
+  CardColor,
+  ChangelogRelease,
+  CustomerStage,
+  ProductGroup,
+  UserRole,
+} from '@/types/crm';
+
+export const APP_VERSION = '1.0.0';
+
+export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.0.0',
+    releasedAt: '2026-12-21',
+    title: 'K CRM v1.0.0 — İlk Sürüm',
+    highlights: [
+      'Kadnar Group B2B müşteri profili, tek tık WhatsApp ve opsiyonel Montajda aşaması',
+      'Google Keep tarzı renkli, başa tutturmalı ve yorum baloncuklu müşteri çalışma alanı',
+      'Gelen dosyalar (PDF/DWG) ile bizim teklif belgelerimizin ayrı düzeni',
+      'Çoklu kur (EUR/USD/TRY), gizli alış maliyeti yetkisi ve tek tık TR/EN PDF Ön Teklif (v1/v2)',
+      'Müşteri profilinde sağ altta sabit ekip sohbeti, hedefli ekip takvimi ve Yönetim Günlüğü',
+      'Excel/CSV içe aktarım, 2026 katalog paylaşımı, otomatik gece Drive yedeği ve kapalı ekran Push altyapısı',
+    ],
+  },
+];
+
+export interface StageDefinition {
+  id: CustomerStage;
+  label: string;
+  shortLabel: string;
+  badgeClass: string;
+  dotColor: string;
+  optionalInstallation?: boolean;
+}
+
+export const STAGE_DEFINITIONS: StageDefinition[] = [
+  {
+    id: 'new_lead',
+    label: 'Yeni Müşteri',
+    shortLabel: 'Yeni',
+    badgeClass: 'bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-200',
+    dotColor: '#0284C7',
+  },
+  {
+    id: 'quote_preparing',
+    label: 'Teklif Hazırlanıyor',
+    shortLabel: 'Hazırlık',
+    badgeClass: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200',
+    dotColor: '#D97706',
+  },
+  {
+    id: 'quote_sent',
+    label: 'Teklif Gönderildi',
+    shortLabel: 'Gönderildi',
+    badgeClass: 'bg-orange-100 text-orange-950 dark:bg-orange-950 dark:text-orange-200',
+    dotColor: '#F39211',
+  },
+  {
+    id: 'accepted',
+    label: 'Kabul Edildi',
+    shortLabel: 'Kabul',
+    badgeClass: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200',
+    dotColor: '#059669',
+  },
+  {
+    id: 'rejected',
+    label: 'Reddedildi',
+    shortLabel: 'Red',
+    badgeClass: 'bg-rose-100 text-rose-900 dark:bg-rose-950 dark:text-rose-200',
+    dotColor: '#E11D48',
+  },
+  {
+    id: 'in_production',
+    label: 'Üretimde',
+    shortLabel: 'Üretim',
+    badgeClass: 'bg-violet-100 text-violet-900 dark:bg-violet-950 dark:text-violet-200',
+    dotColor: '#7C3AED',
+  },
+  {
+    id: 'delivered',
+    label: 'Teslim Edildi',
+    shortLabel: 'Teslim',
+    badgeClass: 'bg-teal-100 text-teal-900 dark:bg-teal-950 dark:text-teal-200',
+    dotColor: '#0D9488',
+  },
+  {
+    id: 'in_installation',
+    label: 'Montajda',
+    shortLabel: 'Montaj',
+    badgeClass: 'bg-indigo-100 text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200',
+    dotColor: '#4F46E5',
+    optionalInstallation: true,
+  },
+  {
+    id: 'completed',
+    label: 'Tamamlandı',
+    shortLabel: 'Tamam',
+    badgeClass: 'bg-zinc-200 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100',
+    dotColor: '#52525B',
+  },
+];
+
+export function getStageDef(stage: CustomerStage): StageDefinition {
+  return STAGE_DEFINITIONS.find((s) => s.id === stage) ?? STAGE_DEFINITIONS[0];
+}
+
+export function getVisibleStages(includesInstallation: boolean): StageDefinition[] {
+  return STAGE_DEFINITIONS.filter((s) => !s.optionalInstallation || includesInstallation);
+}
+
+export const PRODUCT_GROUP_LABELS: Record<ProductGroup, string> = {
+  prefab_materials: 'Prefabrik Yapı Malzemeleri (Panel / CKD)',
+  light_steel: 'Hafif Çelik (LGS) Yapılar',
+  flatpack_container: 'Flat-Pack / Modüler Konteyner',
+  steel_hangar: 'Endüstriyel Çelik Hangar',
+  workforce_camp: 'Şantiye / İşçi Kampı',
+  other: 'Diğer B2B Proje',
+};
+
+export const ROLE_LABELS: Record<UserRole, string> = {
+  SUPER_ADMIN: 'Süper Admin',
+  ADMIN: 'Admin',
+  SALES: 'Satış Temsilcisi',
+  VIEWER: 'İzleyici',
+};
+
+export const CARD_COLORS: Record<
+  CardColor,
+  { label: string; bgClass: string; swatch: string; borderClass: string }
+> = {
+  white: {
+    label: 'Beyaz',
+    bgClass: 'bg-white dark:bg-zinc-900',
+    borderClass: 'border-zinc-200 dark:border-zinc-800',
+    swatch: '#FFFFFF',
+  },
+  amber: {
+    label: 'Kadnar Amber',
+    bgClass: 'bg-amber-50 dark:bg-amber-950/40',
+    borderClass: 'border-amber-300 dark:border-amber-700/60',
+    swatch: '#FDE68A',
+  },
+  sand: {
+    label: 'Kum Beji',
+    bgClass: 'bg-stone-100 dark:bg-stone-900/70',
+    borderClass: 'border-stone-300 dark:border-stone-700',
+    swatch: '#E7E5E4',
+  },
+  sage: {
+    label: 'Adaçayı',
+    bgClass: 'bg-emerald-50 dark:bg-emerald-950/40',
+    borderClass: 'border-emerald-300 dark:border-emerald-700/60',
+    swatch: '#A7F3D0',
+  },
+  ice: {
+    label: 'Buz Mavisi',
+    bgClass: 'bg-sky-50 dark:bg-sky-950/40',
+    borderClass: 'border-sky-300 dark:border-sky-700/60',
+    swatch: '#BAE6FD',
+  },
+  coral: {
+    label: 'Mercan',
+    bgClass: 'bg-rose-50 dark:bg-rose-950/40',
+    borderClass: 'border-rose-300 dark:border-rose-700/60',
+    swatch: '#FECDD3',
+  },
+};
+
+export const CALENDAR_TYPE_META: Record<
+  CalendarEventType,
+  { label: string; badgeClass: string; dotColor: string }
+> = {
+  shipment: {
+    label: 'Sevkiyat',
+    badgeClass: 'bg-orange-100 text-orange-950 dark:bg-orange-950 dark:text-orange-200',
+    dotColor: '#F39211',
+  },
+  meeting: {
+    label: 'Müşteri Görüşmesi',
+    badgeClass: 'bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-200',
+    dotColor: '#0284C7',
+  },
+  installation: {
+    label: 'Montaj',
+    badgeClass: 'bg-indigo-100 text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200',
+    dotColor: '#4F46E5',
+  },
+  team_meeting: {
+    label: 'Ekip Toplantısı',
+    badgeClass: 'bg-violet-100 text-violet-900 dark:bg-violet-950 dark:text-violet-200',
+    dotColor: '#7C3AED',
+  },
+  payment: {
+    label: 'Ödeme / Tahsilat',
+    badgeClass: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200',
+    dotColor: '#059669',
+  },
+};
+
+export interface KadnarCatalogAsset {
+  id: string;
+  title: string;
+  subtitle: string;
+  fileName: string;
+  webUrl: string;
+  whatsappTextEn: string;
+}
+
+export const KADNAR_CATALOGS_2026: KadnarCatalogAsset[] = [
+  {
+    id: 'cat-general',
+    title: 'Kadnar Group Genel Katalog 2026',
+    subtitle: 'Tüm B2B ihracat ürün grupları (39 ülke, 750+ proje)',
+    fileName: 'Kadnar_Group_Catalog_2026.pdf',
+    webUrl: 'https://kadnargroup.com',
+    whatsappTextEn:
+      'Hello from Kadnar Group (exporting to 39 countries since 2016). Please review our 2026 B2B Product Catalog: https://kadnargroup.com',
+  },
+  {
+    id: 'cat-prefab',
+    title: 'Prefabrik Ev & Panel Malzemeleri Kataloğu 2026',
+    subtitle: 'Fibercement + EPS pres paneller, CKD kitler & aksesuarlar',
+    fileName: 'Kadnar_Group_Prefab_Homes_Catalog_2026.pdf',
+    webUrl: 'https://kadnargroup.com/prefabricated-house-materials/',
+    whatsappTextEn:
+      'Hello from Kadnar Group. Here is our Prefabricated House Materials & CKD Export Catalog overview: https://kadnargroup.com/prefabricated-house-materials/',
+  },
+  {
+    id: 'cat-lgs',
+    title: 'Hafif Çelik (LGS) Yapı Sistemleri Kataloğu 2026',
+    subtitle: 'Galvanizli hafif çelik karkas konut ve ticari yapılar',
+    fileName: 'Kadnar_Group_Light_Steel_Homes_Catalog_2026.pdf',
+    webUrl: 'https://kadnargroup.com/light-steel-house-materials/',
+    whatsappTextEn:
+      'Hello from Kadnar Group. Here is our Light-Gauge Steel (LGS) Building Systems catalog page: https://kadnargroup.com/light-steel-house-materials/',
+  },
+  {
+    id: 'cat-containers',
+    title: 'Flat-Pack & Modüler Konteyner Kataloğu 2026',
+    subtitle: '8-in-1 flat-pack konteyner ve şantiye yerleşkeleri',
+    fileName: 'Kadnar_Group_Containers_Catalog_2026.pdf',
+    webUrl: 'https://kadnargroup.com/modular-containers/',
+    whatsappTextEn:
+      'Hello from Kadnar Group. Here is our Flat-Pack & Modular Container Systems catalog page: https://kadnargroup.com/modular-containers/',
+  },
+];
+
+export const EXPORT_COUNTRIES: string[] = [
+  'Almanya',
+  'Fransa',
+  'Bulgaristan',
+  'Romanya',
+  'Yunanistan',
+  'İngiltere',
+  'Hollanda',
+  'Belçika',
+  'Avusturya',
+  'İsviçre',
+  'İtalya',
+  'İspanya',
+  'Portekiz',
+  'Polonya',
+  'Çekya',
+  'Macaristan',
+  'Hırvatistan',
+  'Sırbistan',
+  'Arnavutluk',
+  'Kosova',
+  'Kuzey Makedonya',
+  'Bosna Hersek',
+  'Karadağ',
+  'Slovakya',
+  'Slovenya',
+  'İsveç',
+  'Norveç',
+  'Danimarka',
+  'Finlandiya',
+  'İrlanda',
+  'İsrail',
+  'BAE',
+  'Suudi Arabistan',
+  'Katar',
+  'Irak',
+  'Libya',
+  'Fas',
+  'Gürcistan',
+  'Azerbaycan',
+  'Türkiye',
+  'ABD',
+  'Kanada',
+  'Diğer',
+];

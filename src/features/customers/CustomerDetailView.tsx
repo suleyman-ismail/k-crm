@@ -1,0 +1,283 @@
+import { useState } from 'react';
+import {
+  ArrowLeft,
+  Calculator,
+  CheckSquare,
+  Container,
+  Edit3,
+  ExternalLink,
+  FileDown,
+  FileText,
+  Mail,
+  MapPin,
+  MessageCircle,
+  Phone,
+  StickyNote,
+  Trash2,
+  Wrench,
+} from 'lucide-react';
+import { PRODUCT_GROUP_LABELS, getVisibleStages } from '@/domain/constants';
+import { buildWhatsAppUrl } from '@/domain/pricing';
+import { canManageUsers, canWrite } from '@/domain/permissions';
+import { useCrmStore } from '@/store/useCrmStore';
+import type { Customer, CustomerStage } from '@/types/crm';
+import { NewCustomerModal } from './NewCustomerModal';
+import { WorkspaceBoard } from './WorkspaceBoard';
+import { PricingQuotePanel } from './PricingQuotePanel';
+import { CustomerTasksPanel, LogisticsPanel } from './LogisticsTasksPanel';
+import { CustomerChatWidget } from './CustomerChatDrawer';
+
+type DetailTab = 'notes' | 'client_files' | 'our_docs' | 'pricing' | 'logistics' | 'tasks';
+
+interface CustomerDetailViewProps {
+  customer: Customer;
+}
+
+export function CustomerDetailView({ customer }: CustomerDetailViewProps) {
+  const user = useCrmStore((s) => s.user);
+  const closeCustomer = useCrmStore((s) => s.closeCustomer);
+  const updateCustomer = useCrmStore((s) => s.updateCustomer);
+  const updateCustomerStage = useCrmStore((s) => s.updateCustomerStage);
+  const deleteCustomer = useCrmStore((s) => s.deleteCustomer);
+  const workspaceItems = useCrmStore((s) => s.workspaceItems);
+  const tasks = useCrmStore((s) => s.tasks);
+
+  const [tab, setTab] = useState<DetailTab>('notes');
+  const [editOpen, setEditOpen] = useState(false);
+
+  const writable = canWrite(user);
+  const isAdmin = canManageUsers(user);
+  const stages = getVisibleStages(customer.includesInstallation);
+
+  const notesCount = workspaceItems.filter(
+    (w) => w.customerId === customer.id && w.bucket === 'note',
+  ).length;
+  const clientFilesCount = workspaceItems.filter(
+    (w) => w.customerId === customer.id && w.bucket === 'client_file',
+  ).length;
+  const ourDocsCount = workspaceItems.filter(
+    (w) => w.customerId === customer.id && w.bucket === 'our_doc',
+  ).length;
+  const openTasksCount = tasks.filter((t) => t.customerId === customer.id && !t.completed).length;
+
+  const handleStageSelect = async (stage: CustomerStage) => {
+    if (!writable || stage === customer.stage) return;
+    await updateCustomerStage(customer.id, stage);
+  };
+
+  const handleToggleInstallation = async () => {
+    if (!writable) return;
+    await updateCustomer(customer.id, { includesInstallation: !customer.includesInstallation });
+  };
+
+  const handleDelete = async () => {
+    if (!window.confirm(`${customer.companyName} kaydını silmek istediğinize emin misiniz?`)) {
+      return;
+    }
+    await deleteCustomer(customer.id);
+  };
+
+  const TABS: Array<{ id: DetailTab; label: string; icon: typeof StickyNote; badge?: number }> = [
+    { id: 'notes', label: 'Notlar', icon: StickyNote, badge: notesCount },
+    { id: 'client_files', label: 'Müşteri Dosyaları', icon: FileDown, badge: clientFilesCount },
+    { id: 'our_docs', label: 'Teklif Belgeleri', icon: FileText, badge: ourDocsCount },
+    { id: 'pricing', label: 'Alış / Satış & PDF', icon: Calculator },
+    { id: 'logistics', label: 'Lojistik & Ödeme', icon: Container },
+    { id: 'tasks', label: 'Görevler', icon: CheckSquare, badge: openTasksCount },
+  ];
+
+  return (
+    <div className="space-y-4 pb-16">
+      {/* Top Back + Actions */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={closeCustomer}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Müşteri Listesine Dön
+        </button>
+
+        <div className="flex items-center gap-2">
+          {customer.driveFolderUrl && (
+            <a
+              href={customer.driveFolderUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
+            >
+              <ExternalLink className="h-3.5 w-3.5 text-[#F39211]" />
+              Drive Klasörü
+            </a>
+          )}
+          {writable && (
+            <button
+              type="button"
+              onClick={() => setEditOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
+            >
+              <Edit3 className="h-3.5 w-3.5" />
+              Düzenle
+            </button>
+          )}
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => void handleDelete()}
+              aria-label="Müşteriyi sil"
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 dark:border-rose-900 dark:bg-zinc-900"
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Customer Hero Profile Card */}
+      <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 sm:p-5 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0 space-y-1">
+            <h1 className="text-xl font-extrabold text-zinc-900 dark:text-white sm:text-2xl">
+              {customer.companyName}
+            </h1>
+            <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+              {customer.contactName ? `${customer.contactName} · ` : ''}
+              {PRODUCT_GROUP_LABELS[customer.productGroup]}
+            </p>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-xs text-zinc-600 dark:text-zinc-400">
+              <span className="inline-flex items-center gap-1">
+                <MapPin className="h-3.5 w-3.5 text-[#F39211]" />
+                {[customer.city, customer.country].filter(Boolean).join(', ')}
+                {customer.address ? ` — ${customer.address}` : ''}
+              </span>
+            </div>
+          </div>
+
+          {/* Direct Contact Action Pills (WhatsApp Prominent!) */}
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href={buildWhatsAppUrl(customer.phone)}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700"
+            >
+              <MessageCircle className="h-4 w-4" />
+              WhatsApp
+            </a>
+            <a
+              href={`tel:${customer.phone}`}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+            >
+              <Phone className="h-4 w-4 text-[#F39211]" />
+              {customer.phone}
+            </a>
+            {customer.email && (
+              <a
+                href={`mailto:${customer.email}`}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+              >
+                <Mail className="h-4 w-4 text-zinc-500" />
+                E-posta
+              </a>
+            )}
+          </div>
+        </div>
+
+        {/* Interactive Stage Pipeline + Installation Toggle */}
+        <div className="space-y-2 border-t border-zinc-100 pt-3.5 dark:border-zinc-800">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+              Müşteri Süreci (Tıklayarak Güncelle)
+            </span>
+            <button
+              type="button"
+              disabled={!writable}
+              onClick={() => void handleToggleInstallation()}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                customer.includesInstallation
+                  ? 'border-indigo-500 bg-indigo-50 text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200'
+                  : 'border-zinc-200 text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-400'
+              }`}
+            >
+              <Wrench className="h-3.5 w-3.5" />
+              {customer.includesInstallation ? 'Montaj Dahil (Aktif)' : 'Montajı Biz Yapacağız'}
+            </button>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {stages.map((st) => {
+              const active = customer.stage === st.id;
+              return (
+                <button
+                  key={st.id}
+                  type="button"
+                  disabled={!writable}
+                  onClick={() => void handleStageSelect(st.id)}
+                  className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                    active
+                      ? 'bg-[#1D1D1D] text-[#F39211] ring-2 ring-[#F39211]'
+                      : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700'
+                  }`}
+                >
+                  {st.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Workspace Navigation Tabs (Scrollable horizontally on mobile without overflow) */}
+      <div className="flex gap-1.5 overflow-x-auto pb-1">
+        {TABS.map((t) => {
+          const Icon = t.icon;
+          const active = tab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id)}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-bold transition ${
+                active
+                  ? 'bg-[#F39211] text-[#1D1D1D] shadow-xs'
+                  : 'border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300'
+              }`}
+            >
+              <Icon className="h-4 w-4" />
+              <span>{t.label}</span>
+              {typeof t.badge === 'number' && t.badge > 0 && (
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                    active ? 'bg-[#1D1D1D] text-[#F39211]' : 'bg-zinc-200 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200'
+                  }`}
+                >
+                  {t.badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Active Workspace Tab Content */}
+      <div>
+        {tab === 'notes' && <WorkspaceBoard customer={customer} bucket="note" />}
+        {tab === 'client_files' && <WorkspaceBoard customer={customer} bucket="client_file" />}
+        {tab === 'our_docs' && <WorkspaceBoard customer={customer} bucket="our_doc" />}
+        {tab === 'pricing' && <PricingQuotePanel customer={customer} />}
+        {tab === 'logistics' && <LogisticsPanel customer={customer} />}
+        {tab === 'tasks' && <CustomerTasksPanel customer={customer} />}
+      </div>
+
+      {/* Always-Visible Bottom-Right Team Chat Button & Drawer */}
+      <CustomerChatWidget customer={customer} />
+
+      <NewCustomerModal
+        open={editOpen}
+        onClose={() => setEditOpen(false)}
+        editingCustomer={customer}
+      />
+    </div>
+  );
+}

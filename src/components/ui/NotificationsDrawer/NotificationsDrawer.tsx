@@ -1,0 +1,131 @@
+import { Bell, CheckCheck, MessageSquare, UserPlus, Calendar, FileText, X } from 'lucide-react';
+import { useCrmStore } from '@/store/useCrmStore';
+
+export function NotificationsDrawer() {
+  const open = useCrmStore((s) => s.notificationsDrawerOpen);
+  const setOpen = useCrmStore((s) => s.setNotificationsDrawerOpen);
+  const notifications = useCrmStore((s) => s.notifications);
+  const markRead = useCrmStore((s) => s.markNotificationsRead);
+  const openCustomer = useCrmStore((s) => s.openCustomer);
+  const setActiveTab = useCrmStore((s) => s.setActiveTab);
+
+  if (!open) return null;
+
+  const sorted = [...notifications].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const unreadCount = sorted.filter((n) => !n.read).length;
+
+  const handleOpenLink = async (id: string, linkPath: string) => {
+    await markRead([id]);
+    if (linkPath.startsWith('/customer/')) {
+      const [pathPart, query] = linkPath.split('?');
+      const cid = pathPart.replace('/customer/', '');
+      openCustomer(cid, query?.includes('chat=1'));
+      return;
+    }
+    if (linkPath === '/calendar') {
+      setActiveTab('calendar');
+      setOpen(false);
+      return;
+    }
+    setOpen(false);
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-[1px]"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Bildirim Merkezi"
+      onClick={() => setOpen(false)}
+    >
+      <div
+        className="flex h-full w-full max-w-md flex-col bg-white shadow-2xl dark:bg-zinc-950 border-s border-zinc-200 dark:border-zinc-800"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between border-b border-zinc-200 px-4 py-3.5 dark:border-zinc-800">
+          <div className="flex items-center gap-2">
+            <Bell className="h-5 w-5 text-[#F39211]" />
+            <h2 className="text-base font-bold text-zinc-900 dark:text-white">
+              Bildirimler {unreadCount > 0 ? `(${unreadCount})` : ''}
+            </h2>
+          </div>
+          <div className="flex items-center gap-1">
+            {unreadCount > 0 && (
+              <button
+                type="button"
+                onClick={() => void markRead()}
+                aria-label="Tüm bildirimleri okundu işaretle"
+                className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+              >
+                <CheckCheck className="h-4 w-4" />
+                Tümünü Oku
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              aria-label="Bildirim panelini kapat"
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-3 space-y-2">
+          {sorted.length === 0 ? (
+            <div className="py-16 text-center text-sm text-zinc-500 dark:text-zinc-400">
+              Henüz bildiriminiz yok. Ekip hareketleri anında buraya düşer.
+            </div>
+          ) : (
+            sorted.map((n) => (
+              <button
+                key={n.id}
+                type="button"
+                onClick={() => void handleOpenLink(n.id, n.linkPath)}
+                className={`flex w-full items-start gap-3 rounded-xl border p-3 text-start transition ${
+                  n.read
+                    ? 'border-zinc-200 bg-white hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:bg-zinc-800/70'
+                    : 'border-amber-300 bg-amber-50/70 hover:bg-amber-50 dark:border-amber-700/60 dark:bg-amber-950/30'
+                }`}
+              >
+                <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#1D1D1D] text-[#F39211]">
+                  {n.type === 'chat_message' ? (
+                    <MessageSquare className="h-4 w-4" />
+                  ) : n.type === 'new_customer' ? (
+                    <UserPlus className="h-4 w-4" />
+                  ) : n.type === 'calendar_event' || n.type === 'task_reminder' ? (
+                    <Calendar className="h-4 w-4" />
+                  ) : (
+                    <FileText className="h-4 w-4" />
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="truncate text-sm font-semibold text-zinc-900 dark:text-white">
+                      {n.title}
+                    </p>
+                    {!n.read && (
+                      <span className="h-2 w-2 shrink-0 rounded-full bg-[#F39211]" />
+                    )}
+                  </div>
+                  <p className="mt-0.5 line-clamp-2 text-xs text-zinc-600 dark:text-zinc-400">
+                    {n.body}
+                  </p>
+                  <p className="mt-1 text-[11px] text-zinc-400">
+                    {new Date(n.createdAt).toLocaleString('tr-TR', {
+                      day: '2-digit',
+                      month: 'short',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </p>
+                </div>
+              </button>
+            ))
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

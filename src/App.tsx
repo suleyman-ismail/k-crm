@@ -1,0 +1,139 @@
+import { useEffect, useState } from 'react';
+import { ErrorBoundary } from '@/components/ui/ErrorBoundary/ErrorBoundary';
+import { NotificationsDrawer } from '@/components/ui/NotificationsDrawer/NotificationsDrawer';
+import { ToastStack } from '@/components/ui/ToastStack/ToastStack';
+import { WhatsNewModal } from '@/components/ui/WhatsNewModal/WhatsNewModal';
+import { getConfiguredApiUrl } from '@/data/apiClient';
+import { LoginScreen } from '@/features/auth/LoginScreen';
+import { CalendarView } from '@/features/calendar/CalendarView';
+import { CustomerDetailView } from '@/features/customers/CustomerDetailView';
+import { CustomersListView } from '@/features/customers/CustomersListView';
+import { ExcelImportModal } from '@/features/customers/ExcelImportModal';
+import { NewCustomerModal } from '@/features/customers/NewCustomerModal';
+import { DashboardView } from '@/features/dashboard/DashboardView';
+import { JournalView } from '@/features/journal/JournalView';
+import { AppShell } from '@/features/layout/AppShell';
+import { AdminSettingsView } from '@/features/settings/AdminSettingsView';
+import { usePwaUpdates } from '@/hooks/usePwaUpdates';
+import { useCrmStore } from '@/store/useCrmStore';
+
+export function App() {
+  const initialized = useCrmStore((s) => s.initialized);
+  const loading = useCrmStore((s) => s.loading);
+  const darkMode = useCrmStore((s) => s.darkMode);
+  const user = useCrmStore((s) => s.user);
+  const activeTab = useCrmStore((s) => s.activeTab);
+  const selectedCustomerId = useCrmStore((s) => s.selectedCustomerId);
+  const customers = useCrmStore((s) => s.customers);
+  const newCustomerModalOpen = useCrmStore((s) => s.newCustomerModalOpen);
+  const setNewCustomerModalOpen = useCrmStore((s) => s.setNewCustomerModalOpen);
+  const openCustomer = useCrmStore((s) => s.openCustomer);
+  const setActiveTab = useCrmStore((s) => s.setActiveTab);
+  const vapidPublicKey = useCrmStore((s) => s.vapidPublicKey);
+  const hydrate = useCrmStore((s) => s.hydrate);
+
+  const [excelImportOpen, setExcelImportOpen] = useState(false);
+
+  const pwa = usePwaUpdates(vapidPublicKey);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', darkMode);
+  }, [darkMode]);
+
+  useEffect(() => {
+    void hydrate();
+  }, [hydrate]);
+
+  // Background polling when connected to live Google Apps Script so team messages/notifs stay fresh
+  useEffect(() => {
+    if (!user || !getConfiguredApiUrl()) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void hydrate(true);
+      }
+    }, 20000);
+    return () => window.clearInterval(timer);
+  }, [user, hydrate]);
+
+  // Handle Service Worker deep-link navigation when user taps a phone Push notification
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    const onSwMsg = (event: MessageEvent) => {
+      const route = event.data?.route as string | undefined;
+      if (event.data?.type !== 'NAVIGATE' || !route) return;
+      if (route.startsWith('/customer/')) {
+        const [p, q] = route.split('?');
+        openCustomer(p.replace('/customer/', ''), q?.includes('chat=1'));
+      } else if (route === '/calendar') {
+        setActiveTab('calendar');
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', onSwMsg);
+    return () => navigator.serviceWorker.removeEventListener('message', onSwMsg);
+  }, [openCustomer, setActiveTab]);
+
+  if (!initialized || (loading && !user)) {
+    return (
+      <div className="flex min-h-dvh flex-col items-center justify-center bg-[#1D1D1D] text-white">
+        <img src="./icon-192.png" alt="K CRM" className="h-16 w-16 rounded-2xl animate-pulse" />
+        <p className="mt-3 text-xs font-semibold tracking-wider text-[#F39211]">
+          K CRM Yükleniyor...
+        </p>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <ErrorBoundary>
+        <LoginScreen />
+        <ToastStack />
+      </ErrorBoundary>
+    );
+  }
+
+  const activeCustomer = selectedCustomerId
+    ? customers.find((c) => c.id === selectedCustomerId) ?? null
+    : null;
+
+  return (
+    <ErrorBoundary>
+      <WhatsNewModal
+        release={pwa.whatsNewRelease}
+        updateReady={pwa.updateReady}
+        onDismiss={pwa.dismissWhatsNew}
+        onApplyUpdate={() => void pwa.applyUpdateNow()}
+      />
+
+      <AppShell>
+        {activeCustomer ? (
+          <CustomerDetailView customer={activeCustomer} />
+        ) : activeTab === 'dashboard' ? (
+          <DashboardView onOpenExcelImport={() => setExcelImportOpen(true)} />
+        ) : activeTab === 'customers' ? (
+          <CustomersListView onOpenExcelImport={() => setExcelImportOpen(true)} />
+        ) : activeTab === 'calendar' ? (
+          <CalendarView />
+        ) : activeTab === 'journal' ? (
+          <JournalView />
+        ) : (
+          <AdminSettingsView
+            pushState={pwa.pushState}
+            canInstallPwa={Boolean(pwa.installPrompt)}
+            onEnablePush={pwa.enablePushNotifications}
+            onInstallPwa={pwa.triggerInstallPrompt}
+          />
+        )}
+      </AppShell>
+
+      <NewCustomerModal
+        open={newCustomerModalOpen}
+        onClose={() => setNewCustomerModalOpen(false)}
+      />
+      <ExcelImportModal open={excelImportOpen} onClose={() => setExcelImportOpen(false)} />
+      <NotificationsDrawer />
+      <ToastStack />
+    </ErrorBoundary>
+  );
+}
+export default App;

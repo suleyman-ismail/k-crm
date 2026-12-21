@@ -1,0 +1,266 @@
+export type UserRole = 'SUPER_ADMIN' | 'ADMIN' | 'SALES' | 'VIEWER';
+
+export type CustomerStage =
+  | 'new_lead'
+  | 'quote_preparing'
+  | 'quote_sent'
+  | 'accepted'
+  | 'rejected'
+  | 'in_production'
+  | 'delivered'
+  | 'in_installation'
+  | 'completed';
+
+export type ProductGroup =
+  | 'prefab_materials'
+  | 'light_steel'
+  | 'flatpack_container'
+  | 'steel_hangar'
+  | 'workforce_camp'
+  | 'other';
+
+export type CardColor =
+  | 'white'
+  | 'amber'
+  | 'sand'
+  | 'sage'
+  | 'ice'
+  | 'coral';
+
+export type WorkspaceBucket = 'note' | 'client_file' | 'our_doc';
+
+export type CurrencyCode = 'EUR' | 'USD' | 'TRY';
+
+export type IncotermsCode = 'EXW' | 'FOB' | 'CIF' | 'DAP' | 'DDP';
+
+export type CalendarEventType =
+  | 'shipment'
+  | 'meeting'
+  | 'installation'
+  | 'team_meeting'
+  | 'payment';
+
+export type DecisionStatus = 'open' | 'in_progress' | 'done';
+
+export interface UserProfile {
+  id: string;
+  username: string;
+  fullName: string;
+  email: string;
+  role: UserRole;
+  canViewCosts: boolean;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface Customer {
+  id: string;
+  companyName: string;
+  contactName: string;
+  phone: string;
+  email: string;
+  country: string;
+  city: string;
+  address: string;
+  productGroup: ProductGroup;
+  stage: CustomerStage;
+  rejectionReason: string;
+  includesInstallation: boolean;
+  assignedTo: string;
+  driveFolderId: string;
+  driveFolderUrl: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WorkspaceItem {
+  id: string;
+  customerId: string;
+  bucket: WorkspaceBucket;
+  title: string;
+  content: string;
+  color: CardColor;
+  pinned: boolean;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  driveFileId: string;
+  driveUrl: string;
+  previewDataUrl?: string;
+  versionLabel: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ItemComment {
+  id: string;
+  itemId: string;
+  customerId: string;
+  authorId: string;
+  body: string;
+  createdAt: string;
+}
+
+export interface PricingItem {
+  id: string;
+  customerId: string;
+  itemName: string;
+  unit: string;
+  quantity: number;
+  supplierName?: string;
+  costPrice?: number;
+  costCurrency?: CurrencyCode;
+  sellPrice: number;
+  sellCurrency: CurrencyCode;
+  fxUsdToEur: number;
+  fxTryToEur: number;
+  notes: string;
+  updatedAt: string;
+}
+
+export interface PaymentMilestone {
+  id: string;
+  label: string;
+  percentage: number;
+  amountEur: number;
+  dueDate: string;
+  paid: boolean;
+  paidAt: string;
+}
+
+export interface LogisticsPayment {
+  id: string;
+  customerId: string;
+  incoterms: IncotermsCode;
+  container40hcCount: number;
+  truckCount: number;
+  destinationPort: string;
+  leadTimeDays: number;
+  notes: string;
+  milestones: PaymentMilestone[];
+  updatedAt: string;
+}
+
+export interface CustomerMessage {
+  id: string;
+  customerId: string;
+  authorId: string;
+  body: string;
+  mentions: string[];
+  readBy: string[];
+  createdAt: string;
+}
+
+export interface CustomerTask {
+  id: string;
+  customerId: string;
+  title: string;
+  notes: string;
+  dueAt: string;
+  assignedTo: string;
+  notifyUsers: string[];
+  completed: boolean;
+  completedAt: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface CalendarEvent {
+  id: string;
+  title: string;
+  type: CalendarEventType;
+  customerId: string;
+  startAt: string;
+  endAt: string;
+  description: string;
+  visibleTo: string[]; // ['ALL'] or array of userIds
+  notifyEmail: boolean;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface JournalDecision {
+  id: string;
+  text: string;
+  ownerId: string;
+  dueDate: string;
+  status: DecisionStatus;
+}
+
+export interface ManagementJournalEntry {
+  id: string;
+  date: string;
+  title: string;
+  attendees: string[];
+  summary: string;
+  decisions: JournalDecision[];
+  isMilestone: boolean;
+  milestoneTag: string;
+  pinned: boolean;
+  color: CardColor;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AppNotification {
+  id: string;
+  recipientUserId: string;
+  type:
+    | 'new_customer'
+    | 'stage_change'
+    | 'chat_message'
+    | 'item_comment'
+    | 'task_reminder'
+    | 'calendar_event'
+    | 'journal_decision'
+    | 'system';
+  title: string;
+  body: string;
+  linkPath: string;
+  read: boolean;
+  createdAt: string;
+}
+
+export interface ActivityLog {
+  id: string;
+  customerId: string;
+  actorId: string;
+  action: string;
+  detail: string;
+  createdAt: string;
+}
+
+export interface BackupStatus {
+  lastBackupAt: string;
+  lastBackupUrl: string;
+  backupCount: number;
+  autoSchedule: string;
+}
+
+export interface ChangelogRelease {
+  version: string;
+  releasedAt: string;
+  title: string;
+  highlights: string[];
+}
+
+export interface BootstrapPayload {
+  user: UserProfile;
+  users: UserProfile[];
+  customers: Customer[];
+  workspaceItems: WorkspaceItem[];
+  itemComments: ItemComment[];
+  pricingItems: PricingItem[];
+  logisticsPayments: LogisticsPayment[];
+  customerMessages: CustomerMessage[];
+  tasks: CustomerTask[];
+  calendarEvents: CalendarEvent[];
+  managementJournal: ManagementJournalEntry[];
+  notifications: AppNotification[];
+  activityLogs: ActivityLog[];
+  backupStatus: BackupStatus;
+  vapidPublicKey: string;
+}

@@ -1,0 +1,454 @@
+import { useMemo, useState, type FormEvent } from 'react';
+import { FileDown, Lock, Plus, Trash2 } from 'lucide-react';
+import { calculatePricingSummary, convertToEur, formatMoney } from '@/domain/pricing';
+import { canViewCosts, canWrite } from '@/domain/permissions';
+import { generateBrandedQuotePdf, type QuoteLanguage } from '@/domain/pdfQuote';
+import { useCrmStore } from '@/store/useCrmStore';
+import type { CurrencyCode, Customer } from '@/types/crm';
+
+interface PricingQuotePanelProps {
+  customer: Customer;
+}
+
+export function PricingQuotePanel({ customer }: PricingQuotePanelProps) {
+  const user = useCrmStore((s) => s.user);
+  const allPricing = useCrmStore((s) => s.pricingItems);
+  const allLogistics = useCrmStore((s) => s.logisticsPayments);
+  const allDocs = useCrmStore((s) => s.workspaceItems);
+  const savePricingItem = useCrmStore((s) => s.savePricingItem);
+  const deletePricingItem = useCrmStore((s) => s.deletePricingItem);
+  const uploadWorkspaceFile = useCrmStore((s) => s.uploadWorkspaceFile);
+  const pushToast = useCrmStore((s) => s.pushToast);
+
+  const allowCosts = canViewCosts(user);
+  const writable = canWrite(user);
+
+  const items = useMemo(
+    () => allPricing.filter((p) => p.customerId === customer.id),
+    [allPricing, customer.id],
+  );
+  const logistics = allLogistics.find((l) => l.customerId === customer.id);
+  const summary = calculatePricingSummary(items, allowCosts);
+
+  const [itemName, setItemName] = useState('');
+  const [unit, setUnit] = useState('m²');
+  const [quantity, setQuantity] = useState('100');
+  const [supplierName, setSupplierName] = useState('');
+  const [costPrice, setCostPrice] = useState('');
+  const [costCurrency, setCostCurrency] = useState<CurrencyCode>('TRY');
+  const [sellPrice, setSellPrice] = useState('');
+  const [sellCurrency, setSellCurrency] = useState<CurrencyCode>('EUR');
+  const [fxUsdToEur, setFxUsdToEur] = useState('0.92');
+  const [fxTryToEur, setFxTryToEur] = useState('0.027');
+  const [notes, setNotes] = useState('');
+  const [quoteLang, setQuoteLang] = useState<QuoteLanguage>('en');
+  const [generatingPdf, setGeneratingPdf] = useState(false);
+
+  const handleAddItem = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!itemName.trim()) return;
+    await savePricingItem({
+      customerId: customer.id,
+      itemName: itemName.trim(),
+      unit: unit.trim() || 'adet',
+      quantity: Math.max(0.01, Number(quantity) || 1),
+      supplierName: allowCosts ? supplierName.trim() : undefined,
+      costPrice: allowCosts ? Math.max(0, Number(costPrice) || 0) : undefined,
+      costCurrency: allowCosts ? costCurrency : undefined,
+      sellPrice: Math.max(0, Number(sellPrice) || 0),
+      sellCurrency,
+      fxUsdToEur: Number(fxUsdToEur) || 0.92,
+      fxTryToEur: Number(fxTryToEur) || 0.027,
+      notes: notes.trim(),
+    });
+    setItemName('');
+    setSupplierName('');
+    setCostPrice('');
+    setSellPrice('');
+    setNotes('');
+  };
+
+  const handleGeneratePdf = async () => {
+    setGeneratingPdf(true);
+    try {
+      const pdf = await generateBrandedQuotePdf({
+        customer,
+        pricingItems: items,
+        logistics,
+        existingDocs: allDocs,
+        language: quoteLang,
+        preparedBy: user?.fullName ?? 'Kadnar Export Team',
+      });
+
+      // Trigger instant download
+      const url = URL.createObjectURL(pdf.blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = pdf.fileName;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+
+      // Save automatically into "Teklif & Belgelerimiz" + Google Drive
+      await uploadWorkspaceFile({
+        customerId: customer.id,
+        bucket: 'our_doc',
+        title: `Ön Teklif ${pdf.versionLabel.toUpperCase()} (${quoteLang.toUpperCase()}) — ${formatMoney(summary.totalSellEur, 'EUR')}`,
+        content: `Otomatik oluşturulan Kadnar Group ön teklif belgesi (${items.length} kalem).`,
+        color: 'amber',
+        pinned: true,
+        fileName: pdf.fileName,
+        mimeType: 'application/pdf',
+        fileSize: pdf.sizeBytes,
+        base64Data: pdf.base64,
+        previewDataUrl: pdf.dataUrl,
+        versionLabel: pdf.versionLabel,
+      });
+
+      pushToast('success', `${pdf.fileName} indirildi ve Teklif & Belgelerimiz alanına eklendi.`);
+    } catch (err) {
+      pushToast('error', err instanceof Error ? err.message : 'PDF oluşturulamadı.');
+    } finally {
+      setGeneratingPdf(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* KPI Financial Strip */}
+      <div className={`grid gap-3 ${allowCosts ? 'grid-cols-2 lg:grid-cols-4' : 'grid-cols-1 sm:grid-cols-2'}`}>
+        <div className="rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+          <p className="text-xs font-semibold text-zinc-500">Müşteri Satış Toplamı</p>
+          <p className="mt-1 text-xl font-extrabold text-zinc-900 dark:text-white">
+            {formatMoney(summary.totalSellEur, 'EUR')}
+          </p>
+        </div>
+
+        {allowCosts ? (
+          <>
+            <div className="rounded-2xl border border-amber-300/70 bg-amber-50/60 p-4 dark:border-amber-800/60 dark:bg-amber-950/20">
+              <p className="inline-flex items-center gap-1 text-xs font-semibold text-amber-900 dark:text-amber-300">
+                <Lock className="h-3.5 w-3.5" /> Alış Maliyetimiz (Gizli)
+              </p>
+              <p className="mt-1 text-xl font-extrabold text-zinc-900 dark:text-white">
+                {formatMoney(summary.totalCostEur ?? 0, 'EUR')}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-emerald-300/70 bg-emerald-50/60 p-4 dark:border-emerald-800/60 dark:bg-emerald-950/20">
+              <p className="text-xs font-semibold text-emerald-900 dark:text-emerald-300">
+                Tahmini Net Kâr
+              </p>
+              <p className="mt-1 text-xl font-extrabold text-emerald-800 dark:text-emerald-200">
+                {formatMoney(summary.netProfitEur ?? 0, 'EUR')}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+              <p className="text-xs font-semibold text-zinc-500">Kâr Marjı</p>
+              <p className="mt-1 text-xl font-extrabold kcrm-orange-text">
+                %{summary.marginPercent ?? 0}
+              </p>
+            </div>
+          </>
+        ) : (
+          <div className="flex items-center gap-2 rounded-2xl border border-zinc-200 bg-zinc-50 p-4 text-xs text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
+            <Lock className="h-4 w-4 shrink-0 text-zinc-400" />
+            <span>Tedarikçi ve alış maliyetleri yalnızca Admin ve yetkili kullanıcılara görünür.</span>
+          </div>
+        )}
+      </div>
+
+      {/* One-Click Branded PDF Quote Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#F39211]/40 bg-[#1D1D1D] p-4 text-white">
+        <div>
+          <p className="text-sm font-bold">Tek Tıkla Kadnar Group PDF Ön Teklif (v1/v2)</p>
+          <p className="text-xs text-zinc-400">
+            Alış maliyetleri PDF&apos;e kesinlikle yazılmaz; belge otomatik olarak Teklif &amp; Belgelerimiz klasörüne kaydedilir.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <select
+            aria-label="PDF Teklif dili"
+            value={quoteLang}
+            onChange={(e) => setQuoteLang(e.target.value as QuoteLanguage)}
+            className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-semibold text-white"
+          >
+            <option value="en">İngilizce (B2B Export)</option>
+            <option value="tr">Türkçe</option>
+          </select>
+          <button
+            type="button"
+            disabled={generatingPdf}
+            onClick={() => void handleGeneratePdf()}
+            className="kcrm-orange-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs disabled:opacity-60"
+          >
+            <FileDown className="h-4 w-4" />
+            {generatingPdf ? 'Hazırlanıyor...' : 'PDF Teklif Üret'}
+          </button>
+        </div>
+      </div>
+
+      {/* Add Pricing Line Form (Clearly separated Supplier/Cost vs Customer Sell Price) */}
+      {writable && (
+        <form
+          onSubmit={handleAddItem}
+          className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-bold text-zinc-900 dark:text-white">
+              Yeni Fiyat / Teklif Kalemi Ekle
+            </h3>
+            <div className="flex items-center gap-2 text-[11px] text-zinc-500">
+              <label className="inline-flex items-center gap-1">
+                1 USD =
+                <input
+                  type="number"
+                  step="0.001"
+                  value={fxUsdToEur}
+                  onChange={(e) => setFxUsdToEur(e.target.value)}
+                  className="w-16 rounded border border-zinc-300 px-1.5 py-0.5 text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-white"
+                />
+                EUR
+              </label>
+              <label className="inline-flex items-center gap-1">
+                1 TRY =
+                <input
+                  type="number"
+                  step="0.001"
+                  value={fxTryToEur}
+                  onChange={(e) => setFxTryToEur(e.target.value)}
+                  className="w-16 rounded border border-zinc-300 px-1.5 py-0.5 text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-white"
+                />
+                EUR
+              </label>
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-12">
+            <div className="sm:col-span-6">
+              <label htmlFor="prc-name" className="mb-1 block text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+                Ürün / Hizmet Kalemi *
+              </label>
+              <input
+                id="prc-name"
+                type="text"
+                required
+                value={itemName}
+                onChange={(e) => setItemName(e.target.value)}
+                placeholder="Örn. 100mm Fibercement + EPS Duvar Paneli"
+                className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-white"
+              />
+            </div>
+            <div className="sm:col-span-3">
+              <label htmlFor="prc-qty" className="mb-1 block text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+                Miktar
+              </label>
+              <input
+                id="prc-qty"
+                type="number"
+                step="any"
+                required
+                value={quantity}
+                onChange={(e) => setQuantity(e.target.value)}
+                className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-white"
+              />
+            </div>
+            <div className="sm:col-span-3">
+              <label htmlFor="prc-unit" className="mb-1 block text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+                Birim
+              </label>
+              <input
+                id="prc-unit"
+                type="text"
+                value={unit}
+                onChange={(e) => setUnit(e.target.value)}
+                placeholder="m² / adet / set"
+                className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-white"
+              />
+            </div>
+          </div>
+
+          <div className={`grid gap-3 ${allowCosts ? 'md:grid-cols-2' : 'grid-cols-1'}`}>
+            {/* Separate Box 1: Our Supplier & Cost Price (Admin Only) */}
+            {allowCosts && (
+              <div className="rounded-xl border border-amber-300/70 bg-amber-50/50 p-3 dark:border-amber-800/50 dark:bg-amber-950/20 space-y-2">
+                <p className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-amber-900 dark:text-amber-300">
+                  <Lock className="h-3 w-3" /> Alınan Yer &amp; Alış Fiyatımız
+                </p>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <input
+                    type="text"
+                    value={supplierName}
+                    onChange={(e) => setSupplierName(e.target.value)}
+                    placeholder="Tedarikçi / Fabrika"
+                    className="rounded-lg border border-amber-300/80 bg-white px-2.5 py-1.5 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-white sm:col-span-1"
+                  />
+                  <input
+                    type="number"
+                    step="any"
+                    value={costPrice}
+                    onChange={(e) => setCostPrice(e.target.value)}
+                    placeholder="Birim Alış"
+                    className="rounded-lg border border-amber-300/80 bg-white px-2.5 py-1.5 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-white"
+                  />
+                  <select
+                    aria-label="Alış para birimi"
+                    value={costCurrency}
+                    onChange={(e) => setCostCurrency(e.target.value as CurrencyCode)}
+                    className="rounded-lg border border-amber-300/80 bg-white px-2 py-1.5 text-xs font-semibold text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-white"
+                  >
+                    <option value="EUR">EUR (€)</option>
+                    <option value="USD">USD ($)</option>
+                    <option value="TRY">TRY (₺)</option>
+                  </select>
+                </div>
+              </div>
+            )}
+
+            {/* Separate Box 2: Customer Sales Price */}
+            <div className="rounded-xl border border-emerald-300/70 bg-emerald-50/50 p-3 dark:border-emerald-800/50 dark:bg-emerald-950/20 space-y-2">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-900 dark:text-emerald-300">
+                Müşteriye Vereceğimiz Satış Fiyatı
+              </p>
+              <div className="grid gap-2 sm:grid-cols-3">
+                <input
+                  type="number"
+                  step="any"
+                  required
+                  value={sellPrice}
+                  onChange={(e) => setSellPrice(e.target.value)}
+                  placeholder="Birim Satış *"
+                  className="rounded-lg border border-emerald-300/80 bg-white px-2.5 py-1.5 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-white sm:col-span-2"
+                />
+                <select
+                  aria-label="Satış para birimi"
+                  value={sellCurrency}
+                  onChange={(e) => setSellCurrency(e.target.value as CurrencyCode)}
+                  className="rounded-lg border border-emerald-300/80 bg-white px-2 py-1.5 text-xs font-semibold text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-white"
+                >
+                  <option value="EUR">EUR (€)</option>
+                  <option value="USD">USD ($)</option>
+                  <option value="TRY">TRY (₺)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <input
+              type="text"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Kalem notu (opsiyonel)..."
+              className="flex-1 min-w-48 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-white"
+            />
+            <button
+              type="submit"
+              className="kcrm-orange-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs"
+            >
+              <Plus className="h-4 w-4" />
+              Kalemi Ekle
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Items Comparison Table */}
+      <div className="overflow-x-auto rounded-2xl border border-zinc-200 bg-white shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+        <table className="w-full text-start text-xs">
+          <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-600 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400">
+            <tr>
+              <th className="px-3.5 py-3 text-start">Kalem</th>
+              <th className="px-3 py-3 text-end">Miktar</th>
+              {allowCosts && <th className="px-3 py-3 text-start">Tedarikçi</th>}
+              {allowCosts && <th className="px-3 py-3 text-end">Alış (Birim)</th>}
+              <th className="px-3 py-3 text-end">Satış (Birim)</th>
+              <th className="px-3 py-3 text-end">Satış Toplam (€)</th>
+              {allowCosts && <th className="px-3 py-3 text-end">Net Kâr (€)</th>}
+              {writable && <th className="px-3 py-3 text-end">İşlem</th>}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+            {items.length === 0 ? (
+              <tr>
+                <td colSpan={allowCosts ? 8 : 5} className="px-4 py-10 text-center text-zinc-500">
+                  Henüz fiyat kalemi eklenmedi. Yukarıdan kalem ekleyip tek tıkla PDF ön teklif çıkarabilirsiniz.
+                </td>
+              </tr>
+            ) : (
+              items.map((item) => {
+                const sellEur = convertToEur(
+                  item.sellPrice * item.quantity,
+                  item.sellCurrency,
+                  item.fxUsdToEur,
+                  item.fxTryToEur,
+                );
+                const costEur =
+                  allowCosts && typeof item.costPrice === 'number' && item.costCurrency
+                    ? convertToEur(
+                        item.costPrice * item.quantity,
+                        item.costCurrency,
+                        item.fxUsdToEur,
+                        item.fxTryToEur,
+                      )
+                    : 0;
+                const profitEur = sellEur - costEur;
+
+                return (
+                  <tr key={item.id}>
+                    <td className="px-3.5 py-3">
+                      <p className="font-bold text-zinc-900 dark:text-white">{item.itemName}</p>
+                      {item.notes && <p className="text-[11px] text-zinc-500">{item.notes}</p>}
+                    </td>
+                    <td className="px-3 py-3 text-end whitespace-nowrap">
+                      {item.quantity} {item.unit}
+                    </td>
+                    {allowCosts && (
+                      <td className="px-3 py-3 text-amber-800 dark:text-amber-300">
+                        {item.supplierName || '—'}
+                      </td>
+                    )}
+                    {allowCosts && (
+                      <td className="px-3 py-3 text-end whitespace-nowrap text-amber-800 dark:text-amber-300">
+                        {typeof item.costPrice === 'number'
+                          ? formatMoney(item.costPrice, item.costCurrency ?? 'EUR')
+                          : '—'}
+                      </td>
+                    )}
+                    <td className="px-3 py-3 text-end whitespace-nowrap font-semibold">
+                      {formatMoney(item.sellPrice, item.sellCurrency)}
+                    </td>
+                    <td className="px-3 py-3 text-end whitespace-nowrap font-bold text-zinc-900 dark:text-white">
+                      {formatMoney(sellEur, 'EUR')}
+                    </td>
+                    {allowCosts && (
+                      <td
+                        className={`px-3 py-3 text-end whitespace-nowrap font-bold ${
+                          profitEur >= 0
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : 'text-rose-600 dark:text-rose-400'
+                        }`}
+                      >
+                        {formatMoney(profitEur, 'EUR')}
+                      </td>
+                    )}
+                    {writable && (
+                      <td className="px-3 py-3 text-end">
+                        <button
+                          type="button"
+                          onClick={() => void deletePricingItem(item.id)}
+                          aria-label={`${item.itemName} kalemini sil`}
+                          className="rounded-lg p-1.5 text-zinc-400 hover:bg-rose-100 hover:text-rose-700 dark:hover:bg-rose-950/60"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
