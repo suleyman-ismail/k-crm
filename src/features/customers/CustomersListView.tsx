@@ -392,16 +392,23 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
           onOpenTagMenu={openTagContextMenu}
         />
       ) : (
-        <div className="divide-y divide-zinc-100 rounded-2xl border border-zinc-200 bg-white shadow-xs dark:divide-zinc-800/80 dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="space-y-2.5">
           {filtered.map((c, idx) => {
             const unread = getUnreadCustomerChatCount(customerMessages, c.id, currentUser?.id);
             const openTaskCount = tasks.filter((t) => t.customerId === c.id && !t.completed).length;
             const owner = users.find((u) => u.id === c.assignedTo);
             const lost = isLostStage(c.stage);
+            const completed = c.stage === 'completed';
             const stageDef = getStageDef(c.stage);
             const locationText = [c.city, c.country].filter(Boolean).join(', ');
-            const isFirst = idx === 0;
-            const isLast = idx === filtered.length - 1;
+
+            const cardToneClass = lost
+              ? 'border-rose-200/90 bg-rose-50/45 hover:bg-rose-50/80 dark:border-rose-900/60 dark:bg-rose-950/20 dark:hover:bg-rose-950/35'
+              : completed
+                ? 'border-emerald-200/90 bg-emerald-50/40 hover:bg-emerald-50/75 dark:border-emerald-900/60 dark:bg-emerald-950/15 dark:hover:bg-emerald-950/30'
+                : idx % 2 === 0
+                  ? 'border-zinc-200/95 bg-white hover:bg-amber-50/45 dark:border-zinc-700/80 dark:bg-[#16171A] dark:hover:bg-zinc-800/70'
+                  : 'border-zinc-300/85 bg-[#F8F9FB] hover:bg-amber-50/45 dark:border-zinc-700/75 dark:bg-[#1D2026] dark:hover:bg-zinc-800/70';
 
             return (
               <div
@@ -412,9 +419,7 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
                 onTouchEnd={cancelLongPress}
                 onTouchCancel={cancelLongPress}
                 style={{ borderInlineStartColor: stageDef.dotColor, WebkitTouchCallout: 'none' }}
-                className={`group flex select-none flex-col gap-2 border-s-[3px] px-3 py-2.5 transition hover:bg-amber-50/40 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-4 sm:py-2.5 dark:hover:bg-zinc-800/50 ${
-                  isFirst ? 'rounded-t-2xl' : ''
-                } ${isLast ? 'rounded-b-2xl' : ''}`}
+                className={`group flex select-none flex-col gap-2 rounded-xl border border-s-4 px-3 py-2.5 shadow-xs transition sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-4 sm:py-2.5 ${cardToneClass}`}
               >
                 {/* Row main info (clickable) */}
                 <button
@@ -482,7 +487,7 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
                 {/* Status Label (Tag) + Compact Quick Actions */}
                 <div
                   data-no-longpress="true"
-                  className="flex items-center justify-between gap-2 sm:shrink-0 sm:justify-end"
+                  className="flex items-center justify-between gap-2 border-t border-zinc-200/75 pt-2 sm:shrink-0 sm:justify-end sm:border-t-0 sm:pt-0 dark:border-zinc-700/60"
                 >
                   <div className="flex min-w-0 items-center gap-1.5">
                     <span className="sm:hidden">
