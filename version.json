@@ -1,0 +1,12 @@
+{
+  "version": "1.1.0",
+  "releasedAt": "2026-12-21",
+  "title": "K CRM v1.1.0 — DWG Görüntüleyici & Ekip Görevleri",
+  "highlights": [
+    "Uygulama içi DWG ve DXF görüntüleyici (yakınlaştırma, kaydırma, katman aç/kapat)",
+    "Alış ve satış fiyatlarında m², m³ ve Adet birim seçimi",
+    "Lojistikte sahiplik seçimi (Müşteriye Ait / Kadnar Group'a Ait / Ortak FOB)",
+    "Ekip üyeleri arasında bildirimli görev atama ve Görevler ekranı",
+    "Sadeleştirilmiş başlıklar: Müşteri Notları, Görevler ve Tutanak Geçmişi"
+  ]
+}
