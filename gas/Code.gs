@@ -1581,31 +1581,37 @@ function sendWebPushTickle_(endpoint) {
   };
 }
 
-// NIST P-256 constants (BigInt supported in Apps Script V8 runtime)
+// NIST P-256 constants (use BigInt() constructor — Apps Script upload parser rejects `0n` literals)
+const BI_0 = BigInt(0);
+const BI_1 = BigInt(1);
+const BI_2 = BigInt(2);
+const BI_3 = BigInt(3);
+const BI_8 = BigInt(8);
+const BI_FF = BigInt(255);
 const P256_P = BigInt('0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff');
-const P256_A = P256_P - 3n;
+const P256_A = P256_P - BI_3;
 const P256_N = BigInt('0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551');
 const P256_GX = BigInt('0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296');
 const P256_GY = BigInt('0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5');
 
-function p256Mod_(a, m) { const r = a % m; return r >= 0n ? r : r + m; }
+function p256Mod_(a, m) { const r = a % m; return r >= BI_0 ? r : r + m; }
 
 function p256Inv_(a, m) {
-  let t = 0n, nt = 1n, r = m, nr = p256Mod_(a, m);
-  while (nr !== 0n) {
+  let t = BI_0, nt = BI_1, r = m, nr = p256Mod_(a, m);
+  while (nr !== BI_0) {
     const q = r / nr;
     const tmpT = t - q * nt; t = nt; nt = tmpT;
     const tmpR = r - q * nr; r = nr; nr = tmpR;
   }
-  return t < 0n ? t + m : t;
+  return t < BI_0 ? t + m : t;
 }
 
 function p256Add_(p1, p2) {
   if (!p1) return p2;
   if (!p2) return p1;
-  if (p1[0] === p2[0] && p256Mod_(p1[1] + p2[1], P256_P) === 0n) return null;
+  if (p1[0] === p2[0] && p256Mod_(p1[1] + p2[1], P256_P) === BI_0) return null;
   const slope = (p1[0] === p2[0] && p1[1] === p2[1])
-    ? p256Mod_((3n * p1[0] * p1[0] + P256_A) * p256Inv_(2n * p1[1], P256_P), P256_P)
+    ? p256Mod_((BI_3 * p1[0] * p1[0] + P256_A) * p256Inv_(BI_2 * p1[1], P256_P), P256_P)
     : p256Mod_((p2[1] - p1[1]) * p256Inv_(p2[0] - p1[0], P256_P), P256_P);
   const x3 = p256Mod_(slope * slope - p1[0] - p2[0], P256_P);
   const y3 = p256Mod_(slope * (p1[0] - x3) - p1[1], P256_P);
@@ -1614,17 +1620,17 @@ function p256Add_(p1, p2) {
 
 function p256Mul_(k, pt) {
   let res = null, add = pt || [P256_GX, P256_GY], s = p256Mod_(k, P256_N);
-  while (s > 0n) {
-    if (s & 1n) res = p256Add_(res, add);
+  while (s > BI_0) {
+    if (s & BI_1) res = p256Add_(res, add);
     add = p256Add_(add, add);
-    s >>= 1n;
+    s >>= BI_1;
   }
   return res;
 }
 
 function bytesToBig_(arr) {
-  let v = 0n;
-  for (let i = 0; i < arr.length; i++) v = (v << 8n) | BigInt(arr[i] & 0xff);
+  let v = BI_0;
+  for (let i = 0; i < arr.length; i++) v = (v << BI_8) | BigInt(arr[i] & 0xff);
   return v;
 }
 
@@ -1632,9 +1638,9 @@ function bigTo32Signed_(v) {
   const out = new Array(32);
   let cur = v;
   for (let i = 31; i >= 0; i--) {
-    const b = Number(cur & 0xffn);
+    const b = Number(cur & BI_FF);
     out[i] = b > 127 ? b - 256 : b;
-    cur >>= 8n;
+    cur >>= BI_8;
   }
   return out;
 }
@@ -1647,7 +1653,7 @@ function random32Signed_() {
 
 function generateVapidKeys_() {
   const privBytes = random32Signed_();
-  const d = p256Mod_(bytesToBig_(privBytes), P256_N - 1n) + 1n;
+  const d = p256Mod_(bytesToBig_(privBytes), P256_N - BI_1) + BI_1;
   const pt = p256Mul_(d);
   const pubBytes = [4].concat(bigTo32Signed_(pt[0]), bigTo32Signed_(pt[1]));
   return {
@@ -1664,23 +1670,23 @@ function signVapidJwt_(aud, exp, sub, privKeyB64Url) {
   const z = bytesToBig_(digest);
   const d = bytesToBig_(Utilities.base64DecodeWebSafe(privKeyB64Url));
 
-  let r = 0n;
-  let s = 0n;
+  let r = BI_0;
+  let s = BI_0;
   for (let attempt = 0; attempt < 16; attempt++) {
     // Mix CSPRNG UUIDs + private key + signing input to derive a hedged, unpredictable ECDSA nonce
     const nonceMaterial = privKeyB64Url + ':' + signingInput + ':' + bytesToHex_(random32Signed_()) + ':' + attempt;
     const nonceHash = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, nonceMaterial, Utilities.Charset.UTF_8);
-    const k = p256Mod_(bytesToBig_(nonceHash), P256_N - 1n) + 1n;
+    const k = p256Mod_(bytesToBig_(nonceHash), P256_N - BI_1) + BI_1;
     const pt = p256Mul_(k);
     if (!pt) continue;
     r = p256Mod_(pt[0], P256_N);
-    if (r === 0n) continue;
+    if (r === BI_0) continue;
     s = p256Mod_(p256Inv_(k, P256_N) * (z + r * d), P256_N);
-    if (s === 0n) continue;
-    if (s > (P256_N >> 1n)) s = P256_N - s;
+    if (s === BI_0) continue;
+    if (s > (P256_N >> BI_1)) s = P256_N - s;
     break;
   }
-  if (r === 0n || s === 0n) throw new Error('VAPID imza oluşturulamadı.');
+  if (r === BI_0 || s === BI_0) throw new Error('VAPID imza oluşturulamadı.');
   const sig = bigTo32Signed_(r).concat(bigTo32Signed_(s));
   return signingInput + '.' + Utilities.base64EncodeWebSafe(sig).replace(/=+$/, '');
 }
