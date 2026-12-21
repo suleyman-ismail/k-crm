@@ -103,6 +103,11 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
     [customers],
   );
 
+  const effectiveTagFilter = useMemo(
+    () => (tagFilter === 'all' || customerTags.some((t) => t.id === tagFilter) ? tagFilter : 'all'),
+    [tagFilter, customerTags],
+  );
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return customers.filter((c) => {
@@ -121,7 +126,7 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
         return false;
       }
       if (countryFilter !== 'all' && c.country !== countryFilter) return false;
-      if (tagFilter !== 'all' && !(c.tags ?? []).includes(tagFilter)) return false;
+      if (effectiveTagFilter !== 'all' && !(c.tags ?? []).includes(effectiveTagFilter)) return false;
       if (onlyInstallation && !c.includesInstallation) return false;
       if (!q) return true;
       const customerTagLabels = (c.tags ?? [])
@@ -141,7 +146,7 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
         .toLowerCase()
         .includes(q);
     });
-  }, [customers, customerTags, query, stageFilter, countryFilter, tagFilter, onlyInstallation]);
+  }, [customers, customerTags, query, stageFilter, countryFilter, effectiveTagFilter, onlyInstallation]);
 
   return (
     <div className="space-y-4">
@@ -254,7 +259,7 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
 
           <select
             aria-label="Etikete göre filtrele"
-            value={tagFilter}
+            value={effectiveTagFilter}
             onChange={(e) => setTagFilter(e.target.value)}
             className="rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs font-semibold text-zinc-800 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-200"
           >

@@ -80,6 +80,8 @@ interface CustomerTagPickerProps {
   onDeleteTag?: (tagId: string) => void;
 }
 
+const MAX_CUSTOMER_TAGS = 12;
+
 export function CustomerTagPicker({
   selectedTagIds = [],
   catalog,
@@ -95,17 +97,27 @@ export function CustomerTagPicker({
   const [newLabel, setNewLabel] = useState('');
   const [newColor, setNewColor] = useState<CustomerTagColor>('orange');
   const [creating, setCreating] = useState(false);
+  const [limitWarning, setLimitWarning] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  const validSelectedTagIds = selectedTagIds.filter((id) => catalog.some((t) => t.id === id));
+
+  const closePopover = () => {
+    setOpen(false);
+    setLimitWarning('');
+    setConfirmDeleteId(null);
+  };
 
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (event: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setOpen(false);
+        closePopover();
       }
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
+      if (event.key === 'Escape') closePopover();
     };
     document.addEventListener('mousedown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
@@ -120,7 +132,7 @@ export function CustomerTagPicker({
   const toggleOpen = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (open) {
-      setOpen(false);
+      closePopover();
       return;
     }
     const rect = containerRef.current?.getBoundingClientRect();
@@ -132,14 +144,21 @@ export function CustomerTagPicker({
     } else {
       setOpenUpward(false);
     }
+    setLimitWarning('');
+    setConfirmDeleteId(null);
     setOpen(true);
   };
 
   const toggleTag = (tagId: string) => {
-    const exists = selectedTagIds.includes(tagId);
+    const exists = validSelectedTagIds.includes(tagId);
+    if (!exists && validSelectedTagIds.length >= MAX_CUSTOMER_TAGS) {
+      setLimitWarning(`Bir müşteriye en fazla ${MAX_CUSTOMER_TAGS} etiket eklenebilir.`);
+      return;
+    }
+    setLimitWarning('');
     const next = exists
-      ? selectedTagIds.filter((id) => id !== tagId)
-      : [...selectedTagIds, tagId];
+      ? validSelectedTagIds.filter((id) => id !== tagId)
+      : [...validSelectedTagIds, tagId];
     onChangeTags(next);
   };
 
@@ -150,8 +169,15 @@ export function CustomerTagPicker({
     try {
       const created = await onCreateTag(trimmed, newColor);
       if (created) {
-        if (!selectedTagIds.includes(created.id)) {
-          onChangeTags([...selectedTagIds, created.id]);
+        if (!validSelectedTagIds.includes(created.id)) {
+          if (validSelectedTagIds.length >= MAX_CUSTOMER_TAGS) {
+            setLimitWarning(
+              `Etiket eklendi ancak bir müşteriye en fazla ${MAX_CUSTOMER_TAGS} etiket atanabilir.`,
+            );
+          } else {
+            setLimitWarning('');
+            onChangeTags([...validSelectedTagIds, created.id]);
+          }
         }
         setNewLabel('');
       }
@@ -179,7 +205,7 @@ export function CustomerTagPicker({
           title="Etiket Ekle / Düzenle"
           onClick={toggleOpen}
           className={`flex h-7 w-7 items-center justify-center rounded-lg border transition ${
-            selectedTagIds.length > 0
+            validSelectedTagIds.length > 0
               ? 'border-[#F39211]/60 bg-amber-50 text-[#D97706] hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/40 dark:text-[#F39211]'
               : 'border-zinc-200 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
           }`}
@@ -211,22 +237,35 @@ export function CustomerTagPicker({
         >
           <div className="mb-1.5 flex items-center justify-between px-1">
             <span className="text-[11px] font-bold text-zinc-800 dark:text-zinc-100">
-              Müşteri Etiketleri
+              Müşteri Etiketleri{' '}
+              <span className="font-normal text-zinc-500">
+                ({validSelectedTagIds.length}/{MAX_CUSTOMER_TAGS})
+              </span>
             </span>
             <button
               type="button"
               aria-label="Etiket penceresini kapat"
-              onClick={() => setOpen(false)}
+              onClick={closePopover}
               className="rounded p-0.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800"
             >
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
 
+          {limitWarning && (
+            <p
+              role="status"
+              className="mb-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-800 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200"
+            >
+              {limitWarning}
+            </p>
+          )}
+
           <div className="max-h-48 space-y-1 overflow-y-auto pe-0.5">
             {catalog.map((tag) => {
-              const selected = selectedTagIds.includes(tag.id);
+              const selected = validSelectedTagIds.includes(tag.id);
               const meta = getCustomerTagColorMeta(tag.color);
+              const confirmingDelete = confirmDeleteId === tag.id;
               return (
                 <div key={tag.id} className="flex items-center gap-1">
                   <button
@@ -250,14 +289,38 @@ export function CustomerTagPicker({
                     {selected && <Check className="h-3.5 w-3.5 shrink-0 text-[#F39211]" />}
                   </button>
                   {onDeleteTag && catalog.length > 1 && (
-                    <button
-                      type="button"
-                      aria-label={`${tag.label} etiketini katalogdan sil`}
-                      onClick={() => onDeleteTag(tag.id)}
-                      className="rounded p-1 text-zinc-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
+                    confirmingDelete ? (
+                      <div className="flex shrink-0 items-center gap-0.5">
+                        <button
+                          type="button"
+                          aria-label={`${tag.label} etiketini silmeyi onayla`}
+                          onClick={() => {
+                            onDeleteTag(tag.id);
+                            setConfirmDeleteId(null);
+                          }}
+                          className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white hover:bg-rose-700"
+                        >
+                          Sil
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Silmeyi iptal et"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="rounded bg-zinc-200 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-700 hover:bg-zinc-300 dark:bg-zinc-700 dark:text-zinc-200"
+                        >
+                          İptal
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        aria-label={`${tag.label} etiketini katalogdan sil`}
+                        onClick={() => setConfirmDeleteId(tag.id)}
+                        className="rounded p-1 text-zinc-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    )
                   )}
                 </div>
               );

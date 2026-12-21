@@ -59,7 +59,7 @@ const ACTION_AFFECTED_DOMAINS = {
   updateCustomer: ['customers', 'activityLogs'],
   updateCustomerStage: ['customers', 'activityLogs', 'notifications'],
   updateCustomerTags: ['customers'],
-  saveCustomerTagCatalog: ['customerTags'],
+  saveCustomerTagCatalog: ['customerTags', 'customers'],
   deleteCustomer: [
     'customers',
     'workspaceItems',
@@ -1122,10 +1122,13 @@ function handleUpdateCustomerTags_(ss, actor, payload) {
   if (!id) throw new Error('Müşteri kimliği eksik.');
   const tags = sanitizeTagIds_(payload.tags);
   const now = new Date().toISOString();
-  updateRowById_(ss, 'customers', id, {
+  const updated = updateRowById_(ss, 'customers', id, {
     tagsJson: JSON.stringify(tags),
     updatedAt: now,
   });
+  if (!updated) {
+    throw new Error('Müşteri bulunamadı.');
+  }
   return { id: id, tags: tags, updatedAt: now };
 }
 
@@ -1136,6 +1139,34 @@ function handleSaveCustomerTagCatalog_(ss, actor, payload) {
     throw new Error('En az 1 geçerli etiket gereklidir.');
   }
   setMeta_(ss, 'customerTagsJson', JSON.stringify(catalog));
+  const validIds = {};
+  for (let i = 0; i < catalog.length; i++) {
+    validIds[catalog[i].id] = true;
+  }
+  const customers = readTable_(ss, 'customers');
+  const now = new Date().toISOString();
+  for (let i = 0; i < customers.length; i++) {
+    const c = customers[i];
+    if (!c.tagsJson) continue;
+    let parsed = [];
+    try {
+      const raw = JSON.parse(String(c.tagsJson));
+      if (Array.isArray(raw)) parsed = raw;
+    } catch (err) {
+      continue;
+    }
+    const cleaned = [];
+    for (let j = 0; j < parsed.length; j++) {
+      const tid = String(parsed[j] || '').trim();
+      if (tid && validIds[tid]) cleaned.push(tid);
+    }
+    if (cleaned.length !== parsed.length) {
+      updateRowById_(ss, 'customers', c.id, {
+        tagsJson: JSON.stringify(cleaned),
+        updatedAt: now,
+      });
+    }
+  }
   return { tags: catalog };
 }
 

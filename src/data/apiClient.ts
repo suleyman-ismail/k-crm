@@ -650,7 +650,13 @@ export const crmApi = {
       return res.tags;
     }
     const db = readLocalDb();
+    const validIds = new Set(tags.map((t) => t.id));
     db.customerTags = tags;
+    db.customers = db.customers.map((c) => {
+      const currentTags = c.tags ?? [];
+      const cleaned = currentTags.filter((id) => validIds.has(id));
+      return cleaned.length === currentTags.length ? c : { ...c, tags: cleaned };
+    });
     writeLocalDb(db);
     return tags;
   },

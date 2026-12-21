@@ -56,4 +56,73 @@ describe('CustomerTagChips & CustomerTagPicker', () => {
       expect(onChangeTags).toHaveBeenCalledWith(['tag_flatpack', 'tag_custom_1']);
     });
   });
+
+  it('requires two-step confirmation before deleting a tag from the shared catalog', () => {
+    const onDeleteTag = vi.fn();
+    render(
+      <CustomerTagPicker
+        selectedTagIds={[]}
+        catalog={DEFAULT_CUSTOMER_TAGS}
+        writable
+        onChangeTags={vi.fn()}
+        onCreateTag={vi.fn().mockResolvedValue(null)}
+        onDeleteTag={onDeleteTag}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Müşteri etiketi ekle/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Acil Teklif etiketini katalogdan sil' }));
+    expect(onDeleteTag).not.toHaveBeenCalled();
+
+    // Cancel works
+    fireEvent.click(screen.getByRole('button', { name: 'Silmeyi iptal et' }));
+    expect(onDeleteTag).not.toHaveBeenCalled();
+
+    // Confirm triggers deletion
+    fireEvent.click(screen.getByRole('button', { name: 'Acil Teklif etiketini katalogdan sil' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Acil Teklif etiketini silmeyi onayla' }));
+    expect(onDeleteTag).toHaveBeenCalledWith('tag_urgent');
+  });
+
+  it('shows a limit warning and blocks selecting more than 12 tags', () => {
+    const bigCatalog = Array.from({ length: 14 }, (_, i) => ({
+      id: `tag_${i + 1}`,
+      label: `Etiket ${i + 1}`,
+      color: 'orange' as const,
+    }));
+    const selected12 = bigCatalog.slice(0, 12).map((t) => t.id);
+    const onChangeTags = vi.fn();
+
+    render(
+      <CustomerTagPicker
+        selectedTagIds={selected12}
+        catalog={bigCatalog}
+        writable
+        onChangeTags={onChangeTags}
+        onCreateTag={vi.fn().mockResolvedValue(null)}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Müşteri etiketi ekle/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Etiket 13' }));
+
+    expect(onChangeTags).not.toHaveBeenCalled();
+    expect(screen.getByRole('status')).toHaveTextContent('en fazla 12 etiket');
+  });
+
+  it('ignores orphan tag IDs when styling the icon trigger button', () => {
+    render(
+      <CustomerTagPicker
+        selectedTagIds={['deleted_orphan_tag']}
+        catalog={DEFAULT_CUSTOMER_TAGS}
+        writable
+        triggerVariant="icon"
+        onChangeTags={vi.fn()}
+        onCreateTag={vi.fn().mockResolvedValue(null)}
+      />,
+    );
+
+    const btn = screen.getByRole('button', { name: 'Müşteri etiketlerini düzenle' });
+    expect(btn.className).not.toContain('bg-amber-50');
+  });
 });

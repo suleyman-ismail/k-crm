@@ -40,6 +40,7 @@ export function NewCustomerModal({ open, onClose, editingCustomer }: NewCustomer
     editingCustomer?.includesInstallation ?? false,
   );
   const [selectedTags, setSelectedTags] = useState<string[]>(editingCustomer?.tags ?? []);
+  const [tagLimitWarning, setTagLimitWarning] = useState('');
   const [assignedTo, setAssignedTo] = useState(
     editingCustomer?.assignedTo ?? currentUser?.id ?? '',
   );
@@ -284,9 +285,22 @@ export function NewCustomerModal({ open, onClose, editingCustomer }: NewCustomer
         </label>
 
         <div className="space-y-1.5 rounded-xl border border-zinc-200 bg-zinc-50/70 p-3 dark:border-zinc-800 dark:bg-zinc-900/70">
-          <p className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-            Müşteri Etiketleri (Ne ile ilgileniyor?)
-          </p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+              Müşteri Etiketleri (Ne ile ilgileniyor?)
+            </p>
+            <span className="text-[11px] font-semibold text-zinc-500">
+              {selectedTags.length}/12
+            </span>
+          </div>
+          {tagLimitWarning && (
+            <p
+              role="status"
+              className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200"
+            >
+              {tagLimitWarning}
+            </p>
+          )}
           <div className="flex flex-wrap gap-1.5">
             {customerTags.map((tag) => {
               const active = selectedTags.includes(tag.id);
@@ -297,11 +311,18 @@ export function NewCustomerModal({ open, onClose, editingCustomer }: NewCustomer
                   type="button"
                   aria-pressed={active}
                   onClick={() =>
-                    setSelectedTags((prev) =>
-                      prev.includes(tag.id)
-                        ? prev.filter((id) => id !== tag.id)
-                        : [...prev, tag.id],
-                    )
+                    setSelectedTags((prev) => {
+                      if (prev.includes(tag.id)) {
+                        setTagLimitWarning('');
+                        return prev.filter((id) => id !== tag.id);
+                      }
+                      if (prev.length >= 12) {
+                        setTagLimitWarning('Bir müşteriye en fazla 12 etiket seçilebilir.');
+                        return prev;
+                      }
+                      setTagLimitWarning('');
+                      return [...prev, tag.id];
+                    })
                   }
                   className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-semibold transition ${
                     active

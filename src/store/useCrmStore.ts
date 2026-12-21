@@ -1176,7 +1176,15 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
         return;
       }
       const nextCatalog = current.filter((t) => t.id !== tagId);
-      set({ customerTags: nextCatalog });
+      set((s) => ({
+        customerTags: nextCatalog,
+        customers: s.customers.map((c) =>
+          (c.tags ?? []).includes(tagId)
+            ? { ...c, tags: (c.tags ?? []).filter((id) => id !== tagId) }
+            : c,
+        ),
+      }));
+      get().pushToast('info', 'Etiket silindi.');
 
       if (getConfiguredApiUrl()) {
         enqueueRemoteMutation('saveCustomerTagCatalog', { tags: nextCatalog });
