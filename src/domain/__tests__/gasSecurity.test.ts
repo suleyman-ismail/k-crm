@@ -770,7 +770,7 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
     const pingRes = callDoPost(ctx, { action: 'ping' });
     expect(pingRes.ok).toBe(true);
     expect((pingRes.data as { pong: boolean; version: string }).pong).toBe(true);
-    expect((pingRes.data as { version: string }).version).toBe('1.3.9');
+    expect((pingRes.data as { version: string }).version).toBe('1.3.12');
 
     // Warmup trigger handler works cleanly
     const warmup = (ctx.warmupKCRM as () => { ok: boolean; rev: number })();
@@ -1340,5 +1340,127 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
     expect((adminEdit.data as { username: string }).username).toBe('ethem');
     // Omitting canViewCosts must preserve existing true permission on SALES/VIEWER users
     expect((adminEdit.data as { canViewCosts: boolean }).canViewCosts).toBe(true);
+  });
+
+  it('website lead webhook validates secret, creates new_lead with pinned note & push, sanitizes formulas, and deduplicates rapid retries', () => {
+    const { ctx, sheets, props, pushFetchCalls } = createGasHarness();
+    (ctx.setupKCRM as (u: string, p: string, f: string, e: string) => void)(
+      'admin',
+      'StrongPass#2026',
+      'Süleyman',
+      'export@kadnargroup.com',
+    );
+    const secret = props.get('WEBHOOK_SECRET');
+    expect(secret).toBeTruthy();
+    expect(secret!.startsWith('kcrm_wh_')).toBe(true);
+
+    // 1) Wrong or missing secret is rejected
+    const badSecret = callDoPost(ctx, {
+      action: 'webhookCreateLead',
+      secret: 'wrong_secret',
+      payload: { companyName: 'Bad Corp' },
+    });
+    expect(badSecret.ok).toBe(false);
+    expect(badSecret.code).toBe('UNAUTHORIZED');
+
+    // Register a push subscription for admin so we verify push tickle is sent on website lead
+    const adminId = String(sheets.get('users')!.rows[1][0]);
+    sheets.get('push_subscriptions')!.appendRow([
+      'sub_wh_1',
+      adminId,
+      'https://fcm.googleapis.com/fcm/send/wh-test-endpoint',
+      '2026-12-21T10:00:00.000Z',
+    ]);
+
+    // 2) Full CF7 _wpcf7=2622 B2B Quick Quote payload (with formula-injection attempt in message)
+    const b2bRes = callDoPost(ctx, {
+      action: 'webhookCreateLead',
+      secret,
+      payload: {
+        formId: '2622',
+        formTitle: 'B2B Quick Quote',
+        language: 'de',
+        sourceUrl: 'https://kadnargroup.com/de/modular-container-solutions/',
+        companyName: 'Berlin Modular GmbH',
+        contactName: 'Hans Weber',
+        email: 'hans@berlinmodular.de',
+        phone: '+49 170 9876543',
+        country: 'Germany',
+        productLine: 'Modular Container Solutions',
+        projectQuantity: '20 flat-pack units',
+        message: '=CMD|calc!A0 Need FOB Istanbul pricing.',
+      },
+    });
+    expect(b2bRes.ok).toBe(true);
+    const b2bData = b2bRes.data as {
+      id: string;
+      companyName: string;
+      productGroup: string;
+      deduplicated: boolean;
+    };
+    expect(b2bData.companyName).toBe('Berlin Modular GmbH');
+    expect(b2bData.productGroup).toBe('flatpack_container');
+    expect(b2bData.deduplicated).toBe(false);
+
+    // Verify customer row, pinned note, notification, and push tickle
+    const customerRows = sheets.get('customers')!.rows;
+    expect(customerRows.length).toBe(2); // header + 1
+    expect(customerRows[1][0]).toBe(b2bData.id);
+    expect(customerRows[1][9]).toBe('new_lead');
+
+    const noteRows = sheets.get('workspace_items')!.rows;
+    expect(noteRows.length).toBe(2);
+    expect(noteRows[1][1]).toBe(b2bData.id);
+    expect(noteRows[1][2]).toBe('note');
+    expect(noteRows[1][3]).toBe('Web Sitesi Form Talebi');
+    expect(String(noteRows[1][4])).toContain('20 flat-pack units');
+    expect(noteRows[1][6]).toBe(true); // pinned
+
+    const notifRows = sheets.get('notifications')!.rows;
+    expect(notifRows.length).toBe(2);
+    expect(String(notifRows[1][3])).toContain('Berlin Modular GmbH');
+    expect(pushFetchCalls.length).toBe(1);
+
+    // 3) Rapid duplicate retry returns same customer id without creating a duplicate row
+    const dupRetry = callDoPost(ctx, {
+      action: 'webhookCreateLead',
+      secret,
+      payload: {
+        formId: '2622',
+        companyName: 'Berlin Modular GmbH',
+        contactName: 'Hans Weber',
+        email: 'hans@berlinmodular.de',
+        phone: '+49 170 9876543',
+        message: '=CMD|calc!A0 Need FOB Istanbul pricing.',
+      },
+    });
+    expect(dupRetry.ok).toBe(true);
+    expect((dupRetry.data as { id: string; deduplicated: boolean }).id).toBe(b2bData.id);
+    expect((dupRetry.data as { deduplicated: boolean }).deduplicated).toBe(true);
+    expect(sheets.get('customers')!.rows.length).toBe(2);
+
+    // 4) General contact form (_wpcf7=126 / 2288) without company/phone/country falls back cleanly
+    const contactRes = callDoPost(ctx, {
+      action: 'webhookCreateLead',
+      secret,
+      payload: {
+        formId: '2288',
+        formTitle: 'TR Genel İletişim',
+        language: 'tr',
+        sourceUrl: 'https://kadnargroup.com/tr/iletisim/',
+        contactName: '=SUM(1,2) Mehmet Kaya',
+        email: 'mehmet@example.com',
+        subject: 'Bayilik Talebi',
+        productLine: 'Pergola',
+        message: 'Fiyat listesi rica ederim.',
+      },
+    });
+    expect(contactRes.ok).toBe(true);
+    const contactData = contactRes.data as { companyName: string; productGroup: string };
+    expect(contactData.companyName).toBe('=SUM(1,2) Mehmet Kaya');
+    expect(contactData.productGroup).toBe('other');
+    // Raw cell in Google Sheets must be apostrophe-escaped against formula injection
+    const rawCompanyCell = String(sheets.get('customers')!.rows[2][1]);
+    expect(rawCompanyCell.startsWith("'=")).toBe(true);
   });
 });

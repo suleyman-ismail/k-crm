@@ -17,7 +17,7 @@
  *  4. Çıkan Web App URL'sini ve Logger'da görünen VAPID Public Key'i K CRM Ayarları veya GitHub Pages değişkenine girin.
  */
 
-const KCRM_VERSION = '1.3.9';
+const KCRM_VERSION = '1.3.12';
 const ROOT_FOLDER_NAME = 'Kadnar Group';
 const APP_FOLDER_NAME = 'K CRM';
 const DB_SPREADSHEET_NAME = 'K_CRM_Database';
@@ -93,6 +93,7 @@ const ACTION_AFFECTED_DOMAINS = {
   markNotificationsRead: ['notifications'],
   importCustomersBatch: ['customers'],
   triggerBackupNow: ['backupStatus'],
+  webhookCreateLead: ['customers', 'workspaceItems', 'activityLogs', 'notifications'],
 };
 const VALID_ROLES = ['SUPER_ADMIN', 'ADMIN', 'SALES', 'VIEWER'];
 const VALID_LOGISTICS_OWNERS = ['customer', 'kadnar', 'shared'];
@@ -210,6 +211,8 @@ function setupKCRM(adminUsername, adminPassword, adminFullName, adminEmail) {
     props.setProperty('VAPID_PRIVATE_KEY', vapid.privateKey);
     props.setProperty('VAPID_SUBJECT', 'mailto:' + (adminEmail || 'export@kadnargroup.com'));
   }
+
+  ensureWebhookSecret_();
 
   const users = readTable_(ss, 'users');
   if (users.length === 0) {
@@ -391,6 +394,43 @@ function doPost(e) {
     if (action === 'login') {
       const ssLogin = getDb_();
       return jsonOut_(handleLogin_(ssLogin, payload));
+    }
+
+    if (action === 'webhookCreateLead') {
+      const propsWh = PropertiesService.getScriptProperties();
+      const expectedSecret = String(propsWh.getProperty('WEBHOOK_SECRET') || '').trim();
+      if (!expectedSecret) {
+        return jsonOut_({
+          ok: false,
+          code: 'WEBHOOK_NOT_CONFIGURED',
+          error: 'Web sitesi form bağlantısı henüz etkinleştirilmedi.',
+        });
+      }
+      const providedSecret = String(req.secret || payload.secret || '').trim();
+      if (!providedSecret || !constantTimeEquals_(providedSecret, expectedSecret)) {
+        return jsonOut_({
+          ok: false,
+          code: 'UNAUTHORIZED',
+          error: 'Geçersiz veya eksik webhook anahtarı.',
+        });
+      }
+      const lockWh = LockService.getScriptLock();
+      if (!lockWh.tryLock(15000)) {
+        return jsonOut_({
+          ok: false,
+          error: 'Sistem şu an başka bir işlemi kaydediyor, lütfen tekrar deneyin.',
+        });
+      }
+      try {
+        const ssWh = getDb_();
+        const whResult = handleWebhookCreateLead_(ssWh, payload);
+        if (!whResult.deduplicated) {
+          bumpDomainVersions_(ACTION_AFFECTED_DOMAINS.webhookCreateLead);
+        }
+        return jsonOut_({ ok: true, data: whResult });
+      } finally {
+        lockWh.releaseLock();
+      }
     }
 
     // Fast path: authenticate via version-keyed ScriptCache before opening SpreadsheetApp when possible
@@ -1122,6 +1162,213 @@ function handleCreateCustomer_(ss, actor, payload) {
   });
 
   return Object.assign({}, customer, { tags: sanitizeTagIds_(payload.tags) });
+}
+
+function ensureWebhookSecret_() {
+  const props = PropertiesService.getScriptProperties();
+  let secret = String(props.getProperty('WEBHOOK_SECRET') || '').trim();
+  if (!secret) {
+    secret =
+      'kcrm_wh_' +
+      Utilities.getUuid().replace(/-/g, '') +
+      Utilities.getUuid().replace(/-/g, '');
+    props.setProperty('WEBHOOK_SECRET', secret);
+  }
+  return secret;
+}
+
+function ensureWebhookSecret() {
+  return ensureWebhookSecret_();
+}
+
+function mapWebsiteProductGroup_(raw) {
+  const s = String(raw || '').toLowerCase();
+  if (!s) return 'prefab_materials';
+  if (
+    s.indexOf('container') !== -1 ||
+    s.indexOf('commercial modular') !== -1 ||
+    s.indexOf('konteyner') !== -1
+  ) {
+    return 'flatpack_container';
+  }
+  if (
+    s.indexOf('galvanized steel') !== -1 ||
+    s.indexOf('roof truss') !== -1 ||
+    s.indexOf('light steel') !== -1 ||
+    s.indexOf('hafif çelik') !== -1 ||
+    s.indexOf('lgs') !== -1
+  ) {
+    return 'light_steel';
+  }
+  if (s.indexOf('steel structure') !== -1 || s.indexOf('hangar') !== -1) {
+    return 'steel_hangar';
+  }
+  if (s.indexOf('workforce') !== -1 || s.indexOf('camp') !== -1 || s.indexOf('şantiye') !== -1) {
+    return 'workforce_camp';
+  }
+  if (
+    s.indexOf('fibercement') !== -1 ||
+    s.indexOf('betopan') !== -1 ||
+    s.indexOf('press panel') !== -1 ||
+    s.indexOf('ckd') !== -1 ||
+    s.indexOf('prefabricated home') !== -1 ||
+    s.indexOf('modular home') !== -1 ||
+    s.indexOf('prefab') !== -1
+  ) {
+    return 'prefab_materials';
+  }
+  return 'other';
+}
+
+function handleWebhookCreateLead_(ss, payload) {
+  const contactName = String(payload.contactName || '').trim().slice(0, 120);
+  const rawCompany = String(payload.companyName || '').trim().slice(0, 160);
+  const email = String(payload.email || '').trim().slice(0, 120);
+  const phone = String(payload.phone || '').trim().slice(0, 60);
+  const country = String(payload.country || '').trim().slice(0, 80);
+  const city = String(payload.city || '').trim().slice(0, 80);
+  const productLine = String(payload.productLine || '').trim().slice(0, 160);
+  const projectQuantity = String(payload.projectQuantity || '').trim().slice(0, 120);
+  const subject = String(payload.subject || '').trim().slice(0, 160);
+  const message = String(payload.message || '').trim().slice(0, 4000);
+  const formId = String(payload.formId || '').trim().slice(0, 32);
+  const formTitle = String(payload.formTitle || '').trim().slice(0, 120);
+  const language = String(payload.language || '').trim().slice(0, 16);
+  const rawSourceUrl = String(payload.sourceUrl || '').trim().slice(0, 300);
+  const sourceUrl = /^https?:\/\//i.test(rawSourceUrl) || rawSourceUrl.indexOf('/') === 0
+    ? rawSourceUrl
+    : '';
+
+  if (!rawCompany && !contactName && !email && !phone) {
+    throw new Error('En az firma adı, kişi adı, e-posta veya telefon bilgisi gereklidir.');
+  }
+
+  const companyName = rawCompany || contactName || email || phone;
+  const productGroup = mapWebsiteProductGroup_(productLine || payload.productGroup);
+
+  // Idempotent 120s duplicate submission guard (prevents double-submit / retry duplicates)
+  const dedupRaw = [
+    email.toLowerCase(),
+    phone.replace(/\s+/g, ''),
+    companyName.toLowerCase(),
+    formId,
+    message.slice(0, 200).toLowerCase(),
+  ].join('|');
+  const dedupDigest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, dedupRaw)
+    .map(function (b) { return ('0' + ((b + 256) % 256).toString(16)).slice(-2); })
+    .join('')
+    .slice(0, 32);
+  const dedupKey = 'kcrm_wh_dedup_' + dedupDigest;
+  const cache = CacheService.getScriptCache();
+  const cachedCustomerId = cache.get(dedupKey);
+  if (cachedCustomerId) {
+    return {
+      id: cachedCustomerId,
+      companyName: companyName,
+      productGroup: productGroup,
+      deduplicated: true,
+    };
+  }
+
+  const now = new Date().toISOString();
+  const id = 'cus_' + Utilities.getUuid().slice(0, 8);
+  let folder = { id: '', url: '' };
+  try {
+    folder = ensureCustomerDriveFolder_(companyName || id);
+  } catch (e) {
+    // Never lose a website lead due to transient Drive folder creation issues
+  }
+
+  const users = readTable_(ss, 'users').filter(function (u) { return toBool_(u.active); });
+  const defaultOwner =
+    users.find(function (u) { return u.role === 'SUPER_ADMIN'; }) ||
+    users.find(function (u) { return u.role === 'ADMIN'; }) ||
+    users[0];
+
+  const customer = {
+    id: id,
+    companyName: companyName,
+    contactName: contactName,
+    phone: phone,
+    email: email,
+    country: country || 'Belirtilmedi',
+    city: city,
+    address: '',
+    productGroup: productGroup,
+    stage: 'new_lead',
+    rejectionReason: '',
+    includesInstallation: false,
+    assignedTo: defaultOwner ? String(defaultOwner.id) : '',
+    driveFolderId: folder.id,
+    driveFolderUrl: folder.url,
+    createdBy: 'website_form',
+    createdAt: now,
+    updatedAt: now,
+    tagsJson: '[]',
+  };
+  appendRow_(ss, 'customers', customer);
+
+  // Save full form details as a pinned note in the customer workspace
+  const noteLines = [];
+  if (formTitle || formId) {
+    noteLines.push('Form: ' + [formTitle, formId ? '(#' + formId + ')' : ''].filter(Boolean).join(' '));
+  }
+  if (language) noteLines.push('Dil: ' + language.toUpperCase());
+  if (sourceUrl) noteLines.push('Sayfa: ' + sourceUrl);
+  if (productLine) noteLines.push('Ürün / Kategori: ' + productLine);
+  if (projectQuantity) noteLines.push('Miktar / Kapsam: ' + projectQuantity);
+  if (subject) noteLines.push('Konu: ' + subject);
+  if (message) {
+    if (noteLines.length > 0) noteLines.push('');
+    noteLines.push('Mesaj:');
+    noteLines.push(message);
+  }
+  if (noteLines.length > 0) {
+    appendRow_(ss, 'workspace_items', {
+      id: 'wrk_' + Utilities.getUuid().slice(0, 8),
+      customerId: id,
+      bucket: 'note',
+      title: 'Web Sitesi Form Talebi',
+      content: noteLines.join('\n'),
+      color: 'amber',
+      pinned: true,
+      fileName: '',
+      mimeType: '',
+      fileSize: 0,
+      driveFileId: '',
+      driveUrl: '',
+      versionLabel: '',
+      createdBy: 'website_form',
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
+
+  logActivity_(
+    ss,
+    id,
+    'website_form',
+    'Web Sitesi Talebi',
+    'kadnargroup.com formundan otomatik eklendi (' + customer.country + ')',
+  );
+
+  notifyTeam_(ss, null, null, {
+    type: 'new_customer',
+    title: 'Yeni Web Talebi: ' + customer.companyName,
+    body: [customer.contactName, customer.country, productLine || subject]
+      .filter(Boolean)
+      .join(' · '),
+    linkPath: '/customer/' + id,
+  });
+
+  cache.put(dedupKey, id, 120);
+
+  return {
+    id: id,
+    companyName: customer.companyName,
+    productGroup: customer.productGroup,
+    deduplicated: false,
+  };
 }
 
 function handleUpdateCustomer_(ss, actor, payload) {
