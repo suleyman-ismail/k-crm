@@ -454,13 +454,14 @@ describe('useCrmStore v1.3.3 safety & sync invariants', () => {
     ) as { version: string };
     const swSrc = fs.readFileSync(path.join(rootDir, 'public/sw.js'), 'utf8');
 
-    expect(APP_VERSION).toBe('1.3.10');
+    expect(APP_VERSION).toBe('1.3.11');
     expect(pkg.version).toBe(APP_VERSION);
     expect(versionJson.version).toBe(APP_VERSION);
     expect(swSrc).toContain(`const CACHE_NAME = 'k-crm-v${APP_VERSION}'`);
     expect(swSrc).toContain("event.request.mode === 'navigate'");
 
     const versions = CHANGELOG_RELEASES.map((r) => r.version);
+    expect(versions).toContain('1.3.11');
     expect(versions).toContain('1.3.10');
     expect(versions).toContain('1.3.9');
     expect(versions).toContain('1.3.8');
@@ -472,5 +473,23 @@ describe('useCrmStore v1.3.3 safety & sync invariants', () => {
     expect(versions).toContain('1.3.2');
     expect(versions).toContain('1.3.1');
     expect(versions).toContain('1.3.0');
+  });
+
+  it('opens customer in preview modal without changing activeTab and expands cleanly to full page', () => {
+    useCrmStore.setState({ activeTab: 'dashboard', selectedCustomerId: null, customerViewMode: 'modal' });
+
+    useCrmStore.getState().openCustomer('cus_preview_1');
+    expect(useCrmStore.getState().selectedCustomerId).toBe('cus_preview_1');
+    expect(useCrmStore.getState().customerViewMode).toBe('modal');
+    expect(useCrmStore.getState().activeTab).toBe('dashboard');
+
+    useCrmStore.getState().expandCustomerToPage();
+    expect(useCrmStore.getState().selectedCustomerId).toBe('cus_preview_1');
+    expect(useCrmStore.getState().customerViewMode).toBe('page');
+    expect(useCrmStore.getState().activeTab).toBe('customers');
+
+    useCrmStore.getState().closeCustomer();
+    expect(useCrmStore.getState().selectedCustomerId).toBeNull();
+    expect(useCrmStore.getState().customerViewMode).toBe('modal');
   });
 });

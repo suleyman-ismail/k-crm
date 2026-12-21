@@ -36,9 +36,10 @@ import { CustomerChatWidget } from './CustomerChatDrawer';
 
 interface CustomerDetailViewProps {
   customer: Customer;
+  mode?: 'page' | 'modal';
 }
 
-export function CustomerDetailView({ customer }: CustomerDetailViewProps) {
+export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailViewProps) {
   const user = useCrmStore((s) => s.user);
   const selectedCustomerTab = useCrmStore((s) => s.selectedCustomerTab);
   const closeCustomer = useCrmStore((s) => s.closeCustomer);
@@ -136,18 +137,22 @@ export function CustomerDetailView({ customer }: CustomerDetailViewProps) {
     { id: 'tasks', label: 'Görevler', icon: CheckSquare, badge: openTasksCount },
   ];
 
+  const isModal = mode === 'modal';
+
   return (
-    <div className="space-y-4 pb-16">
+    <div className={isModal ? 'space-y-4 pb-16' : 'space-y-4 pb-16'}>
       {/* Top Back + Actions */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={closeCustomer}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Müşteri Listesine Dön
-        </button>
+      <div className={`flex flex-wrap items-center gap-2 ${isModal ? 'justify-end' : 'justify-between'}`}>
+        {!isModal && (
+          <button
+            type="button"
+            onClick={closeCustomer}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Müşteri Listesine Dön
+          </button>
+        )}
 
         <div className="flex items-center gap-2">
           {customer.driveFolderUrl && (
@@ -315,7 +320,7 @@ export function CustomerDetailView({ customer }: CustomerDetailViewProps) {
       </div>
 
       {/* Always-Visible Bottom-Right Team Chat Button & Drawer */}
-      <CustomerChatWidget customer={customer} />
+      <CustomerChatWidget customer={customer} inModal={isModal} />
 
       <NewCustomerModal
         open={editOpen}

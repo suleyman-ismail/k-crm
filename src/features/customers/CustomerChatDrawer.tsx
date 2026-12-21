@@ -6,9 +6,10 @@ import type { Customer } from '@/types/crm';
 
 interface CustomerChatWidgetProps {
   customer: Customer;
+  inModal?: boolean;
 }
 
-export function CustomerChatWidget({ customer }: CustomerChatWidgetProps) {
+export function CustomerChatWidget({ customer, inModal = false }: CustomerChatWidgetProps) {
   const user = useCrmStore((s) => s.user);
   const users = useCrmStore((s) => s.users);
   const messages = useCrmStore((s) => s.customerMessages);
@@ -58,7 +59,11 @@ export function CustomerChatWidget({ customer }: CustomerChatWidgetProps) {
         onClick={() => setOpen(true)}
         aria-label={`${customer.companyName} ekip sohbetini aç (${unread} okunmamış)`}
         title="Ekip Sohbeti"
-        className="fixed end-3.5 bottom-22 z-30 flex h-12 w-12 items-center justify-center gap-2 rounded-full bg-[#1D1D1D] text-xs font-bold text-white shadow-xl ring-2 ring-[#F39211] transition hover:scale-105 active:scale-95 sm:h-auto sm:w-auto sm:px-4 sm:py-3 lg:bottom-6 lg:end-6"
+        className={`fixed flex h-12 w-12 items-center justify-center gap-2 rounded-full bg-[#1D1D1D] text-xs font-bold text-white shadow-xl ring-2 ring-[#F39211] transition hover:scale-105 active:scale-95 sm:h-auto sm:w-auto sm:px-4 sm:py-3 ${
+          inModal
+            ? 'end-4 bottom-4 z-[45] sm:bottom-6 sm:end-6'
+            : 'end-3.5 bottom-22 z-30 lg:bottom-6 lg:end-6'
+        }`}
       >
         <MessageSquare className="h-5 w-5 text-[#F39211]" />
         <span className="hidden sm:inline">Ekip Sohbeti</span>

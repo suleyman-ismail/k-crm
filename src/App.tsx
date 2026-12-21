@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { CustomerQuickModal } from '@/components/ui/CustomerQuickModal/CustomerQuickModal';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary/ErrorBoundary';
 import { InstallAppBanner } from '@/components/ui/InstallAppBanner/InstallAppBanner';
 import { NotificationsDrawer } from '@/components/ui/NotificationsDrawer/NotificationsDrawer';
@@ -27,10 +28,13 @@ export function App() {
   const user = useCrmStore((s) => s.user);
   const activeTab = useCrmStore((s) => s.activeTab);
   const selectedCustomerId = useCrmStore((s) => s.selectedCustomerId);
+  const customerViewMode = useCrmStore((s) => s.customerViewMode);
   const customers = useCrmStore((s) => s.customers);
   const newCustomerModalOpen = useCrmStore((s) => s.newCustomerModalOpen);
   const setNewCustomerModalOpen = useCrmStore((s) => s.setNewCustomerModalOpen);
   const openCustomer = useCrmStore((s) => s.openCustomer);
+  const expandCustomerToPage = useCrmStore((s) => s.expandCustomerToPage);
+  const closeCustomer = useCrmStore((s) => s.closeCustomer);
   const setActiveTab = useCrmStore((s) => s.setActiveTab);
   const setQuickSearchOpen = useCrmStore((s) => s.setQuickSearchOpen);
   const setOnlineStatus = useCrmStore((s) => s.setOnlineStatus);
@@ -184,8 +188,8 @@ export function App() {
       />
 
       <AppShell>
-        {activeCustomer ? (
-          <CustomerDetailView customer={activeCustomer} />
+        {activeCustomer && customerViewMode === 'page' ? (
+          <CustomerDetailView customer={activeCustomer} mode="page" />
         ) : activeTab === 'dashboard' ? (
           <DashboardView onOpenExcelImport={() => setExcelImportOpen(true)} />
         ) : activeTab === 'customers' ? (
@@ -206,6 +210,12 @@ export function App() {
         )}
       </AppShell>
 
+      <CustomerQuickModal
+        customer={activeCustomer}
+        open={Boolean(activeCustomer && customerViewMode === 'modal')}
+        onClose={closeCustomer}
+        onExpandToPage={expandCustomerToPage}
+      />
       <NewCustomerModal
         open={newCustomerModalOpen}
         onClose={() => setNewCustomerModalOpen(false)}

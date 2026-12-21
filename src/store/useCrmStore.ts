@@ -71,6 +71,7 @@ interface CrmStoreState {
   darkMode: boolean;
   activeTab: ActiveTab;
   selectedCustomerId: string | null;
+  customerViewMode: 'modal' | 'page';
   selectedCustomerTab: CustomerDetailTab;
   chatDrawerOpen: boolean;
   newCustomerModalOpen: boolean;
@@ -104,7 +105,13 @@ interface CrmStoreState {
   setOnlineStatus: (online: boolean) => void;
   toggleDarkMode: () => void;
   setActiveTab: (tab: ActiveTab) => void;
-  openCustomer: (customerId: string, openChat?: boolean, initialTab?: CustomerDetailTab) => void;
+  openCustomer: (
+    customerId: string,
+    openChat?: boolean,
+    initialTab?: CustomerDetailTab,
+    viewMode?: 'modal' | 'page',
+  ) => void;
+  expandCustomerToPage: () => void;
   closeCustomer: () => void;
   setChatDrawerOpen: (open: boolean) => void;
   setNewCustomerModalOpen: (open: boolean) => void;
@@ -521,6 +528,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
     darkMode: initialDark,
     activeTab: 'dashboard',
     selectedCustomerId: null,
+    customerViewMode: 'modal',
     selectedCustomerTab: 'notes',
     chatDrawerOpen: false,
     newCustomerModalOpen: false,
@@ -590,22 +598,36 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
       set({
         activeTab: tab,
         selectedCustomerId: null,
+        customerViewMode: 'modal',
         selectedCustomerTab: 'notes',
         chatDrawerOpen: false,
       }),
 
-    openCustomer: (customerId, openChat = false, initialTab = 'notes') =>
-      set({
-        activeTab: 'customers',
+    openCustomer: (customerId, openChat = false, initialTab = 'notes', viewMode = 'modal') =>
+      set((s) => ({
+        activeTab: viewMode === 'page' ? 'customers' : s.activeTab,
         selectedCustomerId: customerId,
+        customerViewMode: viewMode,
         selectedCustomerTab: initialTab,
         chatDrawerOpen: openChat,
         notificationsDrawerOpen: false,
         quickSearchOpen: false,
-      }),
+      })),
+
+    expandCustomerToPage: () =>
+      set((s) =>
+        s.selectedCustomerId
+          ? { activeTab: 'customers', customerViewMode: 'page' }
+          : s,
+      ),
 
     closeCustomer: () =>
-      set({ selectedCustomerId: null, selectedCustomerTab: 'notes', chatDrawerOpen: false }),
+      set({
+        selectedCustomerId: null,
+        customerViewMode: 'modal',
+        selectedCustomerTab: 'notes',
+        chatDrawerOpen: false,
+      }),
     setChatDrawerOpen: (open) => set({ chatDrawerOpen: open }),
     setNewCustomerModalOpen: (open) => set({ newCustomerModalOpen: open }),
     setNotificationsDrawerOpen: (open) => set({ notificationsDrawerOpen: open }),
@@ -936,6 +958,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
         syncMeta: null,
         pendingSyncCount: 0,
         selectedCustomerId: null,
+        customerViewMode: 'modal',
         chatDrawerOpen: false,
         quickSearchOpen: false,
         activeTab: 'dashboard',
@@ -1230,6 +1253,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
         activityLogs: s.activityLogs.filter((a) => a.customerId !== id),
         notifications: s.notifications.filter((n) => !isCustomerNotificationLink(n.linkPath, id)),
         selectedCustomerId: s.selectedCustomerId === id ? null : s.selectedCustomerId,
+        customerViewMode: s.selectedCustomerId === id ? 'modal' : s.customerViewMode,
       }));
       get().pushToast('info', 'Müşteri ve bağlı kayıtları silindi.');
 

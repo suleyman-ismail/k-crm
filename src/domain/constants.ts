@@ -11,7 +11,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.3.10';
+export const APP_VERSION = '1.3.11';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
   { value: 'm²', label: 'm²' },
@@ -148,6 +148,16 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.3.11',
+    releasedAt: '2026-12-21',
+    title: 'K CRM v1.3.11 — Müşteri Önizleme Balonu & Tam Sayfa Geçişi',
+    highlights: [
+      'Müşteri kartına tıklandığında hemen sayfa değiştirmek yerine tüm not, dosya, teklif, lojistik, görev ve sohbete erişim sunan önizleme balonu açılır',
+      'Önizleme balonunun üstündeki "Tam Sayfa Aç" düğmesiyle tek tıkla tam müşteri sayfasına geçilebilir',
+      'Balon kapatıldığında bulunduğunuz sekme ve liste konumu kaybolmadan çalışmaya devam edilir',
+    ],
+  },
   {
     version: '1.3.10',
     releasedAt: '2026-12-21',
