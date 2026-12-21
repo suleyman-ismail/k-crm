@@ -154,7 +154,7 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     title: 'K CRM v1.3.14 — Uygulama İçi Dosya Ekli E-posta Gönderimi',
     highlights: [
       'Müşteri kartından, önizleme balonundan ve doğrudan dosya kartlarından tek tıkla @kadnargroup.com hesabıyla e-posta gönderimi',
-      'Müşterinin Google Drive dosyalarını tek dokunuşla seçme ve cihazdan anında PDF, fotoğraf, Excel veya CAD dosyası ekleme (20 MB)',
+      'Müşterinin Google Drive dosyalarını tek dokunuşla seçme ve cihazdan anında PDF, fotoğraf, Excel veya CAD dosyası ekleme (15 MB)',
       'Hazır TR/EN B2B şablonları, gönderilen ekleri Teklif Belgelerine otomatik kaydetme ve temas geçmişine/notlara otomatik işleme',
     ],
   },

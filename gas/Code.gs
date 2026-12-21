@@ -24,7 +24,7 @@ const DB_SPREADSHEET_NAME = 'K_CRM_Database';
 const SESSION_TTL_DAYS = 30;
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024; // 25 MB güvenli Apps Script sınırı
 const MAX_DOWNLOAD_PREVIEW_BYTES = 18 * 1024 * 1024; // 18 MB güvenli tarayıcı içi önizleme sınırı
-const MAX_EMAIL_ATTACHMENTS_BYTES = 20 * 1024 * 1024; // 20 MB güvenli Gmail/Apps Script ek sınırı
+const MAX_EMAIL_ATTACHMENTS_BYTES = 15 * 1024 * 1024; // 15 MB ham ek (~20 MB base64 MIME, Gmail 25 MB sınırının güvenli altında)
 const MAX_EMAIL_RECIPIENTS = 5;
 const APP_TIMEZONE = 'Europe/Istanbul';
 const APP_UTC_OFFSET = '+03:00';
@@ -1729,8 +1729,8 @@ function getAvailableEmailSenders_() {
     remainingQuota = MailApp.getRemainingDailyQuota();
   } catch (e) {}
 
-  const kadnarAliases = aliases.filter(function (a) { return a.indexOf('kadnargroup.com') !== -1; });
-  const otherAliases = aliases.filter(function (a) { return a.indexOf('kadnargroup.com') === -1; });
+  const kadnarAliases = aliases.filter(function (a) { return a.endsWith('@kadnargroup.com'); });
+  const otherAliases = aliases.filter(function (a) { return !a.endsWith('@kadnargroup.com'); });
   const ordered = [];
   const seen = {};
   kadnarAliases.concat(otherAliases).concat(accountEmail ? [accountEmail] : []).forEach(function (addr) {
@@ -1752,6 +1752,7 @@ function getAvailableEmailSenders_() {
 }
 
 function handleGetEmailSenderInfo_(actor) {
+  requireWrite_(actor);
   const info = getAvailableEmailSenders_();
   return {
     senders: info.senders,
@@ -1793,21 +1794,43 @@ function handleSendCustomerEmail_(ss, actor, payload) {
     .slice(0, 80) || 'Kadnar Group';
 
   const senderInfo = getAvailableEmailSenders_();
-  const requestedFrom = String(payload.from || '').trim().toLowerCase();
+  const rawRequestedFrom = String(payload.from || '').trim();
   let resolvedFrom = senderInfo.defaultFrom;
-  if (requestedFrom) {
-    if (senderInfo.senders.length > 0 && senderInfo.senders.indexOf(requestedFrom) === -1) {
-      throw new Error('Seçilen gönderici adresi (' + requestedFrom + ') bu Google hesabında yetkili değil.');
+  if (rawRequestedFrom) {
+    const parsedFrom = parseEmailList_(rawRequestedFrom, 1)[0];
+    if (!parsedFrom || senderInfo.senders.indexOf(parsedFrom) === -1) {
+      throw new Error('Seçilen gönderici adresi (' + rawRequestedFrom + ') bu Google hesabında yetkili değil.');
     }
-    resolvedFrom = requestedFrom;
+    resolvedFrom = parsedFrom;
   }
 
+  const allowedReplyTo = senderInfo.senders.slice();
+  const actorEmailClean = String(actor && actor.email ? actor.email : '').trim().toLowerCase();
+  if (actorEmailClean && allowedReplyTo.indexOf(actorEmailClean) === -1) {
+    allowedReplyTo.push(actorEmailClean);
+  }
   let replyTo = '';
   if (payload.replyTo) {
-    const parsedReply = parseEmailList_(payload.replyTo, 1);
-    replyTo = parsedReply[0] || '';
+    const parsedReply = parseEmailList_(payload.replyTo, 1)[0] || '';
+    if (!parsedReply || allowedReplyTo.indexOf(parsedReply) === -1) {
+      throw new Error('Yanıt adresi (Reply-To) yalnızca yetkili şirket veya ekip adreslerinden seçilebilir.');
+    }
+    replyTo = parsedReply;
   } else if (resolvedFrom) {
     replyTo = resolvedFrom;
+  }
+
+  // Short-window idempotency guard against accidental double-submit (15 seconds)
+  const dedupSigRaw =
+    actor.id + '|' + customerId + '|' + toList.join(',') + '|' + subject + '|' + body.slice(0, 200);
+  const dedupHash = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, dedupSigRaw, Utilities.Charset.UTF_8)
+    .map(function (b) { return ('0' + ((b + 256) % 256).toString(16)).slice(-2); })
+    .join('')
+    .slice(0, 24);
+  const emailDedupKey = 'kcrm_email_dedup_' + dedupHash;
+  const emailCache = CacheService.getScriptCache();
+  if (emailCache.get(emailDedupKey)) {
+    throw new Error('Aynı e-posta az önce gönderildi; çift gönderimi önlemek için birkaç saniye bekleyin.');
   }
 
   const workspaceItemIds = Array.isArray(payload.workspaceItemIds)
@@ -1835,7 +1858,7 @@ function handleSendCustomerEmail_(ss, actor, payload) {
       const size = blob.getBytes().length;
       totalBytes += size;
       if (totalBytes > MAX_EMAIL_ATTACHMENTS_BYTES) {
-        throw new Error('Toplam ek boyutu 20 MB sınırını aşıyor. Lütfen daha az dosya seçin.');
+        throw new Error('Toplam ek boyutu 15 MB sınırını aşıyor. Lütfen daha az dosya seçin.');
       }
       const cleanName = String(item.fileName || file.getName() || 'belge').trim();
       blob.setName(cleanName);
@@ -1856,7 +1879,7 @@ function handleSendCustomerEmail_(ss, actor, payload) {
     const bytes = Utilities.base64Decode(base64Data);
     totalBytes += bytes.length;
     if (totalBytes > MAX_EMAIL_ATTACHMENTS_BYTES) {
-      throw new Error('Toplam ek boyutu 20 MB sınırını aşıyor. Lütfen daha az veya daha küçük dosya seçin.');
+      throw new Error('Toplam ek boyutu 15 MB sınırını aşıyor. Lütfen daha az veya daha küçük dosya seçin.');
     }
     const blob = Utilities.newBlob(bytes, mimeType, fileName);
     attachments.push(blob);
@@ -1904,6 +1927,7 @@ function handleSendCustomerEmail_(ss, actor, payload) {
     throw new Error('E-posta gönderilemedi: ' + msg);
   }
 
+  emailCache.put(emailDedupKey, '1', 15);
   const now = new Date().toISOString();
   const savedItems = [];
 

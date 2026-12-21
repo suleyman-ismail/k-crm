@@ -1654,5 +1654,59 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
       },
     });
     expect(htmlAttRes.ok).toBe(false);
+
+    // 6) VIEWER role cannot read sender info or send emails; duplicate send within 15s is blocked
+    callDoPost(ctx, {
+      action: 'createUser',
+      token,
+      payload: {
+        username: 'viewer1',
+        password: 'ViewerPass!1',
+        fullName: 'Viewer User',
+        email: 'viewer@kadnargroup.com',
+        role: 'VIEWER',
+        canViewCosts: false,
+      },
+    });
+    const viewerToken = (
+      callDoPost(ctx, {
+        action: 'login',
+        payload: { username: 'viewer1', password: 'ViewerPass!1' },
+      }).data as { token: string }
+    ).token;
+
+    const viewerSenderRes = callDoPost(ctx, {
+      action: 'getEmailSenderInfo',
+      token: viewerToken,
+      payload: {},
+    });
+    expect(viewerSenderRes.ok).toBe(false);
+
+    const viewerSendRes = callDoPost(ctx, {
+      action: 'sendCustomerEmail',
+      token: viewerToken,
+      payload: {
+        customerId: custA.id,
+        to: 'anna@alpha.de',
+        subject: 'Unauthorized',
+        body: 'Should fail',
+      },
+    });
+    expect(viewerSendRes.ok).toBe(false);
+
+    // Rapid duplicate retry by admin is blocked by 15s dedup guard
+    const dupSendRes = callDoPost(ctx, {
+      action: 'sendCustomerEmail',
+      token,
+      payload: {
+        customerId: custA.id,
+        to: 'anna@alpha.de',
+        from: 'export@kadnargroup.com',
+        subject: 'Kadnar Group Offer',
+        body: 'Please find the attached offer and catalog.',
+      },
+    });
+    expect(dupSendRes.ok).toBe(false);
+    expect(dupSendRes.error).toMatch(/az önce gönderildi/i);
   });
 });

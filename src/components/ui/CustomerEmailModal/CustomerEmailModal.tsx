@@ -24,7 +24,7 @@ import type {
   WorkspaceItem,
 } from '@/types/crm';
 
-const MAX_TOTAL_ATTACHMENT_BYTES = 20 * 1024 * 1024;
+const MAX_TOTAL_ATTACHMENT_BYTES = 15 * 1024 * 1024;
 const MAX_LOCAL_ATTACHMENTS = 5;
 const MAX_DRIVE_ATTACHMENTS = 10;
 
@@ -166,14 +166,31 @@ export function CustomerEmailModal({
   const [sending, setSending] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  useEffect(() => {
-    if (!open) return;
+  const initKeyRef = useRef<string>('');
+  const latestCustomerRef = useRef(customer);
+  const latestDriveFilesRef = useRef(driveFiles);
+  const latestUserNameRef = useRef(user?.fullName || 'Kadnar Group Export Team');
+  latestCustomerRef.current = customer;
+  latestDriveFilesRef.current = driveFiles;
+  latestUserNameRef.current = user?.fullName || 'Kadnar Group Export Team';
 
+  useEffect(() => {
+    if (!open) {
+      initKeyRef.current = '';
+      return;
+    }
+
+    const nextKey = `${customer.id}:${initialAttachmentId ?? ''}`;
+    if (initKeyRef.current === nextKey) return;
+    initKeyRef.current = nextKey;
+
+    const currentCustomer = latestCustomerRef.current;
+    const currentDriveFiles = latestDriveFilesRef.current;
     const initialFile = initialAttachmentId
-      ? driveFiles.find((f) => f.id === initialAttachmentId)
+      ? currentDriveFiles.find((f) => f.id === initialAttachmentId)
       : undefined;
 
-    setTo(customer.email || '');
+    setTo(currentCustomer.email || '');
     setCc('');
     setShowCc(false);
     setSelectedDriveIds(initialFile ? [initialFile.id] : []);
@@ -183,9 +200,9 @@ export function CustomerEmailModal({
     setErrorMsg('');
 
     const defaultTemplate = EMAIL_TEMPLATES[0].build({
-      contactName: customer.contactName,
-      companyName: customer.companyName,
-      senderFullName: user?.fullName || 'Kadnar Group Export Team',
+      contactName: currentCustomer.contactName,
+      companyName: currentCustomer.companyName,
+      senderFullName: latestUserNameRef.current,
       attachmentTitle: initialFile?.title || initialFile?.fileName,
     });
     setSubject(defaultTemplate.subject);
@@ -211,7 +228,7 @@ export function CustomerEmailModal({
     return () => {
       cancelled = true;
     };
-  }, [open, customer.id, customer.email, customer.contactName, customer.companyName, initialAttachmentId, user?.fullName, driveFiles]);
+  }, [open, customer.id, initialAttachmentId]);
 
   const totalAttachmentBytes = useMemo(() => {
     const driveBytes = selectedDriveIds.reduce((sum, id) => {
@@ -299,7 +316,7 @@ export function CustomerEmailModal({
     setErrorMsg('');
 
     if (overSizeLimit) {
-      setErrorMsg('Toplam ek boyutu 20 MB sınırını aşıyor. Lütfen bazı dosyaları kaldırın.');
+      setErrorMsg('Toplam ek boyutu 15 MB sınırını aşıyor. Lütfen bazı dosyaları kaldırın.');
       return;
     }
 
@@ -516,7 +533,7 @@ export function CustomerEmailModal({
                       : 'bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
                   }`}
                 >
-                  {formatFileSize(totalAttachmentBytes)} / 20 MB
+                  {formatFileSize(totalAttachmentBytes)} / 15 MB
                 </span>
               )}
             </div>

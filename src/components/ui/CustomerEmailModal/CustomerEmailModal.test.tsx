@@ -142,4 +142,31 @@ describe('CustomerEmailModal', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(/Geçerli bir/i);
     expect(sendCustomerEmailSpy).not.toHaveBeenCalled();
   });
+
+  it('preserves user draft when background sync updates workspaceItems while modal is open', async () => {
+    render(<CustomerEmailModal open customer={mockCustomer} onClose={vi.fn()} />);
+
+    await screen.findByLabelText('Gönderici e-posta adresi');
+    const subjectInput = screen.getByLabelText('Konu') as HTMLInputElement;
+    fireEvent.change(subjectInput, { target: { value: 'Özel Taslak Konusu' } });
+
+    useCrmStore.setState({
+      workspaceItems: [
+        mockDriveItem,
+        {
+          ...mockDriveItem,
+          id: 'wrk_doc_2',
+          title: 'Yeni_Senkron_Belge.pdf',
+          fileName: 'Yeni_Senkron_Belge.pdf',
+          driveFileId: 'drv_offer_2',
+        },
+      ],
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Yeni_Senkron_Belge.pdf')).toBeInTheDocument();
+    });
+    expect((screen.getByLabelText('Konu') as HTMLInputElement).value).toBe('Özel Taslak Konusu');
+    expect(crmApi.getEmailSenderInfo).toHaveBeenCalledTimes(1);
+  });
 });
