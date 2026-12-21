@@ -104,6 +104,10 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
 
   const handleRowTouchStart = (e: TouchEvent, customerId: string) => {
     if (!writable || e.touches.length !== 1) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('a, input, textarea, select, [role="dialog"], [data-no-longpress]')) {
+      return;
+    }
     cancelLongPress();
     const touch = e.touches[0];
     const x = touch.clientX;
@@ -476,7 +480,10 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
                 </button>
 
                 {/* Status Label (Tag) + Compact Quick Actions */}
-                <div className="flex items-center justify-between gap-2 sm:shrink-0 sm:justify-end">
+                <div
+                  data-no-longpress="true"
+                  className="flex items-center justify-between gap-2 sm:shrink-0 sm:justify-end"
+                >
                   <div className="flex min-w-0 items-center gap-1.5">
                     <span className="sm:hidden">
                       <QuickStageMenu

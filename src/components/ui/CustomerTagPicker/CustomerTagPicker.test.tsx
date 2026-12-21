@@ -156,4 +156,45 @@ describe('CustomerTagChips & CustomerTagPicker', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it('ignores immediate backdrop click right after long-press open, and stops popover contextMenu/touchStart bubbling', () => {
+    const onClose = vi.fn();
+    const { container } = render(
+      <CustomerTagContextMenu
+        customerName="Kadnar Mobile"
+        anchor={{ x: 100, y: 200 }}
+        selectedTagIds={[]}
+        catalog={DEFAULT_CUSTOMER_TAGS}
+        onChangeTags={vi.fn()}
+        onCreateTag={vi.fn().mockResolvedValue(null)}
+        onClose={onClose}
+      />,
+    );
+
+    // Immediate synthetic click right after mount must NOT close
+    const backdrop = container.firstElementChild as HTMLElement;
+    fireEvent.click(backdrop);
+    expect(onClose).not.toHaveBeenCalled();
+
+    // Popover right-click and touchStart must not bubble to parent row
+    const parentContextMenu = vi.fn();
+    const parentTouchStart = vi.fn();
+    render(
+      <div onContextMenu={parentContextMenu} onTouchStart={parentTouchStart}>
+        <CustomerTagPicker
+          selectedTagIds={[]}
+          catalog={DEFAULT_CUSTOMER_TAGS}
+          writable
+          onChangeTags={vi.fn()}
+          onCreateTag={vi.fn().mockResolvedValue(null)}
+        />
+      </div>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Müşteri etiketi ekle/i }));
+    const input = screen.getAllByLabelText('Yeni etiket adı')[1];
+    fireEvent.contextMenu(input);
+    fireEvent.touchStart(input);
+    expect(parentContextMenu).not.toHaveBeenCalled();
+    expect(parentTouchStart).not.toHaveBeenCalled();
+  });
 });

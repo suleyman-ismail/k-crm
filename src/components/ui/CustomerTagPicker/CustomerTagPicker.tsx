@@ -399,6 +399,8 @@ export function CustomerTagPicker({
           aria-label="Müşteri etiket seçici"
           data-placement={openUpward ? 'top' : 'bottom'}
           onClick={(e) => e.stopPropagation()}
+          onContextMenu={(e) => e.stopPropagation()}
+          onTouchStart={(e) => e.stopPropagation()}
           className={`absolute ${alignClass} ${verticalClass} z-40 w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-zinc-200 bg-white p-2.5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900`}
         >
           <CustomerTagPanel
@@ -436,30 +438,43 @@ export function CustomerTagContextMenu({
   onDeleteTag,
   onClose,
 }: CustomerTagContextMenuProps) {
+  const openedAtRef = useRef<number>(Date.now());
+  const [viewport, setViewport] = useState(() => ({
+    width: typeof window !== 'undefined' ? window.innerWidth : 1024,
+    height: typeof window !== 'undefined' ? window.innerHeight : 768,
+  }));
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
     };
+    const onResize = () => {
+      setViewport({ width: window.innerWidth, height: window.innerHeight });
+    };
     document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', onResize);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('resize', onResize);
+    };
   }, [onClose]);
 
-  const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 640;
+  const isDesktop = viewport.width >= 640;
   const menuWidth = 280;
   const menuEstHeight = 380;
-  const left =
-    typeof window !== 'undefined'
-      ? Math.min(Math.max(12, anchor.x), Math.max(12, window.innerWidth - menuWidth - 12))
-      : 12;
-  const top =
-    typeof window !== 'undefined'
-      ? Math.min(Math.max(12, anchor.y), Math.max(12, window.innerHeight - menuEstHeight - 12))
-      : 12;
+  const left = Math.min(Math.max(12, anchor.x), Math.max(12, viewport.width - menuWidth - 12));
+  const top = Math.min(Math.max(12, anchor.y), Math.max(12, viewport.height - menuEstHeight - 12));
+
+  const handleBackdropClick = () => {
+    // Ignore synthetic click fired immediately when finger lifts after a mobile long-press
+    if (Date.now() - openedAtRef.current < 400) return;
+    onClose();
+  };
 
   return (
     <div
       className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[1px] sm:bg-transparent sm:backdrop-blur-none"
-      onClick={onClose}
+      onClick={handleBackdropClick}
       onContextMenu={(e) => {
         e.preventDefault();
         onClose();
@@ -471,11 +486,12 @@ export function CustomerTagContextMenu({
         aria-label={`${customerName} etiketlerini düzenle`}
         onClick={(e) => e.stopPropagation()}
         onContextMenu={(e) => e.stopPropagation()}
+        onTouchStart={(e) => e.stopPropagation()}
         style={isDesktop ? { left, top, width: menuWidth } : undefined}
         className={
           isDesktop
-            ? 'fixed rounded-xl border border-zinc-200 bg-white p-3 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900'
-            : 'fixed inset-x-0 bottom-0 rounded-t-2xl border-t border-zinc-200 bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl dark:border-zinc-700 dark:bg-zinc-900'
+            ? 'fixed max-h-[calc(100vh-1.5rem)] overflow-y-auto rounded-xl border border-zinc-200 bg-white p-3 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900'
+            : 'fixed inset-x-0 bottom-0 max-h-[85vh] overflow-y-auto rounded-t-2xl border-t border-zinc-200 bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl dark:border-zinc-700 dark:bg-zinc-900'
         }
       >
         {!isDesktop && (

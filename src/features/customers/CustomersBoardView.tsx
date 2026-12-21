@@ -97,6 +97,10 @@ export function CustomersBoardView({
 
   const handleCardTouchStart = (e: TouchEvent, customerId: string) => {
     if (!writable || !onOpenTagMenu || e.touches.length !== 1) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('a, input, textarea, select, [role="dialog"], [data-no-longpress]')) {
+      return;
+    }
     cancelLongPress();
     const touch = e.touches[0];
     const x = touch.clientX;
@@ -308,7 +312,10 @@ export function CustomersBoardView({
                           </button>
                         </div>
 
-                        <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                        <div
+                          data-no-longpress="true"
+                          className="mt-1.5 flex flex-wrap items-center gap-1"
+                        >
                           <QuickStageMenu
                             customer={c}
                             writable={writable}
@@ -345,7 +352,10 @@ export function CustomersBoardView({
                           </p>
                         )}
 
-                        <div className="mt-2 flex items-center justify-between gap-1.5 border-t border-zinc-100 pt-1.5 dark:border-zinc-800">
+                        <div
+                          data-no-longpress="true"
+                          className="mt-2 flex items-center justify-between gap-1.5 border-t border-zinc-100 pt-1.5 dark:border-zinc-800"
+                        >
                           <div className="flex min-w-0 items-center gap-1">
                             <a
                               href={buildWhatsAppUrl(c.phone)}
