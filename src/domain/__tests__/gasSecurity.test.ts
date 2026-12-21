@@ -770,7 +770,7 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
     const pingRes = callDoPost(ctx, { action: 'ping' });
     expect(pingRes.ok).toBe(true);
     expect((pingRes.data as { pong: boolean; version: string }).pong).toBe(true);
-    expect((pingRes.data as { version: string }).version).toBe('1.3.0');
+    expect((pingRes.data as { version: string }).version).toBe('1.3.4');
 
     // Warmup trigger handler works cleanly
     const warmup = (ctx.warmupKCRM as () => { ok: boolean; rev: number })();
@@ -1009,5 +1009,104 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
     });
     expect(trimmedCreate.ok).toBe(true);
     expect((trimmedCreate.data as { rejectionReason: string }).rejectionReason.length).toBe(300);
+  });
+
+  it('v1.3.4: deleteCustomer cascades across all child sheets while keeping other customers intact', () => {
+    const { ctx } = createGasHarness();
+    const setup = ctx.setupKCRM as (u: string, p: string, f: string, e: string) => unknown;
+    setup('boss', 'BossStrong#2026', 'Patron', 'boss@kadnargroup.com');
+    const login = callDoPost(ctx, {
+      action: 'login',
+      payload: { username: 'boss', password: 'BossStrong#2026' },
+    }).data as { token: string };
+
+    const target = callDoPost(ctx, {
+      action: 'createCustomer',
+      token: login.token,
+      payload: { companyName: 'Silinecek Firma', phone: '+49111222333', country: 'Almanya' },
+    }).data as { id: string };
+    const keeper = callDoPost(ctx, {
+      action: 'createCustomer',
+      token: login.token,
+      payload: { companyName: 'Kalacak Firma', phone: '+49444555666', country: 'Avusturya' },
+    }).data as { id: string };
+
+    // Populate child rows for both customers
+    const wTarget = callDoPost(ctx, {
+      action: 'saveWorkspaceItem',
+      token: login.token,
+      payload: { customerId: target.id, bucket: 'note', title: 'Not 1', content: 'Silinecek' },
+    }).data as { id: string };
+    callDoPost(ctx, {
+      action: 'saveWorkspaceItem',
+      token: login.token,
+      payload: { customerId: keeper.id, bucket: 'note', title: 'Not 2', content: 'Kalacak' },
+    });
+    callDoPost(ctx, {
+      action: 'addItemComment',
+      token: login.token,
+      payload: { itemId: wTarget.id, customerId: target.id, body: 'Yorum' },
+    });
+    callDoPost(ctx, {
+      action: 'savePricingItem',
+      token: login.token,
+      payload: { customerId: target.id, itemName: 'Panel', quantity: 10, sellPrice: 100 },
+    });
+    callDoPost(ctx, {
+      action: 'saveLogisticsPayment',
+      token: login.token,
+      payload: { customerId: target.id, logisticsOwner: 'customer', incoterms: 'EXW' },
+    });
+    callDoPost(ctx, {
+      action: 'sendCustomerMessage',
+      token: login.token,
+      payload: { customerId: target.id, body: 'Mesaj' },
+    });
+    callDoPost(ctx, {
+      action: 'saveTask',
+      token: login.token,
+      payload: { customerId: target.id, title: 'Müşteri görevi', dueAt: '2026-12-23T10:00' },
+    });
+    callDoPost(ctx, {
+      action: 'saveCalendarEvent',
+      token: login.token,
+      payload: {
+        customerId: target.id,
+        title: 'Sevkiyat',
+        type: 'shipment',
+        startAt: '2026-12-23T10:00',
+        endAt: '2026-12-23T11:00',
+      },
+    });
+
+    const delRes = callDoPost(ctx, {
+      action: 'deleteCustomer',
+      token: login.token,
+      payload: { id: target.id },
+    });
+    expect(delRes.ok).toBe(true);
+
+    const boot = callDoPost(ctx, { action: 'bootstrap', token: login.token }).data as {
+      customers: Array<{ id: string }>;
+      workspaceItems: Array<{ customerId: string }>;
+      itemComments: Array<{ customerId: string }>;
+      pricingItems: Array<{ customerId: string }>;
+      logisticsPayments: Array<{ customerId: string }>;
+      customerMessages: Array<{ customerId: string }>;
+      tasks: Array<{ customerId: string }>;
+      calendarEvents: Array<{ customerId: string }>;
+      activityLogs: Array<{ customerId: string }>;
+    };
+
+    expect(boot.customers.map((c) => c.id)).toEqual([keeper.id]);
+    expect(boot.workspaceItems.every((w) => w.customerId === keeper.id)).toBe(true);
+    expect(boot.workspaceItems).toHaveLength(1);
+    expect(boot.itemComments).toHaveLength(0);
+    expect(boot.pricingItems).toHaveLength(0);
+    expect(boot.logisticsPayments).toHaveLength(0);
+    expect(boot.customerMessages).toHaveLength(0);
+    expect(boot.tasks).toHaveLength(0);
+    expect(boot.calendarEvents).toHaveLength(0);
+    expect(boot.activityLogs.every((a) => a.customerId === keeper.id)).toBe(true);
   });
 });

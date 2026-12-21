@@ -84,4 +84,44 @@ describe('QuickStageMenu', () => {
     expect(startMenu.className).toContain('start-0');
     expect(startMenu.className).not.toContain('sm:end-0');
   });
+
+  it('automatically flips menu upward when trigger is near the bottom of the viewport', () => {
+    const origInnerHeight = window.innerHeight;
+    const origInnerWidth = window.innerWidth;
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 780 });
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 360 });
+
+    const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      top: 620,
+      bottom: 652,
+      left: 16,
+      right: 120,
+      width: 104,
+      height: 32,
+      x: 16,
+      y: 620,
+      toJSON: () => ({}),
+    });
+
+    try {
+      render(
+        <QuickStageMenu
+          customer={sampleCustomer}
+          writable
+          onSelectStage={() => undefined}
+          onSelectLost={() => undefined}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /Balkan Steel Ltd aşamasını değiştir/i }));
+      const menu = screen.getByRole('menu');
+      expect(menu.getAttribute('data-placement')).toBe('top');
+      expect(menu.className).toContain('bottom-full');
+      expect(menu.className).toContain('mb-1.5');
+    } finally {
+      rectSpy.mockRestore();
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: origInnerHeight });
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: origInnerWidth });
+    }
+  });
 });

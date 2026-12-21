@@ -1,12 +1,12 @@
 /**
  * IndexedDB binary store for local/cached workspace files (DWG, DXF, PDF, Images).
  * Avoids localStorage 5 MB quota errors and lets the in-app CAD/PDF viewer reopen files instantly.
- * Automatically prunes oldest cached blobs beyond MAX_CACHED_FILES and wipes cleanly on logout.
+ * Automatically prunes least-recently-used (LRU) cached blobs beyond MAX_CACHED_FILES and wipes cleanly on logout.
  */
 
 const FILE_DB_NAME = 'k-crm-files';
 const FILE_STORE_NAME = 'blobs';
-const MAX_CACHED_FILES = 40;
+export const MAX_CACHED_FILES = 40;
 
 export interface StoredFileBlob {
   id: string;
@@ -14,6 +14,37 @@ export interface StoredFileBlob {
   mimeType: string;
   buffer: ArrayBuffer;
   savedAt: string;
+  lastAccessedAt?: number;
+}
+
+export interface EvictionCandidate {
+  id: string;
+  savedAt: string;
+  lastAccessedAt?: number;
+}
+
+function recencyTimestamp(item: EvictionCandidate): number {
+  if (typeof item.lastAccessedAt === 'number' && Number.isFinite(item.lastAccessedAt)) {
+    return item.lastAccessedAt;
+  }
+  const parsed = Date.parse(item.savedAt || '');
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+/**
+ * Pure LRU selector: returns the IDs to evict so at most `maxCount` most-recently-accessed entries remain.
+ */
+export function selectLruEvictionIds(
+  items: EvictionCandidate[],
+  maxCount = MAX_CACHED_FILES,
+): string[] {
+  if (items.length <= maxCount) return [];
+  const sorted = [...items].sort((a, b) => {
+    const diff = recencyTimestamp(a) - recencyTimestamp(b);
+    if (diff !== 0) return diff;
+    return a.id.localeCompare(b.id);
+  });
+  return sorted.slice(0, items.length - maxCount).map((entry) => entry.id);
 }
 
 function openFileDb(): Promise<IDBDatabase> {
@@ -46,23 +77,28 @@ export function base64ToArrayBuffer(base64: string): ArrayBuffer {
 
 async function pruneOldBlobs(db: IDBDatabase): Promise<void> {
   try {
-    const items = await new Promise<Array<{ id: string; savedAt: string }>>((resolve) => {
+    const items = await new Promise<EvictionCandidate[]>((resolve) => {
       const tx = db.transaction(FILE_STORE_NAME, 'readonly');
       const req = tx.objectStore(FILE_STORE_NAME).getAll();
       req.onsuccess = () => {
         const all = (req.result as StoredFileBlob[] | undefined) ?? [];
-        resolve(all.map((r) => ({ id: r.id, savedAt: r.savedAt || '' })));
+        resolve(
+          all.map((r) => ({
+            id: r.id,
+            savedAt: r.savedAt || '',
+            lastAccessedAt: r.lastAccessedAt,
+          })),
+        );
       };
       req.onerror = () => resolve([]);
     });
-    if (items.length <= MAX_CACHED_FILES) return;
-    items.sort((a, b) => a.savedAt.localeCompare(b.savedAt));
-    const toRemove = items.slice(0, items.length - MAX_CACHED_FILES);
+    const toRemove = selectLruEvictionIds(items, MAX_CACHED_FILES);
+    if (toRemove.length === 0) return;
     await new Promise<void>((resolve) => {
       const tx = db.transaction(FILE_STORE_NAME, 'readwrite');
       const store = tx.objectStore(FILE_STORE_NAME);
-      for (const entry of toRemove) {
-        store.delete(entry.id);
+      for (const id of toRemove) {
+        store.delete(id);
       }
       tx.oncomplete = () => resolve();
       tx.onerror = () => resolve();
@@ -80,6 +116,7 @@ export async function saveLocalFileBlob(
 ): Promise<void> {
   try {
     const db = await openFileDb();
+    const nowMs = Date.now();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(FILE_STORE_NAME, 'readwrite');
       const record: StoredFileBlob = {
@@ -87,13 +124,14 @@ export async function saveLocalFileBlob(
         fileName,
         mimeType,
         buffer,
-        savedAt: new Date().toISOString(),
+        savedAt: new Date(nowMs).toISOString(),
+        lastAccessedAt: nowMs,
       };
       tx.objectStore(FILE_STORE_NAME).put(record);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
-    void pruneOldBlobs(db);
+    await pruneOldBlobs(db);
   } catch {
     // Non-fatal in private browsing or test environments without IndexedDB
   }
@@ -103,11 +141,22 @@ export async function getLocalFileBlob(id: string): Promise<StoredFileBlob | nul
   try {
     const db = await openFileDb();
     return await new Promise<StoredFileBlob | null>((resolve) => {
-      const tx = db.transaction(FILE_STORE_NAME, 'readonly');
-      const req = tx.objectStore(FILE_STORE_NAME).get(id);
+      const tx = db.transaction(FILE_STORE_NAME, 'readwrite');
+      const store = tx.objectStore(FILE_STORE_NAME);
+      const req = store.get(id);
       req.onsuccess = () => {
         const res = req.result as StoredFileBlob | undefined;
-        resolve(res && res.buffer ? res : null);
+        if (!res || !res.buffer) {
+          resolve(null);
+          return;
+        }
+        const updated: StoredFileBlob = { ...res, lastAccessedAt: Date.now() };
+        try {
+          store.put(updated);
+        } catch {
+          // Ignore LRU touch error
+        }
+        resolve(updated);
       };
       req.onerror = () => resolve(null);
     });

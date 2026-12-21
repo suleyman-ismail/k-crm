@@ -20,6 +20,7 @@ import type {
   WorkspaceItem,
 } from '@/types/crm';
 import { crmApi, getConfiguredApiUrl, getStoredToken } from '@/data/apiClient';
+import { deleteLocalFileBlob } from '@/data/fileStore';
 import { getStageDef } from '@/domain/constants';
 import { buildFollowUpDueDate } from '@/domain/stages';
 import {
@@ -1094,11 +1095,25 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
     },
 
     deleteCustomer: async (id) => {
+      const removedWorkspaceIds = get()
+        .workspaceItems.filter((w) => w.customerId === id)
+        .map((w) => w.id);
+      for (const wid of removedWorkspaceIds) {
+        void deleteLocalFileBlob(wid);
+      }
       set((s) => ({
         customers: s.customers.filter((c) => c.id !== id),
+        workspaceItems: s.workspaceItems.filter((w) => w.customerId !== id),
+        itemComments: s.itemComments.filter((c) => c.customerId !== id),
+        pricingItems: s.pricingItems.filter((p) => p.customerId !== id),
+        logisticsPayments: s.logisticsPayments.filter((l) => l.customerId !== id),
+        customerMessages: s.customerMessages.filter((m) => m.customerId !== id),
+        tasks: s.tasks.filter((t) => t.customerId !== id),
+        calendarEvents: s.calendarEvents.filter((e) => e.customerId !== id),
+        activityLogs: s.activityLogs.filter((a) => a.customerId !== id),
         selectedCustomerId: s.selectedCustomerId === id ? null : s.selectedCustomerId,
       }));
-      get().pushToast('info', 'Müşteri kaydı silindi.');
+      get().pushToast('info', 'Müşteri ve bağlı kayıtları silindi.');
 
       if (getConfiguredApiUrl()) {
         enqueueRemoteMutation('deleteCustomer', { id });

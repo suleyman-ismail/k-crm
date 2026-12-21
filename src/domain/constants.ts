@@ -9,7 +9,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.3.3';
+export const APP_VERSION = '1.3.4';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
   { value: 'm²', label: 'm²' },
@@ -51,6 +51,16 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.3.4',
+    releasedAt: '2026-12-21',
+    title: 'K CRM v1.3.4 — Tam Müşteri Temizliği, LRU Dosya Önbelleği & Akıllı Menü Yönü',
+    highlights: [
+      'Müşteri silindiğinde bağlı not, belge, yorum, fiyat, lojistik, mesaj, görev, takvim ve aktivite kayıtları da Google Sheets ve cihaz önbelleğinden otomatik temizlenir',
+      'DWG ve PDF cihaz önbelleği gerçek LRU sırasına geçirildi: 40 dosya sınırında en uzun süredir açılmayan dosyalar temizlenir, sık kullanılan çizimler hep hazır kalır',
+      'Uzun listelerde ekranın altındaki müşterilerin durum etiketi menüsü alt menüye taşmadan otomatik yukarı açılır',
+    ],
+  },
   {
     version: '1.3.3',
     releasedAt: '2026-12-21',

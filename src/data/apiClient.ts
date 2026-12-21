@@ -624,7 +624,19 @@ export const crmApi = {
       return;
     }
     const db = readLocalDb();
+    const removedItems = db.workspaceItems.filter((w) => w.customerId === id);
+    for (const item of removedItems) {
+      void deleteLocalFileBlob(item.id);
+    }
     db.customers = db.customers.filter((c) => c.id !== id);
+    db.workspaceItems = db.workspaceItems.filter((w) => w.customerId !== id);
+    db.itemComments = db.itemComments.filter((c) => c.customerId !== id);
+    db.pricingItems = db.pricingItems.filter((p) => p.customerId !== id);
+    db.logisticsPayments = db.logisticsPayments.filter((l) => l.customerId !== id);
+    db.customerMessages = db.customerMessages.filter((m) => m.customerId !== id);
+    db.tasks = db.tasks.filter((t) => t.customerId !== id);
+    db.calendarEvents = db.calendarEvents.filter((e) => e.customerId !== id);
+    db.activityLogs = db.activityLogs.filter((a) => a.customerId !== id);
     writeLocalDb(db);
   },
 

@@ -322,6 +322,82 @@ describe('useCrmStore v1.3.3 safety & sync invariants', () => {
     expect(lastUpdate?.payload.includesInstallation).toBe(false);
   });
 
+  it('v1.3.4: deleteCustomer optimistically removes all related child records', async () => {
+    vi.spyOn(crmApi, 'executeRemoteAction').mockReturnValue(deferred<unknown>().promise);
+    useCrmStore.setState({
+      workspaceItems: [
+        {
+          id: 'wrk_1',
+          customerId: 'cus_1',
+          bucket: 'note',
+          title: 'Not',
+          content: 'Test',
+          color: 'white',
+          pinned: false,
+          fileName: '',
+          mimeType: '',
+          fileSize: 0,
+          driveFileId: '',
+          driveUrl: '',
+          versionLabel: '',
+          createdBy: 'usr_a',
+          createdAt: '2026-12-21T00:00:00Z',
+          updatedAt: '2026-12-21T00:00:00Z',
+        },
+        {
+          id: 'wrk_other',
+          customerId: 'cus_other',
+          bucket: 'note',
+          title: 'Diğer',
+          content: '',
+          color: 'white',
+          pinned: false,
+          fileName: '',
+          mimeType: '',
+          fileSize: 0,
+          driveFileId: '',
+          driveUrl: '',
+          versionLabel: '',
+          createdBy: 'usr_a',
+          createdAt: '2026-12-21T00:00:00Z',
+          updatedAt: '2026-12-21T00:00:00Z',
+        },
+      ],
+      tasks: [
+        {
+          id: 'tsk_1',
+          customerId: 'cus_1',
+          title: 'Silinecek görev',
+          notes: '',
+          dueAt: '2026-12-22T10:00',
+          assignedTo: 'usr_a',
+          notifyUsers: [],
+          completed: false,
+          completedAt: '',
+          createdBy: 'usr_a',
+          createdAt: '2026-12-21T00:00:00Z',
+        },
+      ],
+      customerMessages: [
+        {
+          id: 'msg_1',
+          customerId: 'cus_1',
+          authorId: 'usr_a',
+          body: 'Merhaba',
+          mentions: [],
+          readBy: ['usr_a'],
+          createdAt: '2026-12-21T00:00:00Z',
+        },
+      ],
+    });
+
+    await useCrmStore.getState().deleteCustomer('cus_1');
+    expect(useCrmStore.getState().customers).toHaveLength(0);
+    expect(useCrmStore.getState().workspaceItems.map((w) => w.id)).toEqual(['wrk_other']);
+    expect(useCrmStore.getState().tasks).toHaveLength(0);
+    expect(useCrmStore.getState().customerMessages).toHaveLength(0);
+  });
+
   it('P2-c & P3-a: version metadata, changelog entries and sw.js HTML network-first stay in sync', () => {
     const rootDir = path.resolve(__dirname, '../../..');
     const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8')) as {
@@ -332,13 +408,14 @@ describe('useCrmStore v1.3.3 safety & sync invariants', () => {
     ) as { version: string };
     const swSrc = fs.readFileSync(path.join(rootDir, 'public/sw.js'), 'utf8');
 
-    expect(APP_VERSION).toBe('1.3.3');
+    expect(APP_VERSION).toBe('1.3.4');
     expect(pkg.version).toBe(APP_VERSION);
     expect(versionJson.version).toBe(APP_VERSION);
     expect(swSrc).toContain(`const CACHE_NAME = 'k-crm-v${APP_VERSION}'`);
     expect(swSrc).toContain("event.request.mode === 'navigate'");
 
     const versions = CHANGELOG_RELEASES.map((r) => r.version);
+    expect(versions).toContain('1.3.4');
     expect(versions).toContain('1.3.3');
     expect(versions).toContain('1.3.2');
     expect(versions).toContain('1.3.1');

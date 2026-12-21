@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { ArrowRight, Check, ChevronDown, FileX2, Tag, UserX } from 'lucide-react';
 import { getStageDef } from '@/domain/constants';
 import { getActivePipelineStages, getNextActiveStage, isLostStage } from '@/domain/stages';
@@ -22,6 +22,7 @@ export function QuickStageMenu({
   onSelectLost,
 }: QuickStageMenuProps) {
   const [open, setOpen] = useState(false);
+  const [openUpward, setOpenUpward] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const currentDef = getStageDef(customer.stage);
   const activeStages = getActivePipelineStages(customer.includesInstallation);
@@ -69,6 +70,26 @@ export function QuickStageMenu({
       : align === 'end'
         ? 'end-0'
         : 'start-0 sm:start-auto sm:end-0';
+  const verticalClass = openUpward ? 'bottom-full mb-1.5' : 'top-full mt-1.5';
+
+  const handleToggle = (e: ReactMouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    if (open) {
+      setOpen(false);
+      return;
+    }
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (rect && typeof window !== 'undefined' && window.innerHeight > 0) {
+      const bottomNavReserve = window.innerWidth < 1024 ? 76 : 16;
+      const spaceBelow = window.innerHeight - rect.bottom - bottomNavReserve;
+      const spaceAbove = rect.top - 72;
+      const estimatedMenuHeight = 320;
+      setOpenUpward(spaceBelow < estimatedMenuHeight && spaceAbove > spaceBelow);
+    } else {
+      setOpenUpward(false);
+    }
+    setOpen(true);
+  };
 
   return (
     <div ref={containerRef} className={`relative shrink-0 ${open ? 'z-40' : ''}`}>
@@ -77,10 +98,7 @@ export function QuickStageMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={`${customer.companyName} aşamasını değiştir (${currentDef.label})`}
-        onClick={(e) => {
-          e.stopPropagation();
-          setOpen((v) => !v);
-        }}
+        onClick={handleToggle}
         className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold whitespace-nowrap transition ring-offset-1 hover:ring-2 hover:ring-[#F39211]/60 focus-visible:outline-2 focus-visible:outline-[#F39211] ${currentDef.badgeClass}`}
       >
         <Tag
@@ -95,9 +113,10 @@ export function QuickStageMenu({
       {open && (
         <div
           role="menu"
+          data-placement={openUpward ? 'top' : 'bottom'}
           aria-label={`${customer.companyName} aşama menüsü`}
           onClick={(e) => e.stopPropagation()}
-          className={`absolute ${alignClass} top-full z-40 mt-1.5 w-56 max-w-[calc(100vw-2rem)] rounded-xl border border-zinc-200 bg-white p-1.5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900`}
+          className={`absolute ${alignClass} ${verticalClass} z-40 w-56 max-w-[calc(100vw-2rem)] rounded-xl border border-zinc-200 bg-white p-1.5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900`}
         >
           {!lost && nextStage && (
             <button

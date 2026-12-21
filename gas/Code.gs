@@ -17,7 +17,7 @@
  *  4. Çıkan Web App URL'sini ve Logger'da görünen VAPID Public Key'i K CRM Ayarları veya GitHub Pages değişkenine girin.
  */
 
-const KCRM_VERSION = '1.3.0';
+const KCRM_VERSION = '1.3.4';
 const ROOT_FOLDER_NAME = 'Kadnar Group';
 const APP_FOLDER_NAME = 'K CRM';
 const DB_SPREADSHEET_NAME = 'K_CRM_Database';
@@ -57,7 +57,17 @@ const ACTION_AFFECTED_DOMAINS = {
   createCustomer: ['customers', 'activityLogs', 'notifications'],
   updateCustomer: ['customers', 'activityLogs'],
   updateCustomerStage: ['customers', 'activityLogs', 'notifications'],
-  deleteCustomer: ['customers'],
+  deleteCustomer: [
+    'customers',
+    'workspaceItems',
+    'itemComments',
+    'pricingItems',
+    'logisticsPayments',
+    'customerMessages',
+    'tasks',
+    'calendarEvents',
+    'activityLogs',
+  ],
   saveWorkspaceItem: ['workspaceItems'],
   deleteWorkspaceItem: ['workspaceItems', 'itemComments'],
   uploadWorkspaceFile: ['workspaceItems', 'activityLogs'],
@@ -1088,8 +1098,25 @@ function handleUpdateCustomerStage_(ss, actor, payload) {
 
 function handleDeleteCustomer_(ss, actor, payload) {
   requireAdmin_(actor);
-  deleteRowByField_(ss, 'customers', 'id', String(payload.id || ''));
-  return { deleted: true };
+  const customerId = String(payload.id || '').trim();
+  if (!customerId) {
+    throw new Error('Silinecek müşteri kimliği eksik.');
+  }
+  deleteRowByField_(ss, 'customers', 'id', customerId);
+  const childTables = [
+    'workspace_items',
+    'item_comments',
+    'pricing_items',
+    'logistics_payments',
+    'customer_messages',
+    'tasks',
+    'calendar_events',
+    'activity_logs',
+  ];
+  for (let i = 0; i < childTables.length; i++) {
+    deleteRowByField_(ss, childTables[i], 'customerId', customerId);
+  }
+  return { deleted: true, id: customerId };
 }
 
 function handleSaveWorkspaceItem_(ss, actor, payload) {
@@ -2058,7 +2085,9 @@ function upsertRowById_(ss, name, id, fullObj) {
 function deleteRowByField_(ss, name, field, value) {
   const sh = ss.getSheetByName(name);
   const headers = SHEET_SCHEMAS[name];
+  if (!sh || !headers) return;
   const idx = headers.indexOf(field);
+  if (idx < 0 || sh.getLastRow() <= 1) return;
   const data = sh.getDataRange().getValues();
   for (let i = data.length - 1; i >= 1; i--) {
     if (String(data[i][idx]) === String(value)) {
