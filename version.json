@@ -1,12 +1,11 @@
 {
-  "version": "1.1.0",
+  "version": "1.3.0",
   "releasedAt": "2026-12-21",
-  "title": "K CRM v1.1.0 — DWG Görüntüleyici & Ekip Görevleri",
+  "title": "K CRM v1.3.0 — İlerleme Çubuğu, Pano Görünümü & Kayıp Analizi",
   "highlights": [
-    "Uygulama içi DWG ve DXF görüntüleyici (yakınlaştırma, kaydırma, katman aç/kapat)",
-    "Alış ve satış fiyatlarında m², m³ ve Adet birim seçimi",
-    "Lojistikte sahiplik seçimi (Müşteriye Ait / Kadnar Group'a Ait / Ortak FOB)",
-    "Ekip üyeleri arasında bildirimli görev atama ve Görevler ekranı",
-    "Sadeleştirilmiş başlıklar: Müşteri Notları, Görevler ve Tutanak Geçmişi"
+    "Müşteri profilinde görsel ilerleme çubuğu, tek tık \"Sonraki Adım\" düğmesi ve ayrı Kaybedildi akışı",
+    "Kaybedilen Müşteri ve Kaybedilen Teklif ayrımı, hazır kayıp nedenleri ve panoda otomatik kayıp özeti",
+    "Müşteriler ekranında sürükle-bırak Pano (sütunlu) görünüm ve listeden tek tıkla evre değiştirme menüsü",
+    "Evre değişikliklerinde 5 saniyelik \"Geri Al\" şeridi ve Teklif Gönderildi aşamasında 3 günlük takip görevi önerisi"
   ]
 }
