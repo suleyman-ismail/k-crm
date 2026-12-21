@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import {
+  ChevronRight,
   FileSpreadsheet,
   Kanban,
-  LayoutGrid,
+  List,
   MapPin,
   MessageCircle,
   MessageSquare,
@@ -147,7 +148,7 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
                   : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'
               }`}
             >
-              <LayoutGrid className="h-3.5 w-3.5" />
+              <List className="h-3.5 w-3.5" />
               Liste
             </button>
             <button
@@ -267,112 +268,141 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
           onRequestLost={(customer, lossType) => setLossTarget({ customer, lossType })}
         />
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {filtered.map((c) => {
+        <div className="divide-y divide-zinc-100 rounded-2xl border border-zinc-200 bg-white shadow-xs dark:divide-zinc-800/80 dark:border-zinc-800 dark:bg-zinc-900">
+          {filtered.map((c, idx) => {
             const unread = getUnreadCustomerChatCount(customerMessages, c.id, currentUser?.id);
             const openTaskCount = tasks.filter((t) => t.customerId === c.id && !t.completed).length;
             const owner = users.find((u) => u.id === c.assignedTo);
             const lost = isLostStage(c.stage);
             const stageDef = getStageDef(c.stage);
+            const locationText = [c.city, c.country].filter(Boolean).join(', ');
+            const isFirst = idx === 0;
+            const isLast = idx === filtered.length - 1;
 
             return (
               <div
                 key={c.id}
-                className="flex flex-col justify-between rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs transition hover:border-[#F39211] dark:border-zinc-800 dark:bg-zinc-900"
+                style={{ borderInlineStartColor: stageDef.dotColor }}
+                className={`group flex flex-col gap-2 border-s-[3px] px-3 py-2.5 transition hover:bg-amber-50/40 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-4 sm:py-2.5 dark:hover:bg-zinc-800/50 ${
+                  isFirst ? 'rounded-t-2xl' : ''
+                } ${isLast ? 'rounded-b-2xl' : ''}`}
               >
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => openCustomer(c.id)}
-                      className="min-w-0 flex-1 text-start focus-visible:outline-2 focus-visible:outline-[#F39211]"
-                    >
-                      <h2 className="truncate text-base font-bold text-zinc-900 dark:text-white">
+                {/* Row main info (clickable) */}
+                <button
+                  type="button"
+                  onClick={() => openCustomer(c.id)}
+                  className="flex min-w-0 flex-1 flex-col gap-0.5 text-start focus-visible:outline-2 focus-visible:outline-[#F39211] sm:flex-row sm:items-center sm:gap-3"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <h2 className="truncate text-sm font-bold text-zinc-900 group-hover:text-[#D97706] dark:text-white dark:group-hover:text-[#F39211]">
                         {c.companyName}
                       </h2>
-                      {c.contactName && (
-                        <p className="truncate text-xs text-zinc-600 dark:text-zinc-400">
-                          {c.contactName}
-                        </p>
-                      )}
-                    </button>
-
-                    <QuickStageMenu
-                      customer={c}
-                      writable={writable}
-                      onSelectStage={(stage) => handleQuickStageChange(c.id, stage)}
-                      onSelectLost={(lossType) => setLossTarget({ customer: c, lossType })}
-                    />
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => openCustomer(c.id)}
-                    className="mt-2.5 block w-full text-start focus-visible:outline-2 focus-visible:outline-[#F39211]"
-                  >
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-600 dark:text-zinc-400">
-                      <span className="inline-flex items-center gap-1 rounded-md bg-zinc-100 px-2 py-0.5 font-medium dark:bg-zinc-800">
-                        <MapPin className="h-3 w-3 text-[#F39211]" />
-                        {[c.city, c.country].filter(Boolean).join(', ')}
-                      </span>
                       {c.includesInstallation && (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-indigo-50 px-2 py-0.5 font-semibold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
-                          <Wrench className="h-3 w-3" /> Montajlı
-                        </span>
-                      )}
-                      {openTaskCount > 0 && (
-                        <span className="rounded-md bg-amber-50 px-2 py-0.5 font-semibold text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
-                          {openTaskCount} görev
+                        <span
+                          title="Montaj Dahil"
+                          className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200"
+                        >
+                          <Wrench className="h-2.5 w-2.5" />
+                          <span className="hidden lg:inline">Montaj</span>
                         </span>
                       )}
                     </div>
 
-                    {lost && c.rejectionReason && (
-                      <p className="mt-2 line-clamp-1 rounded-lg bg-rose-50 px-2 py-1 text-[11px] text-rose-800 dark:bg-rose-950/50 dark:text-rose-200">
-                        <span className="font-bold">{stageDef.shortLabel}:</span> {c.rejectionReason}
-                      </p>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                      {c.contactName && <span className="truncate">{c.contactName}</span>}
+                      {locationText && (
+                        <span className="inline-flex items-center gap-0.5 truncate font-medium text-zinc-600 dark:text-zinc-300 sm:hidden">
+                          <MapPin className="h-2.5 w-2.5 shrink-0 text-[#F39211]" />
+                          {locationText}
+                        </span>
+                      )}
+                      {lost && c.rejectionReason && (
+                        <span className="truncate font-medium text-rose-700 dark:text-rose-300">
+                          · {c.rejectionReason}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Desktop compact metadata column */}
+                  <div className="hidden w-52 shrink-0 flex-col gap-0.5 text-[11px] text-zinc-600 md:flex dark:text-zinc-400">
+                    {locationText && (
+                      <span className="inline-flex items-center gap-1 truncate font-medium text-zinc-700 dark:text-zinc-300">
+                        <MapPin className="h-3 w-3 shrink-0 text-[#F39211]" />
+                        {locationText}
+                      </span>
                     )}
+                    <span className="truncate text-[11px] text-zinc-500">
+                      {PRODUCT_GROUP_LABELS[c.productGroup].split('(')[0].trim()}
+                      {owner ? ` · ${owner.fullName.split(' ')[0]}` : ''}
+                    </span>
+                  </div>
+                </button>
 
-                    <p className="mt-2 truncate text-[11px] text-zinc-500">
-                      {PRODUCT_GROUP_LABELS[c.productGroup]}{' '}
-                      {owner ? `· ${owner.fullName.split(' ')[0]}` : ''}
-                    </p>
-                  </button>
-                </div>
+                {/* Status Label (Tag) + Compact Quick Actions */}
+                <div className="flex items-center justify-between gap-2 sm:shrink-0 sm:justify-end">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span className="sm:hidden">
+                      <QuickStageMenu
+                        customer={c}
+                        writable={writable}
+                        labelVariant="short"
+                        onSelectStage={(stage) => handleQuickStageChange(c.id, stage)}
+                        onSelectLost={(lossType) => setLossTarget({ customer: c, lossType })}
+                      />
+                    </span>
+                    <span className="hidden sm:inline-flex">
+                      <QuickStageMenu
+                        customer={c}
+                        writable={writable}
+                        labelVariant="full"
+                        onSelectStage={(stage) => handleQuickStageChange(c.id, stage)}
+                        onSelectLost={(lossType) => setLossTarget({ customer: c, lossType })}
+                      />
+                    </span>
 
-                <div className="mt-3 flex items-center justify-between gap-2 border-t border-zinc-100 pt-3 dark:border-zinc-800">
-                  <a
-                    href={buildWhatsAppUrl(c.phone)}
-                    target="_blank"
-                    rel="noreferrer"
-                    aria-label={`${c.companyName} ile WhatsApp üzerinden yazış`}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-emerald-700"
-                  >
-                    <MessageCircle className="h-3.5 w-3.5" />
-                    WhatsApp
-                  </a>
+                    {openTaskCount > 0 && (
+                      <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900 dark:bg-amber-950/70 dark:text-amber-200">
+                        {openTaskCount} görev
+                      </span>
+                    )}
+                  </div>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex shrink-0 items-center gap-1">
+                    <a
+                      href={buildWhatsAppUrl(c.phone)}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={`${c.companyName} ile WhatsApp üzerinden yazış`}
+                      title="WhatsApp"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white transition hover:bg-emerald-700"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" />
+                    </a>
+
                     <button
                       type="button"
                       onClick={() => openCustomer(c.id, true)}
                       aria-label={`${c.companyName} ekip sohbetini aç`}
-                      className="relative inline-flex items-center gap-1 rounded-xl border border-zinc-200 px-2.5 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                      title="Ekip Sohbeti"
+                      className="relative inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
                     >
                       <MessageSquare className="h-3.5 w-3.5 text-[#F39211]" />
-                      Sohbet
                       {unread > 0 && (
-                        <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-[#F39211] px-1 text-[10px] font-extrabold text-[#1D1D1D]">
+                        <span className="absolute -end-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#F39211] px-1 text-[9px] font-extrabold text-[#1D1D1D]">
                           {unread}
                         </span>
                       )}
                     </button>
+
                     <button
                       type="button"
                       onClick={() => openCustomer(c.id)}
-                      className="rounded-xl bg-[#1D1D1D] px-3 py-1.5 text-xs font-semibold text-white hover:bg-zinc-800 dark:bg-zinc-800 dark:hover:bg-zinc-700"
+                      aria-label={`${c.companyName} profilini aç`}
+                      className="hidden h-8 w-7 items-center justify-center rounded-lg text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-900 sm:inline-flex dark:hover:bg-zinc-800 dark:hover:text-white"
                     >
-                      Aç
+                      <ChevronRight className="h-4 w-4" />
                     </button>
                   </div>
                 </div>

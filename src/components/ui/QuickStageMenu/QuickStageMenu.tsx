@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Check, ChevronDown, FileX2, UserX } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, FileX2, Tag, UserX } from 'lucide-react';
 import { getStageDef } from '@/domain/constants';
 import { getActivePipelineStages, getNextActiveStage, isLostStage } from '@/domain/stages';
 import type { Customer, CustomerStage, LostCustomerStage } from '@/types/crm';
@@ -7,6 +7,7 @@ import type { Customer, CustomerStage, LostCustomerStage } from '@/types/crm';
 interface QuickStageMenuProps {
   customer: Customer;
   writable: boolean;
+  labelVariant?: 'full' | 'short';
   onSelectStage: (stage: CustomerStage) => void;
   onSelectLost: (lossType: LostCustomerStage) => void;
 }
@@ -14,6 +15,7 @@ interface QuickStageMenuProps {
 export function QuickStageMenu({
   customer,
   writable,
+  labelVariant = 'short',
   onSelectStage,
   onSelectLost,
 }: QuickStageMenuProps) {
@@ -42,18 +44,25 @@ export function QuickStageMenu({
     };
   }, [open]);
 
+  const displayLabel = labelVariant === 'full' ? currentDef.label : currentDef.shortLabel;
+
   if (!writable) {
     return (
       <span
-        className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-bold ${currentDef.badgeClass}`}
+        className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap ${currentDef.badgeClass}`}
       >
-        {currentDef.shortLabel}
+        <Tag
+          aria-hidden="true"
+          className="h-3 w-3 shrink-0"
+          style={{ color: currentDef.dotColor, fill: `${currentDef.dotColor}2e` }}
+        />
+        <span>{displayLabel}</span>
       </span>
     );
   }
 
   return (
-    <div ref={containerRef} className="relative shrink-0">
+    <div ref={containerRef} className={`relative shrink-0 ${open ? 'z-40' : ''}`}>
       <button
         type="button"
         aria-haspopup="menu"
@@ -63,10 +72,15 @@ export function QuickStageMenu({
           e.stopPropagation();
           setOpen((v) => !v);
         }}
-        className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition ring-offset-1 hover:ring-2 hover:ring-[#F39211]/60 focus-visible:outline-2 focus-visible:outline-[#F39211] ${currentDef.badgeClass}`}
+        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold whitespace-nowrap transition ring-offset-1 hover:ring-2 hover:ring-[#F39211]/60 focus-visible:outline-2 focus-visible:outline-[#F39211] ${currentDef.badgeClass}`}
       >
-        <span>{currentDef.shortLabel}</span>
-        <ChevronDown className={`h-3 w-3 transition-transform ${open ? 'rotate-180' : ''}`} />
+        <Tag
+          aria-hidden="true"
+          className="h-3 w-3 shrink-0"
+          style={{ color: currentDef.dotColor, fill: `${currentDef.dotColor}2e` }}
+        />
+        <span>{displayLabel}</span>
+        <ChevronDown className={`h-3 w-3 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
 
       {open && (

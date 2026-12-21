@@ -2,14 +2,13 @@ import { useMemo, useState, type DragEvent } from 'react';
 import {
   ArrowRight,
   GripVertical,
-  MapPin,
   MessageCircle,
   MessageSquare,
   Wrench,
   XCircle,
 } from 'lucide-react';
 import { QuickStageMenu } from '@/components/ui/QuickStageMenu/QuickStageMenu';
-import { PRODUCT_GROUP_LABELS, getStageDef } from '@/domain/constants';
+import { getStageDef } from '@/domain/constants';
 import {
   getActivePipelineStages,
   getNextActiveStage,
@@ -179,9 +178,9 @@ export function CustomersBoardView({
               </div>
 
               {/* Cards */}
-              <div className="space-y-2.5">
+              <div className="space-y-2">
                 {colCustomers.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-zinc-300/80 px-3 py-6 text-center text-[11px] text-zinc-500 dark:border-zinc-700/80 dark:text-zinc-400">
+                  <div className="rounded-xl border border-dashed border-zinc-300/80 px-3 py-5 text-center text-[11px] text-zinc-500 dark:border-zinc-700/80 dark:text-zinc-400">
                     {col.isLostColumn
                       ? 'Kaybedilen kartı buraya sürükleyin'
                       : 'Kartı bu aşamaya sürükleyin'}
@@ -203,7 +202,8 @@ export function CustomersBoardView({
                         draggable={writable}
                         onDragStart={(e) => handleDragStart(e, c.id)}
                         onDragEnd={handleDragEnd}
-                        className={`rounded-xl border border-zinc-200 bg-white p-3 shadow-xs transition hover:border-[#F39211] dark:border-zinc-800 dark:bg-zinc-900 ${
+                        style={{ borderInlineStartColor: stageDef.dotColor }}
+                        className={`rounded-xl border border-s-[3px] border-zinc-200 bg-white p-2.5 shadow-xs transition hover:border-[#F39211] dark:border-zinc-800 dark:bg-zinc-900 ${
                           draggingId === c.id ? 'opacity-50 ring-2 ring-[#F39211]' : ''
                         } ${writable ? 'cursor-grab active:cursor-grabbing' : ''}`}
                       >
@@ -211,7 +211,7 @@ export function CustomersBoardView({
                           <button
                             type="button"
                             onClick={() => onOpenCustomer(c.id)}
-                            className="flex min-w-0 flex-1 items-start gap-1.5 text-start focus-visible:outline-2 focus-visible:outline-[#F39211]"
+                            className="flex min-w-0 flex-1 items-start gap-1 text-start focus-visible:outline-2 focus-visible:outline-[#F39211]"
                           >
                             {writable && (
                               <GripVertical
@@ -220,62 +220,52 @@ export function CustomersBoardView({
                               />
                             )}
                             <div className="min-w-0">
-                              <h3 className="truncate text-sm font-bold text-zinc-900 dark:text-white">
+                              <h3 className="truncate text-[13px] font-bold leading-snug text-zinc-900 dark:text-white">
                                 {c.companyName}
                               </h3>
-                              {c.contactName && (
-                                <p className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
-                                  {c.contactName}
-                                </p>
-                              )}
+                              <p className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+                                {[c.contactName, [c.city, c.country].filter(Boolean).join(', ')]
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </p>
                             </div>
                           </button>
+                        </div>
 
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1">
                           <QuickStageMenu
                             customer={c}
                             writable={writable}
+                            labelVariant="short"
                             onSelectStage={(stage) => onChangeStage(c.id, stage)}
                             onSelectLost={(lossType) => onRequestLost(c, lossType)}
                           />
-                        </div>
-
-                        <div className="mt-2 flex flex-wrap items-center gap-1 text-[11px] text-zinc-600 dark:text-zinc-400">
-                          <span className="inline-flex items-center gap-1 rounded-md bg-zinc-100 px-1.5 py-0.5 font-medium dark:bg-zinc-800">
-                            <MapPin className="h-3 w-3 text-[#F39211]" />
-                            {[c.city, c.country].filter(Boolean).join(', ')}
-                          </span>
                           {c.includesInstallation && (
-                            <span className="inline-flex items-center gap-0.5 rounded-md bg-indigo-50 px-1.5 py-0.5 font-semibold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
-                              <Wrench className="h-3 w-3" /> Montajlı
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
+                              <Wrench className="h-2.5 w-2.5" /> Montaj
                             </span>
                           )}
                           {openTaskCount > 0 && (
-                            <span className="rounded-md bg-amber-50 px-1.5 py-0.5 font-semibold text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+                            <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
                               {openTaskCount} görev
                             </span>
                           )}
                         </div>
 
                         {lost && (
-                          <p className="mt-2 line-clamp-2 rounded-lg bg-rose-50 px-2 py-1 text-[11px] text-rose-800 dark:bg-rose-950/50 dark:text-rose-200">
-                            <span className="font-bold">{stageDef.label}:</span>{' '}
+                          <p className="mt-1.5 line-clamp-1 rounded-md bg-rose-50 px-2 py-0.5 text-[10px] text-rose-800 dark:bg-rose-950/50 dark:text-rose-200">
                             {c.rejectionReason || 'Neden belirtilmedi'}
                           </p>
                         )}
 
-                        <p className="mt-1.5 truncate text-[11px] text-zinc-500">
-                          {PRODUCT_GROUP_LABELS[c.productGroup]}
-                          {owner ? ` · ${owner.fullName.split(' ')[0]}` : ''}
-                        </p>
-
-                        <div className="mt-2.5 flex items-center justify-between gap-1.5 border-t border-zinc-100 pt-2 dark:border-zinc-800">
-                          <div className="flex items-center gap-1">
+                        <div className="mt-2 flex items-center justify-between gap-1.5 border-t border-zinc-100 pt-1.5 dark:border-zinc-800">
+                          <div className="flex min-w-0 items-center gap-1">
                             <a
                               href={buildWhatsAppUrl(c.phone)}
                               target="_blank"
                               rel="noreferrer"
                               aria-label={`${c.companyName} ile WhatsApp üzerinden yazış`}
-                              className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
+                              className="inline-flex h-6.5 w-6.5 shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
                             >
                               <MessageCircle className="h-3.5 w-3.5" />
                             </a>
@@ -283,13 +273,18 @@ export function CustomersBoardView({
                               type="button"
                               onClick={() => onOpenCustomer(c.id, true)}
                               aria-label={`${c.companyName} ekip sohbetini aç`}
-                              className="relative inline-flex h-7 items-center gap-1 rounded-lg border border-zinc-200 px-2 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                              className="relative inline-flex h-6.5 shrink-0 items-center gap-1 rounded-lg border border-zinc-200 px-1.5 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
                             >
                               <MessageSquare className="h-3 w-3 text-[#F39211]" />
                               {unread > 0 && (
                                 <span className="font-extrabold text-[#F39211]">{unread}</span>
                               )}
                             </button>
+                            {owner && (
+                              <span className="truncate ps-1 text-[10px] text-zinc-500">
+                                {owner.fullName.split(' ')[0]}
+                              </span>
+                            )}
                           </div>
 
                           {writable && !lost && nextStage ? (
@@ -297,26 +292,26 @@ export function CustomersBoardView({
                               type="button"
                               onClick={() => onChangeStage(c.id, nextStage.id)}
                               aria-label={`${c.companyName} müşterisini ${nextStage.label} aşamasına geçir`}
-                              className="inline-flex items-center gap-1 rounded-lg bg-[#1D1D1D] px-2.5 py-1 text-[11px] font-bold text-[#F39211] hover:bg-zinc-800 dark:bg-[#F39211] dark:text-[#1D1D1D]"
+                              className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#1D1D1D] px-2 py-1 text-[10px] font-bold text-[#F39211] hover:bg-zinc-800 dark:bg-[#F39211] dark:text-[#1D1D1D]"
                             >
                               <span>{nextStage.shortLabel}</span>
-                              <ArrowRight className="h-3 w-3" />
+                              <ArrowRight className="h-2.5 w-2.5" />
                             </button>
                           ) : writable && !lost ? (
                             <button
                               type="button"
                               onClick={() => onRequestLost(c)}
                               aria-label={`${c.companyName} müşterisini kaybedildi olarak işaretle`}
-                              className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-300"
+                              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-rose-200 px-2 py-1 text-[10px] font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-300"
                             >
-                              <XCircle className="h-3 w-3" />
+                              <XCircle className="h-2.5 w-2.5" />
                               Kaybedildi
                             </button>
                           ) : (
                             <button
                               type="button"
                               onClick={() => onOpenCustomer(c.id)}
-                              className="rounded-lg bg-zinc-100 px-2.5 py-1 text-[11px] font-semibold text-zinc-800 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-200"
+                              className="shrink-0 rounded-lg bg-zinc-100 px-2 py-1 text-[10px] font-semibold text-zinc-800 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-200"
                             >
                               Aç
                             </button>
