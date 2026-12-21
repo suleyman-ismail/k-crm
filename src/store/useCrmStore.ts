@@ -29,6 +29,7 @@ import {
 } from '@/data/apiClient';
 import { deleteLocalFileBlob } from '@/data/fileStore';
 import { DEFAULT_CUSTOMER_TAGS, getStageDef } from '@/domain/constants';
+import { triggerHaptic } from '@/domain/haptics';
 import { buildFollowUpDueDate } from '@/domain/stages';
 import {
   clearCachedSnapshot,
@@ -1055,6 +1056,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
     },
 
     updateCustomerStage: async (id, stage, rejectionReason = '', opts) => {
+      triggerHaptic('success');
       const prevCustomer = get().customers.find((c) => c.id === id);
       const prevStage = prevCustomer?.stage;
       const prevReason = prevCustomer?.rejectionReason ?? '';
@@ -1603,6 +1605,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
     },
 
     toggleTask: async (id, completed) => {
+      triggerHaptic(completed ? 'success' : 'light');
       const completedAt = completed ? new Date().toISOString() : '';
       set((s) => ({
         tasks: s.tasks.map((t) => (t.id === id ? { ...t, completed, completedAt } : t)),

@@ -135,4 +135,41 @@ describe('CustomerQuickModal', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it('closes balloon when swiped down past threshold on mobile grab area', () => {
+    const onClose = vi.fn();
+
+    render(
+      <CustomerQuickModal
+        customer={SAMPLE_CUSTOMER}
+        open
+        onClose={onClose}
+        onExpandToPage={vi.fn()}
+      />,
+    );
+
+    const dragArea = screen.getByTestId('customer-quick-drag-area');
+    fireEvent.touchStart(dragArea, { touches: [{ clientY: 100 }] });
+    fireEvent.touchMove(dragArea, { touches: [{ clientY: 240 }] });
+    fireEvent.touchEnd(dragArea, { touches: [] });
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders mobile thumb-friendly WhatsApp and Call actions in balloon footer', () => {
+    render(
+      <CustomerQuickModal
+        customer={SAMPLE_CUSTOMER}
+        open
+        onClose={vi.fn()}
+        onExpandToPage={vi.fn()}
+      />,
+    );
+
+    const waLink = screen.getByRole('link', { name: 'Müşteriye WhatsApp ile yaz' });
+    expect(waLink.getAttribute('href')).toContain('https://wa.me/');
+
+    const callLink = screen.getByRole('link', { name: 'Müşteriyi telefonla ara' });
+    expect(callLink.getAttribute('href')).toBe(`tel:${SAMPLE_CUSTOMER.phone}`);
+  });
 });

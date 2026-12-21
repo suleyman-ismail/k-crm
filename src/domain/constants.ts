@@ -11,7 +11,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.3.12';
+export const APP_VERSION = '1.3.13';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
   { value: 'm²', label: 'm²' },
@@ -148,6 +148,16 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.3.13',
+    releasedAt: '2026-12-21',
+    title: 'K CRM v1.3.13 — Yerel Mobil Deneyim Paketi',
+    highlights: [
+      'Aşağı çekerek yenileme (Pull-to-Refresh) ile Pano ve Müşteriler listesinde tek hareketle güncel veriler yüklenir',
+      'Müşteri önizleme balonu üst tutamağından aşağı kaydırılarak kapatılabilir; altında tek elle WhatsApp, Ara ve Aşama Değiştir şeridi eklendi',
+      'Mobil klavye açıldığında alt menü otomatik gizlenir; iPhone üst/alt güvenli ekran boşlukları ve hafif titreşim geri bildirimi eklendi',
+    ],
+  },
   {
     version: '1.3.12',
     releasedAt: '2026-12-21',

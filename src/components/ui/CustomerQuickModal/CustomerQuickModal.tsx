@@ -1,8 +1,15 @@
-import { useEffect } from 'react';
-import { Maximize2, X } from 'lucide-react';
+import { useEffect, useRef, useState, type TouchEvent as ReactTouchEvent } from 'react';
+import { Maximize2, MessageCircle, Phone, X } from 'lucide-react';
+import { LossReasonModal } from '@/components/ui/LossReasonModal/LossReasonModal';
+import { QuickStageMenu } from '@/components/ui/QuickStageMenu/QuickStageMenu';
 import { getStageDef } from '@/domain/constants';
+import { triggerHaptic } from '@/domain/haptics';
+import { buildWhatsAppUrl } from '@/domain/pricing';
 import { CustomerDetailView } from '@/features/customers/CustomerDetailView';
-import type { Customer } from '@/types/crm';
+import { useCrmStore } from '@/store/useCrmStore';
+import type { Customer, CustomerStage, LostCustomerStage } from '@/types/crm';
+
+export const SWIPE_CLOSE_THRESHOLD = 110;
 
 export interface CustomerQuickModalProps {
   customer: Customer | null;
@@ -17,6 +24,15 @@ export function CustomerQuickModal({
   onClose,
   onExpandToPage,
 }: CustomerQuickModalProps) {
+  const user = useCrmStore((s) => s.user);
+  const updateCustomerStage = useCrmStore((s) => s.updateCustomerStage);
+
+  const [dragOffset, setDragOffset] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+  const [lossModalType, setLossModalType] = useState<LostCustomerStage | null>(null);
+  const dragStartYRef = useRef<number | null>(null);
+  const dragOffsetRef = useRef(0);
+
   useEffect(() => {
     if (!open || !customer) return;
 
@@ -38,9 +54,59 @@ export function CustomerQuickModal({
     };
   }, [open, customer, onClose]);
 
+  useEffect(() => {
+    if (!open) {
+      dragStartYRef.current = null;
+      dragOffsetRef.current = 0;
+      setDragOffset(0);
+      setIsDragging(false);
+      setLossModalType(null);
+    }
+  }, [open]);
+
   if (!open || !customer) return null;
 
   const stageDef = getStageDef(customer.stage);
+  const writable = user?.role !== 'VIEWER';
+  const hasPhone = Boolean(customer.phone && customer.phone.trim().length > 0);
+  const whatsAppUrl = hasPhone ? buildWhatsAppUrl(customer.phone) : '';
+
+  const handleTouchStart = (e: ReactTouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1) return;
+    dragStartYRef.current = e.touches[0].clientY;
+    dragOffsetRef.current = 0;
+    setIsDragging(true);
+  };
+
+  const handleTouchMove = (e: ReactTouchEvent<HTMLDivElement>) => {
+    if (dragStartYRef.current === null || e.touches.length !== 1) return;
+    const dy = e.touches[0].clientY - dragStartYRef.current;
+    const nextOffset = dy > 0 ? Math.min(360, Math.round(dy)) : 0;
+    dragOffsetRef.current = nextOffset;
+    setDragOffset(nextOffset);
+  };
+
+  const handleTouchEnd = () => {
+    if (dragStartYRef.current === null) return;
+    const shouldClose = dragOffsetRef.current >= SWIPE_CLOSE_THRESHOLD;
+    dragStartYRef.current = null;
+    dragOffsetRef.current = 0;
+    setIsDragging(false);
+    setDragOffset(0);
+    if (shouldClose) {
+      triggerHaptic('light');
+      onClose();
+    }
+  };
+
+  const handleStageSelect = (stage: CustomerStage) => {
+    void updateCustomerStage(customer.id, stage, '', { suggestFollowUpToast: true });
+  };
+
+  const handleLossConfirm = async (lossType: LostCustomerStage, reason: string) => {
+    await updateCustomerStage(customer.id, lossType, reason);
+    setLossModalType(null);
+  };
 
   return (
     <div
@@ -51,51 +117,72 @@ export function CustomerQuickModal({
       onClick={onClose}
     >
       <div
-        className="flex max-h-[94dvh] w-full max-w-5xl flex-col overflow-hidden rounded-t-3xl border border-zinc-200 bg-zinc-50 shadow-2xl dark:border-zinc-800 dark:bg-[#0D0E10] sm:max-h-[90dvh] sm:rounded-3xl"
+        data-testid="customer-quick-sheet"
+        style={
+          dragOffset > 0
+            ? { transform: `translateY(${dragOffset}px)` }
+            : undefined
+        }
+        className={`flex max-h-[94dvh] w-full max-w-5xl flex-col overflow-hidden rounded-t-3xl border border-zinc-200 bg-zinc-50 shadow-2xl dark:border-zinc-800 dark:bg-[#0D0E10] sm:max-h-[90dvh] sm:rounded-3xl ${
+          isDragging ? '' : 'transition-transform duration-200 ease-out'
+        }`}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Balloon Header with Expand to Full Page + Close */}
-        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-zinc-200 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-[#16171A] sm:px-5">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h2
-                  id="customer-quick-modal-title"
-                  className="truncate text-sm font-extrabold text-zinc-900 dark:text-white sm:text-base"
-                >
-                  {customer.companyName}
-                </h2>
-                <span
-                  className={`hidden shrink-0 rounded-lg px-2 py-0.5 text-[11px] font-semibold sm:inline-flex ${stageDef.badgeClass}`}
-                >
-                  {stageDef.shortLabel}
-                </span>
-              </div>
-              <p className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
-                {[customer.contactName, customer.city, customer.country].filter(Boolean).join(' · ') ||
-                  'Hızlı müşteri önizlemesi'}
-              </p>
-            </div>
+        {/* Mobile Swipe-to-Dismiss Grab Handle + Header */}
+        <div
+          data-testid="customer-quick-drag-area"
+          onTouchStart={handleTouchStart}
+          onTouchMove={handleTouchMove}
+          onTouchEnd={handleTouchEnd}
+          onTouchCancel={handleTouchEnd}
+          className="shrink-0 touch-none border-b border-zinc-200 bg-white dark:border-zinc-800 dark:bg-[#16171A]"
+        >
+          <div className="flex justify-center pt-2 pb-1 sm:hidden" aria-hidden="true">
+            <span className="h-1.5 w-11 rounded-full bg-zinc-300 dark:bg-zinc-700" />
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              onClick={onExpandToPage}
-              aria-label="Müşteriyi tam sayfa aç"
-              className="kcrm-orange-btn inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs shadow-xs"
-            >
-              <Maximize2 className="h-3.5 w-3.5 stroke-[2.25]" />
-              <span>Tam Sayfa Aç</span>
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Müşteri önizlemesini kapat"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white"
-            >
-              <X className="h-4 w-4" />
-            </button>
+          <div className="flex items-center justify-between gap-2 px-4 py-2.5 sm:px-5 sm:py-3">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <h2
+                    id="customer-quick-modal-title"
+                    className="truncate text-sm font-extrabold text-zinc-900 dark:text-white sm:text-base"
+                  >
+                    {customer.companyName}
+                  </h2>
+                  <span
+                    className={`hidden shrink-0 rounded-lg px-2 py-0.5 text-[11px] font-semibold sm:inline-flex ${stageDef.badgeClass}`}
+                  >
+                    {stageDef.shortLabel}
+                  </span>
+                </div>
+                <p className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+                  {[customer.contactName, customer.city, customer.country].filter(Boolean).join(' · ') ||
+                    'Hızlı müşteri önizlemesi'}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={onExpandToPage}
+                aria-label="Müşteriyi tam sayfa aç"
+                className="kcrm-orange-btn inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs shadow-xs"
+              >
+                <Maximize2 className="h-3.5 w-3.5 stroke-[2.25]" />
+                <span>Tam Sayfa Aç</span>
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Müşteri önizlemesini kapat"
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           </div>
         </div>
 
@@ -103,7 +190,59 @@ export function CustomerQuickModal({
         <div className="flex-1 overflow-y-auto p-3.5 sm:p-5">
           <CustomerDetailView customer={customer} mode="modal" />
         </div>
+
+        {/* Mobile Thumb-Friendly Quick Action Bar */}
+        <div
+          aria-label="Hızlı müşteri aksiyonları"
+          className="flex shrink-0 items-center justify-between gap-2 border-t border-zinc-200 bg-white/95 px-3 pt-2 pb-safe backdrop-blur dark:border-zinc-800 dark:bg-[#16171A]/95 sm:hidden"
+        >
+          <div className="flex items-center gap-2">
+            {hasPhone ? (
+              <>
+                <a
+                  href={whatsAppUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Müşteriye WhatsApp ile yaz"
+                  className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-xs font-bold text-white shadow-xs transition active:scale-95 hover:bg-emerald-700"
+                >
+                  <MessageCircle className="h-4 w-4" />
+                  <span>WhatsApp</span>
+                </a>
+                <a
+                  href={`tel:${customer.phone}`}
+                  aria-label="Müşteriyi telefonla ara"
+                  className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs font-bold text-zinc-800 transition active:scale-95 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                >
+                  <Phone className="h-4 w-4" />
+                  <span>Ara</span>
+                </a>
+              </>
+            ) : (
+              <span className="text-[11px] font-medium text-zinc-400">Telefon kayıtlı değil</span>
+            )}
+          </div>
+
+          <QuickStageMenu
+            customer={customer}
+            writable={writable}
+            labelVariant="short"
+            align="end"
+            onSelectStage={handleStageSelect}
+            onSelectLost={(lossType) => setLossModalType(lossType)}
+          />
+        </div>
       </div>
+
+      <LossReasonModal
+        open={Boolean(lossModalType)}
+        companyName={customer.companyName}
+        currentStage={customer.stage}
+        initialLossType={lossModalType ?? undefined}
+        initialReason={customer.rejectionReason}
+        onClose={() => setLossModalType(null)}
+        onConfirm={handleLossConfirm}
+      />
     </div>
   );
 }

@@ -15,6 +15,8 @@ import {
   Sun,
   Users,
 } from 'lucide-react';
+import { useMobileKeyboardOpen } from '@/hooks/useMobileKeyboardOpen';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { useCrmStore, type ActiveTab } from '@/store/useCrmStore';
 
 interface AppShellProps {
@@ -63,11 +65,17 @@ export function AppShell({ children }: AppShellProps) {
 
   const unreadNotifs = notifications.filter((n) => !n.read).length;
   const myOpenTasks = tasks.filter((t) => !t.completed && t.assignedTo === user?.id).length;
+  const keyboardOpen = useMobileKeyboardOpen();
+  const pullRefresh = usePullToRefresh({
+    enabled: Boolean(user),
+    isRefreshing: syncing,
+    onRefresh: () => hydrate(true, true),
+  });
 
   return (
     <div className="min-h-dvh bg-[#F5F6F8] text-zinc-900 dark:bg-[#0D0E10] dark:text-zinc-100">
       {/* Compact Top App Header */}
-      <header className="sticky top-0 z-30 border-b border-zinc-200 bg-[#1D1D1D] text-white dark:border-zinc-800">
+      <header className="sticky top-0 z-30 border-b border-zinc-200 bg-[#1D1D1D] text-white pt-safe dark:border-zinc-800">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-3 sm:gap-3 sm:px-6">
           <button
             type="button"
@@ -237,15 +245,42 @@ export function AppShell({ children }: AppShellProps) {
         </div>
       </header>
 
+      {/* Pull-to-Refresh Indicator (Mobile) */}
+      {(pullRefresh.isPulling || (syncing && pullRefresh.pullDistance > 0)) && (
+        <div
+          aria-live="polite"
+          style={{ height: `${Math.max(36, pullRefresh.pullDistance)}px` }}
+          className="flex items-center justify-center overflow-hidden transition-[height] duration-150 lg:hidden"
+        >
+          <span className="inline-flex items-center gap-2 rounded-full border border-zinc-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-zinc-700 shadow-sm dark:border-zinc-700 dark:bg-[#16171A] dark:text-zinc-200">
+            <RefreshCw
+              className={`h-3.5 w-3.5 text-[#F39211] ${
+                syncing ? 'animate-spin' : pullRefresh.isArmed ? 'rotate-180 transition-transform' : 'transition-transform'
+              }`}
+            />
+            <span>
+              {syncing
+                ? 'Yenileniyor...'
+                : pullRefresh.isArmed
+                  ? 'Bırakın, yenilensin'
+                  : 'Aşağı çekip yenileyin'}
+            </span>
+          </span>
+        </div>
+      )}
+
       {/* Main Content Area (generous bottom clearance for mobile bottom bar + centered FAB) */}
       <main className="mx-auto w-full max-w-7xl px-3 pt-4 pb-32 sm:px-6 lg:pb-10">
         {children}
       </main>
 
-      {/* Fixed Bottom Quick-Access Bar (Mobile & Tablet, centered + FAB) */}
+      {/* Fixed Bottom Quick-Access Bar (Mobile & Tablet, centered + FAB; auto-hides when keyboard opens) */}
       <nav
         aria-label="Mobil alt hızlı erişim menüsü"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-200 bg-white/95 backdrop-blur pb-safe dark:border-zinc-800 dark:bg-[#16171A]/95 lg:hidden"
+        aria-hidden={keyboardOpen || undefined}
+        className={`fixed inset-x-0 bottom-0 z-30 border-t border-zinc-200 bg-white/95 backdrop-blur pb-safe transition-transform duration-150 dark:border-zinc-800 dark:bg-[#16171A]/95 lg:hidden ${
+          keyboardOpen ? 'pointer-events-none translate-y-full' : 'translate-y-0'
+        }`}
       >
         <div className="mx-auto grid max-w-lg grid-cols-5 items-center px-2 pt-1.5 pb-1">
           {MOBILE_NAV_ITEMS.slice(0, 2).map((item) => {
