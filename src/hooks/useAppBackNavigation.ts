@@ -22,6 +22,7 @@ function getCurrentRelativeUrl(): string {
 }
 
 function hasOtherOpenDialog(): boolean {
+  if (document.querySelectorAll('[role="menu"]').length > 0) return true;
   const dialogs = Array.from(document.querySelectorAll('[role="dialog"]'));
   return dialogs.some((el) => el.getAttribute('aria-labelledby') !== 'customer-quick-modal-title');
 }

@@ -41,9 +41,10 @@ export function CustomerQuickModal({
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      // Only close this balloon when no inner modal/drawer is open above it
+      // Only close this balloon when no inner modal/drawer/menu is open above it
       const openDialogs = document.querySelectorAll('[role="dialog"]');
-      if (openDialogs.length > 1) return;
+      const openMenus = document.querySelectorAll('[role="menu"]');
+      if (openDialogs.length > 1 || openMenus.length > 0) return;
       onClose();
     };
 
@@ -70,6 +71,9 @@ export function CustomerQuickModal({
   const writable = user?.role !== 'VIEWER';
   const hasPhone = Boolean(customer.phone && customer.phone.trim().length > 0);
   const whatsAppUrl = hasPhone ? buildWhatsAppUrl(customer.phone) : '';
+  const sanitizedTel = hasPhone
+    ? customer.phone.replace(/[^\d+*#]/g, '') || customer.phone.trim()
+    : '';
 
   const handleTouchStart = (e: ReactTouchEvent<HTMLDivElement>) => {
     if (e.touches.length !== 1) return;
@@ -109,13 +113,14 @@ export function CustomerQuickModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-40 flex items-end justify-center bg-black/55 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="customer-quick-modal-title"
-      onClick={onClose}
-    >
+    <>
+      <div
+        className="fixed inset-0 z-40 flex items-end justify-center bg-black/55 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="customer-quick-modal-title"
+        onClick={onClose}
+      >
       <div
         data-testid="customer-quick-sheet"
         style={
@@ -193,6 +198,7 @@ export function CustomerQuickModal({
 
         {/* Mobile Thumb-Friendly Quick Action Bar */}
         <div
+          role="toolbar"
           aria-label="Hızlı müşteri aksiyonları"
           className="flex shrink-0 items-center justify-between gap-2 border-t border-zinc-200 bg-white/95 px-3 pt-2 pb-safe backdrop-blur dark:border-zinc-800 dark:bg-[#16171A]/95 sm:hidden"
         >
@@ -210,7 +216,7 @@ export function CustomerQuickModal({
                   <span>WhatsApp</span>
                 </a>
                 <a
-                  href={`tel:${customer.phone}`}
+                  href={`tel:${sanitizedTel}`}
                   aria-label="Müşteriyi telefonla ara"
                   className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs font-bold text-zinc-800 transition active:scale-95 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
                 >
@@ -233,6 +239,7 @@ export function CustomerQuickModal({
           />
         </div>
       </div>
+      </div>
 
       <LossReasonModal
         open={Boolean(lossModalType)}
@@ -243,6 +250,6 @@ export function CustomerQuickModal({
         onClose={() => setLossModalType(null)}
         onConfirm={handleLossConfirm}
       />
-    </div>
+    </>
   );
 }

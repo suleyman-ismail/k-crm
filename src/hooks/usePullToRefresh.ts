@@ -29,6 +29,17 @@ function hasAnyOpenDialog(): boolean {
   return document.querySelectorAll('[role="dialog"]').length > 0;
 }
 
+function hasScrolledAncestor(target: EventTarget | null): boolean {
+  let node = target instanceof Element ? target : null;
+  while (node && node !== document.body && node !== document.documentElement) {
+    if (node.scrollTop > 2 && node.scrollHeight > node.clientHeight) {
+      return true;
+    }
+    node = node.parentElement;
+  }
+  return false;
+}
+
 /**
  * Mobile touch pull-to-refresh at top of page (scrollY <= 0).
  * Automatically disabled when any modal/dialog is open or when touching editable controls.
@@ -70,6 +81,7 @@ export function usePullToRefresh({
       if (window.scrollY > 2) return;
       if (hasAnyOpenDialog()) return;
       if (isEditableOrBlockedTarget(e.target)) return;
+      if (hasScrolledAncestor(e.target)) return;
 
       startYRef.current = e.touches[0].clientY;
       startXRef.current = e.touches[0].clientX;

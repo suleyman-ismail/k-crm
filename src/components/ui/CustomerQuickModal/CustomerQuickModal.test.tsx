@@ -166,10 +166,15 @@ describe('CustomerQuickModal', () => {
       />,
     );
 
+    const toolbar = screen.getByRole('toolbar', { name: 'Hızlı müşteri aksiyonları' });
+    expect(toolbar).toBeTruthy();
+
     const waLink = screen.getByRole('link', { name: 'Müşteriye WhatsApp ile yaz' });
     expect(waLink.getAttribute('href')).toContain('https://wa.me/');
 
     const callLink = screen.getByRole('link', { name: 'Müşteriyi telefonla ara' });
-    expect(callLink.getAttribute('href')).toBe(`tel:${SAMPLE_CUSTOMER.phone}`);
+    expect(callLink.getAttribute('href')).toBe(
+      `tel:${SAMPLE_CUSTOMER.phone.replace(/[^\d+*#]/g, '')}`,
+    );
   });
 });
