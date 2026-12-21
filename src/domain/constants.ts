@@ -151,12 +151,12 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
     version: '1.3.14',
     releasedAt: '2026-12-22',
-    title: 'K CRM v1.3.14 — Uygulama İçi E-posta, 3 Günlük Sessiz Teklif & Ekip WhatsApp',
+    title: 'K CRM v1.3.14 — Şablonlu PDF Teklif + Mail, Çoklu Proje & Birleşik Takvim',
     highlights: [
-      'Müşteri kartından, önizleme balonundan ve doğrudan dosya kartlarından tek tıkla @kadnargroup.com hesabıyla e-posta gönderimi',
-      'Müşterinin Google Drive dosyalarını tek dokunuşla seçme ve cihazdan anında PDF, fotoğraf, Excel veya CAD dosyası ekleme (15 MB)',
-      'Teklif Gönderildi aşamasında 3+ gündür hareket görmeyen müşterileri Pano\'da öne çıkarma ve telefona otomatik takip bildirimi gönderme',
-      'Her ekip üyesinden WhatsApp telefon numarasını kaydetmesini isteyen hızlı hatırlatma bandı ve Pano/Ayarlar üzerinden ekip arkadaşlarına tek dokunuşla WhatsApp erişimi',
+      'Ürün/model bazlı antetli + düzenlenebilir teklif şablonları (şablon eklenmeden PDF üretimi kilitli), müşteri bazlı özelleştirme ve tek tıkla "PDF Üret ve Maille Gönder"',
+      'Müşteri kartından, önizleme balonundan ve dosya kartlarından bağlı @kadnargroup.com hesabıyla 15 MB\'a kadar dosya ekli e-posta gönderimi',
+      'Manuel döviz kuru girişi (USD/TRY kurları otomatik atanmaz), mükerrer telefon/e-posta uyarısı ve aynı müşteri altında birden fazla adres/proje + sipariş geçmişi takibi',
+      'Birleşik Takvim & Görevler ekranı, 3 günlük sessiz teklif Pano uyarısı + telefon bildirimi ve ekip içi WhatsApp numara rehberi',
     ],
   },
   {

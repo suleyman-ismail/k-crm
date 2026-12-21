@@ -8,6 +8,7 @@ import type {
   Customer,
   CustomerDetailTab,
   CustomerMessage,
+  CustomerProject,
   CustomerStage,
   CustomerTag,
   CustomerTagColor,
@@ -16,6 +17,7 @@ import type {
   LogisticsPayment,
   ManagementJournalEntry,
   PricingItem,
+  QuoteTemplate,
   SendCustomerEmailInput,
   SendCustomerEmailResult,
   SyncMetadata,
@@ -86,6 +88,8 @@ interface CrmStoreState {
   users: UserProfile[];
   customers: Customer[];
   customerTags: CustomerTag[];
+  quoteTemplates: QuoteTemplate[];
+  customerProjects: CustomerProject[];
   workspaceItems: WorkspaceItem[];
   itemComments: ItemComment[];
   pricingItems: PricingItem[];
@@ -191,7 +195,8 @@ interface CrmStoreState {
     base64Data: string;
     previewDataUrl?: string;
     versionLabel?: string;
-  }) => Promise<void>;
+    awaitRemote?: boolean;
+  }) => Promise<WorkspaceItem | undefined>;
   deleteWorkspaceItem: (id: string) => Promise<void>;
 
   addItemComment: (itemId: string, customerId: string, body: string) => Promise<void>;
@@ -242,6 +247,41 @@ interface CrmStoreState {
     }>,
   ) => Promise<{ addedCount: number; skippedCount: number }>;
   triggerBackupNow: () => Promise<BackupStatus>;
+
+  saveQuoteTemplate: (input: {
+    id?: string;
+    name: string;
+    productGroup: QuoteTemplate['productGroup'];
+    modelName: string;
+    language: 'en' | 'tr';
+    headerTitle: string;
+    introText: string;
+    technicalSpecs: string;
+    paymentTerms: string;
+    deliveryTerms: string;
+    validityDays: number;
+    footerNote: string;
+    letterheadDataUrl: string;
+    letterheadFileName: string;
+    letterheadBase64?: string;
+  }) => Promise<QuoteTemplate>;
+  deleteQuoteTemplate: (id: string) => Promise<void>;
+
+  saveCustomerProject: (input: {
+    id?: string;
+    customerId: string;
+    projectName: string;
+    productGroup: CustomerProject['productGroup'];
+    modelName: string;
+    country: string;
+    city: string;
+    deliveryAddress: string;
+    stage: CustomerStage;
+    estimatedValueEur: number;
+    includesInstallation: boolean;
+    notes: string;
+  }) => Promise<CustomerProject>;
+  deleteCustomerProject: (id: string) => Promise<void>;
 }
 
 const initialDark =
@@ -367,6 +407,8 @@ function extractSnapshot(state: CrmStoreState): BootstrapPayload | null {
     users: state.users,
     customers: state.customers,
     customerTags: state.customerTags,
+    quoteTemplates: state.quoteTemplates,
+    customerProjects: state.customerProjects,
     workspaceItems: persistableWorkspaceItems,
     itemComments: persistableItemComments,
     pricingItems: state.pricingItems,
@@ -550,6 +592,8 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
       bootCache?.payload.customerTags && bootCache.payload.customerTags.length > 0
         ? bootCache.payload.customerTags
         : DEFAULT_CUSTOMER_TAGS,
+    quoteTemplates: bootCache?.payload.quoteTemplates ?? [],
+    customerProjects: bootCache?.payload.customerProjects ?? [],
     workspaceItems: bootCache?.payload.workspaceItems ?? [],
     itemComments: bootCache?.payload.itemComments ?? [],
     pricingItems: bootCache?.payload.pricingItems ?? [],
@@ -847,6 +891,8 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
               data.customerTags && data.customerTags.length > 0
                 ? data.customerTags
                 : s.customerTags,
+            quoteTemplates: data.quoteTemplates ?? s.quoteTemplates,
+            customerProjects: data.customerProjects ?? s.customerProjects,
             workspaceItems: data.workspaceItems ?? s.workspaceItems,
             itemComments: data.itemComments ?? s.itemComments,
             pricingItems: data.pricingItems ?? s.pricingItems,
@@ -874,6 +920,8 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
               data.customerTags && data.customerTags.length > 0
                 ? data.customerTags
                 : DEFAULT_CUSTOMER_TAGS,
+            quoteTemplates: data.quoteTemplates ?? [],
+            customerProjects: data.customerProjects ?? [],
             workspaceItems: data.workspaceItems ?? [],
             itemComments: data.itemComments ?? [],
             pricingItems: data.pricingItems ?? [],
@@ -952,6 +1000,8 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
         users: [],
         customers: [],
         customerTags: DEFAULT_CUSTOMER_TAGS,
+        quoteTemplates: [],
+        customerProjects: [],
         workspaceItems: [],
         itemComments: [],
         pricingItems: [],
@@ -1251,6 +1301,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
       }
       set((s) => ({
         customers: s.customers.filter((c) => c.id !== id),
+        customerProjects: s.customerProjects.filter((p) => p.customerId !== id),
         workspaceItems: s.workspaceItems.filter((w) => w.customerId !== id),
         itemComments: s.itemComments.filter((c) => c.customerId !== id),
         pricingItems: s.pricingItems.filter((p) => p.customerId !== id),
@@ -1303,6 +1354,25 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
     },
 
     uploadWorkspaceFile: async (input) => {
+      if (getConfiguredApiUrl() && input.awaitRemote) {
+        const realCustomerId = await resolveCustomerIdForUpload(input.customerId);
+        const created = await crmApi.uploadWorkspaceFile({
+          ...input,
+          customerId: realCustomerId,
+        });
+        set((s) => ({
+          workspaceItems: [
+            {
+              ...created,
+              previewDataUrl: created.previewDataUrl ?? input.previewDataUrl,
+            },
+            ...s.workspaceItems.filter((w) => w.id !== created.id),
+          ],
+        }));
+        persistStateSnapshot(get());
+        return created;
+      }
+
       if (getConfiguredApiUrl()) {
         const actor = get().user;
         const uploadEpoch = sessionEpoch;
@@ -1395,7 +1465,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
             }
           }
         })();
-        return;
+        return optimistic;
       }
 
       const created = await crmApi.uploadWorkspaceFile(input);
@@ -1404,6 +1474,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
       }));
       persistStateSnapshot(get());
       get().pushToast('success', `${input.fileName} çalışma alanına eklendi.`);
+      return created;
     },
 
     deleteWorkspaceItem: async (id) => {
@@ -1778,6 +1849,61 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
           : '';
       get().pushToast('success', `E-posta gönderildi: ${result.to}${attText}`);
       return result;
+    },
+
+    saveQuoteTemplate: async (input) => {
+      const saved = await crmApi.saveQuoteTemplate(input);
+      set((s) => ({
+        quoteTemplates: [saved, ...s.quoteTemplates.filter((t) => t.id !== saved.id)],
+      }));
+      persistStateSnapshot(get());
+      get().pushToast('success', `Teklif şablonu kaydedildi: ${saved.name}`);
+      return saved;
+    },
+
+    deleteQuoteTemplate: async (id) => {
+      await crmApi.deleteQuoteTemplate(id);
+      set((s) => ({
+        quoteTemplates: s.quoteTemplates.filter((t) => t.id !== id),
+      }));
+      persistStateSnapshot(get());
+      get().pushToast('info', 'Teklif şablonu silindi.');
+    },
+
+    saveCustomerProject: async (input) => {
+      const saved = await crmApi.saveCustomerProject(input);
+      const actorId = get().user?.id ?? '';
+      const isEdit = Boolean(input.id);
+      set((s) => ({
+        customerProjects: [saved, ...s.customerProjects.filter((p) => p.id !== saved.id)],
+        activityLogs: [
+          {
+            id: secureUid('act'),
+            customerId: saved.customerId,
+            actorId,
+            action: isEdit ? 'project_updated' : 'project_created',
+            detail: `${isEdit ? 'Proje güncellendi' : 'Yeni proje/sipariş eklendi'}: ${saved.projectName} (${[saved.city, saved.country].filter(Boolean).join(', ')})`,
+            createdAt: saved.updatedAt,
+          },
+          ...s.activityLogs,
+        ],
+      }));
+      persistStateSnapshot(get());
+      triggerHaptic('success');
+      get().pushToast(
+        'success',
+        isEdit ? `Proje güncellendi: ${saved.projectName}` : `Yeni proje eklendi: ${saved.projectName}`,
+      );
+      return saved;
+    },
+
+    deleteCustomerProject: async (id) => {
+      await crmApi.deleteCustomerProject(id);
+      set((s) => ({
+        customerProjects: s.customerProjects.filter((p) => p.id !== id),
+      }));
+      persistStateSnapshot(get());
+      get().pushToast('info', 'Proje kaydı silindi.');
     },
   };
 });

@@ -3,7 +3,6 @@ import {
   Bell,
   BookOpenText,
   CalendarDays,
-  CheckSquare,
   CloudOff,
   CloudUpload,
   LayoutDashboard,
@@ -31,8 +30,7 @@ const DESKTOP_NAV_ITEMS: Array<{
 }> = [
   { id: 'dashboard', label: 'Pano', icon: LayoutDashboard },
   { id: 'customers', label: 'Müşteriler', icon: Users },
-  { id: 'tasks', label: 'Görevler', icon: CheckSquare },
-  { id: 'calendar', label: 'Takvim', icon: CalendarDays },
+  { id: 'calendar', label: 'Takvim & Görevler', icon: CalendarDays },
   { id: 'journal', label: 'Günlük', icon: BookOpenText },
 ];
 
@@ -106,7 +104,8 @@ export function AppShell({ children }: AppShellProps) {
           <nav aria-label="Masaüstü ana menü" className="hidden items-center gap-1 lg:flex">
             {DESKTOP_NAV_ITEMS.map((item) => {
               const Icon = item.icon;
-              const isActive = activeTab === item.id;
+              const isActive =
+                activeTab === item.id || (item.id === 'calendar' && activeTab === 'tasks');
               return (
                 <button
                   key={item.id}
@@ -121,7 +120,7 @@ export function AppShell({ children }: AppShellProps) {
                 >
                   <Icon className="h-4 w-4" />
                   {item.label}
-                  {item.id === 'tasks' && myOpenTasks > 0 && (
+                  {item.id === 'calendar' && myOpenTasks > 0 && (
                     <span
                       className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
                         isActive ? 'bg-[#1D1D1D] text-[#F39211]' : 'bg-[#F39211] text-[#1D1D1D]'

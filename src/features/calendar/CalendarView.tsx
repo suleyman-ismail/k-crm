@@ -1,5 +1,6 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
+  CalendarDays,
   CheckSquare,
   ChevronLeft,
   ChevronRight,
@@ -11,12 +12,17 @@ import {
 import { CALENDAR_TYPE_META } from '@/domain/constants';
 import { canWrite } from '@/domain/permissions';
 import { Modal } from '@/components/ui/Modal/Modal';
+import { TasksView } from '@/features/tasks/TasksView';
 import { useCrmStore } from '@/store/useCrmStore';
 import type { CalendarEventType } from '@/types/crm';
 
 const WEEKDAYS_TR = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
 
-export function CalendarView() {
+interface CalendarViewProps {
+  initialSection?: 'calendar' | 'tasks';
+}
+
+export function CalendarView({ initialSection = 'calendar' }: CalendarViewProps) {
   const user = useCrmStore((s) => s.user);
   const users = useCrmStore((s) => s.users);
   const customers = useCrmStore((s) => s.customers);
@@ -26,6 +32,11 @@ export function CalendarView() {
   const openCustomer = useCrmStore((s) => s.openCustomer);
   const setActiveTab = useCrmStore((s) => s.setActiveTab);
   const openTasksCount = useCrmStore((s) => s.tasks.filter((t) => !t.completed).length);
+
+  const [section, setSection] = useState<'calendar' | 'tasks'>(initialSection);
+  useEffect(() => {
+    setSection(initialSection);
+  }, [initialSection]);
 
   const writable = canWrite(user);
   const now = new Date();
@@ -150,29 +161,55 @@ export function CalendarView() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-xl font-extrabold text-zinc-900 dark:text-white">Ekip Takvimi</h1>
+          <h1 className="text-xl font-extrabold text-zinc-900 dark:text-white">
+            Takvim &amp; Görevler
+          </h1>
           <p className="text-xs text-zinc-500">
-            Sevkiyatlar, görüşmeler, montajlar ve hedefli bildirimli toplantılar.
+            Sevkiyatlar, toplantılar ve ekip görevlerini tek ekrandan yönetin.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-xl border border-zinc-200 bg-white p-1 dark:border-zinc-800 dark:bg-zinc-900 lg:hidden">
+          <div
+            role="tablist"
+            aria-label="Takvim ve Görevler görünüm seçici"
+            className="inline-flex rounded-xl border border-zinc-200 bg-white p-1 dark:border-zinc-800 dark:bg-zinc-900"
+          >
             <button
               type="button"
-              className="rounded-lg bg-[#1D1D1D] px-3 py-1.5 text-xs font-bold text-[#F39211]"
+              role="tab"
+              aria-selected={section === 'calendar'}
+              onClick={() => {
+                setSection('calendar');
+                setActiveTab('calendar');
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                section === 'calendar'
+                  ? 'bg-[#1D1D1D] text-[#F39211]'
+                  : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'
+              }`}
             >
+              <CalendarDays className="h-3.5 w-3.5" />
               Takvim
             </button>
             <button
               type="button"
-              onClick={() => setActiveTab('tasks')}
-              className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold text-zinc-600 dark:text-zinc-400"
+              role="tab"
+              aria-selected={section === 'tasks'}
+              onClick={() => {
+                setSection('tasks');
+                setActiveTab('tasks');
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                section === 'tasks'
+                  ? 'bg-[#1D1D1D] text-[#F39211]'
+                  : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'
+              }`}
             >
               <CheckSquare className="h-3.5 w-3.5" />
               Görevler ({openTasksCount})
             </button>
           </div>
-          {writable && (
+          {writable && section === 'calendar' && (
             <button
               type="button"
               onClick={() => {
@@ -188,6 +225,9 @@ export function CalendarView() {
         </div>
       </div>
 
+      {section === 'tasks' ? (
+        <TasksView embedded />
+      ) : (
       <div className="grid gap-4 lg:grid-cols-12">
         {/* Monthly Calendar Grid */}
         <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 lg:col-span-7">
@@ -361,6 +401,7 @@ export function CalendarView() {
           </div>
         </div>
       </div>
+      )}
 
       {/* Create Targeted Calendar Event Modal */}
       <Modal

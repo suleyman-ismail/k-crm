@@ -5,6 +5,7 @@ import type {
   CalendarEvent,
   Customer,
   CustomerMessage,
+  CustomerProject,
   CustomerStage,
   CustomerTag,
   CustomerTask,
@@ -14,6 +15,7 @@ import type {
   LogisticsPayment,
   ManagementJournalEntry,
   PricingItem,
+  QuoteTemplate,
   SendCustomerEmailInput,
   SendCustomerEmailResult,
   SyncMetadata,
@@ -53,6 +55,8 @@ interface LocalDbState {
   users: LocalUserRecord[];
   customers: Customer[];
   customerTags?: CustomerTag[];
+  quoteTemplates?: QuoteTemplate[];
+  customerProjects?: CustomerProject[];
   workspaceItems: WorkspaceItem[];
   itemComments: ItemComment[];
   pricingItems: PricingItem[];
@@ -70,6 +74,8 @@ function emptyLocalDb(): LocalDbState {
   return {
     users: [],
     customers: [],
+    quoteTemplates: [],
+    customerProjects: [],
     workspaceItems: [],
     itemComments: [],
     pricingItems: [],
@@ -406,6 +412,8 @@ export const crmApi = {
       users: db.users.map(stripUserSecrets),
       customers: db.customers,
       customerTags: db.customerTags,
+      quoteTemplates: db.quoteTemplates ?? [],
+      customerProjects: db.customerProjects ?? [],
       workspaceItems: db.workspaceItems,
       itemComments: db.itemComments,
       pricingItems,
@@ -768,6 +776,7 @@ export const crmApi = {
       void deleteLocalFileBlob(item.id);
     }
     db.customers = db.customers.filter((c) => c.id !== id);
+    db.customerProjects = (db.customerProjects ?? []).filter((p) => p.customerId !== id);
     db.workspaceItems = db.workspaceItems.filter((w) => w.customerId !== id);
     db.itemComments = db.itemComments.filter((c) => c.customerId !== id);
     db.pricingItems = db.pricingItems.filter((p) => p.customerId !== id);
@@ -1342,6 +1351,161 @@ export const crmApi = {
     );
   },
 
+  async saveQuoteTemplate(input: {
+    id?: string;
+    name: string;
+    productGroup: QuoteTemplate['productGroup'];
+    modelName: string;
+    language: 'en' | 'tr';
+    headerTitle: string;
+    introText: string;
+    technicalSpecs: string;
+    paymentTerms: string;
+    deliveryTerms: string;
+    validityDays: number;
+    footerNote: string;
+    letterheadDataUrl: string;
+    letterheadFileName: string;
+    letterheadBase64?: string;
+  }): Promise<QuoteTemplate> {
+    if (getConfiguredApiUrl()) {
+      return postGas<QuoteTemplate>(
+        'saveQuoteTemplate',
+        input as unknown as Record<string, unknown>,
+      );
+    }
+    const db = readLocalDb();
+    const actor = getLocalActor(db);
+    if (actor.role === 'VIEWER') {
+      throw new Error('İzleyici rolü şablon düzenleyemez.');
+    }
+    const now = new Date().toISOString();
+    const list = db.quoteTemplates ?? [];
+    const idx = input.id ? list.findIndex((t) => t.id === input.id) : -1;
+    const prev = idx >= 0 ? list[idx] : null;
+    const saved: QuoteTemplate = {
+      id: prev?.id ?? uid('qtp'),
+      name: input.name.trim(),
+      productGroup: input.productGroup,
+      modelName: input.modelName.trim(),
+      language: input.language,
+      headerTitle: input.headerTitle.trim(),
+      introText: input.introText.trim(),
+      technicalSpecs: input.technicalSpecs.trim(),
+      paymentTerms: input.paymentTerms.trim(),
+      deliveryTerms: input.deliveryTerms.trim(),
+      validityDays: Math.min(365, Math.max(1, Math.round(input.validityDays) || 15)),
+      footerNote: input.footerNote.trim(),
+      letterheadDataUrl: input.letterheadDataUrl,
+      letterheadFileName: input.letterheadDataUrl ? input.letterheadFileName : '',
+      letterheadDriveFileId: input.letterheadDataUrl ? (prev?.letterheadDriveFileId ?? '') : '',
+      letterheadUrl: input.letterheadDataUrl ? (prev?.letterheadUrl ?? '') : '',
+      createdBy: prev?.createdBy ?? actor.id,
+      createdAt: prev?.createdAt ?? now,
+      updatedAt: now,
+    };
+    if (idx >= 0) {
+      list[idx] = saved;
+    } else {
+      list.unshift(saved);
+    }
+    db.quoteTemplates = list;
+    writeLocalDb(db);
+    return saved;
+  },
+
+  async deleteQuoteTemplate(id: string): Promise<void> {
+    if (getConfiguredApiUrl()) {
+      await postGas('deleteQuoteTemplate', { id });
+      return;
+    }
+    const db = readLocalDb();
+    const actor = getLocalActor(db);
+    if (actor.role === 'VIEWER') {
+      throw new Error('İzleyici rolü şablon silemez.');
+    }
+    db.quoteTemplates = (db.quoteTemplates ?? []).filter((t) => t.id !== id);
+    writeLocalDb(db);
+  },
+
+  async saveCustomerProject(input: {
+    id?: string;
+    customerId: string;
+    projectName: string;
+    productGroup: CustomerProject['productGroup'];
+    modelName: string;
+    country: string;
+    city: string;
+    deliveryAddress: string;
+    stage: CustomerStage;
+    estimatedValueEur: number;
+    includesInstallation: boolean;
+    notes: string;
+  }): Promise<CustomerProject> {
+    if (getConfiguredApiUrl()) {
+      return postGas<CustomerProject>(
+        'saveCustomerProject',
+        input as unknown as Record<string, unknown>,
+      );
+    }
+    const db = readLocalDb();
+    const actor = getLocalActor(db);
+    if (actor.role === 'VIEWER') {
+      throw new Error('İzleyici rolü proje ekleyemez.');
+    }
+    const now = new Date().toISOString();
+    const list = db.customerProjects ?? [];
+    const idx = input.id ? list.findIndex((p) => p.id === input.id) : -1;
+    const prev = idx >= 0 ? list[idx] : null;
+    const saved: CustomerProject = {
+      id: prev?.id ?? uid('prj'),
+      customerId: input.customerId,
+      projectName: input.projectName.trim(),
+      productGroup: input.productGroup,
+      modelName: input.modelName.trim(),
+      country: input.country.trim(),
+      city: input.city.trim(),
+      deliveryAddress: input.deliveryAddress.trim(),
+      stage: input.stage,
+      estimatedValueEur: Math.max(0, Number(input.estimatedValueEur) || 0),
+      includesInstallation: Boolean(input.includesInstallation),
+      notes: input.notes.trim(),
+      createdBy: prev?.createdBy ?? actor.id,
+      createdAt: prev?.createdAt ?? now,
+      updatedAt: now,
+    };
+    if (idx >= 0) {
+      list[idx] = saved;
+    } else {
+      list.unshift(saved);
+    }
+    db.customerProjects = list;
+    db.activityLogs.unshift({
+      id: uid('act'),
+      customerId: input.customerId,
+      actorId: actor.id,
+      action: prev ? 'project_updated' : 'project_created',
+      detail: `${prev ? 'Proje güncellendi' : 'Yeni proje/sipariş eklendi'}: ${saved.projectName} (${[saved.city, saved.country].filter(Boolean).join(', ')})`,
+      createdAt: now,
+    });
+    writeLocalDb(db);
+    return saved;
+  },
+
+  async deleteCustomerProject(id: string): Promise<void> {
+    if (getConfiguredApiUrl()) {
+      await postGas('deleteCustomerProject', { id });
+      return;
+    }
+    const db = readLocalDb();
+    const actor = getLocalActor(db);
+    if (actor.role === 'VIEWER') {
+      throw new Error('İzleyici rolü proje silemez.');
+    }
+    db.customerProjects = (db.customerProjects ?? []).filter((p) => p.id !== id);
+    writeLocalDb(db);
+  },
+
   exportLocalSnapshotJson(): string {
     const db = readLocalDb();
     return JSON.stringify(
@@ -1350,6 +1514,8 @@ export const crmApi = {
         brand: 'Kadnar Group — K CRM',
         users: db.users.map(stripUserSecrets),
         customers: db.customers,
+        quoteTemplates: db.quoteTemplates ?? [],
+        customerProjects: db.customerProjects ?? [],
         workspaceItems: db.workspaceItems,
         itemComments: db.itemComments,
         pricingItems: db.pricingItems,

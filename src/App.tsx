@@ -17,7 +17,6 @@ import { DashboardView } from '@/features/dashboard/DashboardView';
 import { JournalView } from '@/features/journal/JournalView';
 import { AppShell } from '@/features/layout/AppShell';
 import { AdminSettingsView } from '@/features/settings/AdminSettingsView';
-import { TasksView } from '@/features/tasks/TasksView';
 import { useAppBackNavigation } from '@/hooks/useAppBackNavigation';
 import { usePwaUpdates } from '@/hooks/usePwaUpdates';
 import { useCrmStore } from '@/store/useCrmStore';
@@ -204,9 +203,9 @@ export function App() {
         ) : activeTab === 'customers' ? (
           <CustomersListView onOpenExcelImport={() => setExcelImportOpen(true)} />
         ) : activeTab === 'tasks' ? (
-          <TasksView />
+          <CalendarView initialSection="tasks" />
         ) : activeTab === 'calendar' ? (
-          <CalendarView />
+          <CalendarView initialSection="calendar" />
         ) : activeTab === 'journal' ? (
           <JournalView />
         ) : (

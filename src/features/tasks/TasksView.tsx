@@ -15,7 +15,11 @@ import { useCrmStore } from '@/store/useCrmStore';
 
 type TaskFilter = 'assigned_to_me' | 'assigned_by_me' | 'all';
 
-export function TasksView() {
+interface TasksViewProps {
+  embedded?: boolean;
+}
+
+export function TasksView({ embedded = false }: TasksViewProps) {
   const user = useCrmStore((s) => s.user);
   const users = useCrmStore((s) => s.users);
   const customers = useCrmStore((s) => s.customers);
@@ -89,31 +93,33 @@ export function TasksView() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-xl font-extrabold text-zinc-900 dark:text-white">Görevler</h1>
-          <p className="text-xs text-zinc-500">
-            Kendinize veya ekip arkadaşlarınıza görev verin; atanan kişiye anlık ve telefon bildirimi gider.
-          </p>
-        </div>
+      {!embedded && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h1 className="text-xl font-extrabold text-zinc-900 dark:text-white">Görevler</h1>
+            <p className="text-xs text-zinc-500">
+              Kendinize veya ekip arkadaşlarınıza görev verin; atanan kişiye anlık ve telefon bildirimi gider.
+            </p>
+          </div>
 
-        <div className="inline-flex rounded-xl border border-zinc-200 bg-white p-1 dark:border-zinc-800 dark:bg-zinc-900 lg:hidden">
-          <button
-            type="button"
-            onClick={() => setActiveTab('calendar')}
-            className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold text-zinc-600 dark:text-zinc-400"
-          >
-            <CalendarDays className="h-3.5 w-3.5" />
-            Takvim
-          </button>
-          <button
-            type="button"
-            className="rounded-lg bg-[#1D1D1D] px-3 py-1.5 text-xs font-bold text-[#F39211]"
-          >
-            Görevler ({allOpenCount})
-          </button>
+          <div className="inline-flex rounded-xl border border-zinc-200 bg-white p-1 dark:border-zinc-800 dark:bg-zinc-900 lg:hidden">
+            <button
+              type="button"
+              onClick={() => setActiveTab('calendar')}
+              className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold text-zinc-600 dark:text-zinc-400"
+            >
+              <CalendarDays className="h-3.5 w-3.5" />
+              Takvim
+            </button>
+            <button
+              type="button"
+              className="rounded-lg bg-[#1D1D1D] px-3 py-1.5 text-xs font-bold text-[#F39211]"
+            >
+              Görevler ({allOpenCount})
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Assign New Task to Team Member Form */}
       {writable && (

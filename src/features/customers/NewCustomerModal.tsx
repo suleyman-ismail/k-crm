@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react';
-import { Tag } from 'lucide-react';
+import { useMemo, useState, type FormEvent } from 'react';
+import { AlertTriangle, FolderKanban, Tag } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal/Modal';
 import {
   EXPORT_COUNTRIES,
@@ -7,6 +7,7 @@ import {
   getCustomerTagColorMeta,
   getVisibleStages,
 } from '@/domain/constants';
+import { findDuplicateCustomers } from '@/domain/customerDuplicates';
 import { customerInputSchema } from '@/schemas/crmSchemas';
 import { useCrmStore } from '@/store/useCrmStore';
 import type { Customer, CustomerStage, ProductGroup } from '@/types/crm';
@@ -21,6 +22,7 @@ export function NewCustomerModal({ open, onClose, editingCustomer }: NewCustomer
   const createCustomer = useCrmStore((s) => s.createCustomer);
   const updateCustomer = useCrmStore((s) => s.updateCustomer);
   const openCustomer = useCrmStore((s) => s.openCustomer);
+  const customers = useCrmStore((s) => s.customers);
   const users = useCrmStore((s) => s.users);
   const customerTags = useCrmStore((s) => s.customerTags);
   const currentUser = useCrmStore((s) => s.user);
@@ -46,6 +48,16 @@ export function NewCustomerModal({ open, onClose, editingCustomer }: NewCustomer
   );
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+
+  const duplicateMatches = useMemo(
+    () =>
+      findDuplicateCustomers(customers, {
+        phone,
+        email,
+        excludeId: editingCustomer?.id,
+      }),
+    [customers, phone, email, editingCustomer?.id],
+  );
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -162,6 +174,62 @@ export function NewCustomerModal({ open, onClose, editingCustomer }: NewCustomer
               className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-[#F39211] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
             />
           </div>
+        </div>
+
+        {duplicateMatches.length > 0 && (
+          <div
+            role="alert"
+            className="space-y-2 rounded-xl border-2 border-amber-400 bg-amber-50 p-3 text-xs text-amber-950 dark:border-amber-600 dark:bg-amber-950/40 dark:text-amber-100"
+          >
+            <div className="flex items-start gap-2">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#F39211]" />
+              <div>
+                <p className="font-extrabold">
+                  Bu telefon veya e-posta ile kayıtlı müşteri zaten var!
+                </p>
+                <p className="mt-0.5 text-[11px] opacity-85">
+                  Aynı müşterinin yeni bir siparişi/projesi ise ikinci kez müşteri açmak yerine mevcut kayda yeni proje ekleyebilirsiniz.
+                </p>
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              {duplicateMatches.map(({ customer: dup, matchBy }) => (
+                <div
+                  key={dup.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300/80 bg-white px-2.5 py-2 dark:border-amber-800 dark:bg-zinc-900"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-bold text-zinc-900 dark:text-white">
+                      {dup.companyName}
+                    </p>
+                    <p className="truncate text-[11px] text-zinc-500">
+                      {[dup.phone, dup.email, dup.country].filter(Boolean).join(' · ')} (
+                      {matchBy === 'both'
+                        ? 'Telefon + E-posta eşleşti'
+                        : matchBy === 'phone'
+                          ? 'Telefon eşleşti'
+                          : 'E-posta eşleşti'}
+                      )
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      openCustomer(dup.id, false, 'projects');
+                    }}
+                    className="kcrm-orange-btn inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px]"
+                  >
+                    <FolderKanban className="h-3.5 w-3.5" />
+                    Bu Müşteriye Proje Ekle
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="grid gap-3 sm:grid-cols-2">
 
           <div>
             <label htmlFor="cus-country" className="mb-1 block text-xs font-semibold text-zinc-700 dark:text-zinc-300">

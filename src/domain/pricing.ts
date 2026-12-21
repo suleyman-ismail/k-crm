@@ -28,8 +28,8 @@ export function calculatePricingSummary(
 
   for (const item of items) {
     const qty = Number(item.quantity) || 0;
-    const fxUsd = Number(item.fxUsdToEur) || 0.92;
-    const fxTry = Number(item.fxTryToEur) || 0.027;
+    const fxUsd = Number.isFinite(Number(item.fxUsdToEur)) && Number(item.fxUsdToEur) > 0 ? Number(item.fxUsdToEur) : 0;
+    const fxTry = Number.isFinite(Number(item.fxTryToEur)) && Number(item.fxTryToEur) > 0 ? Number(item.fxTryToEur) : 0;
     totalSellEur += convertToEur(item.sellPrice * qty, item.sellCurrency, fxUsd, fxTry);
 
     if (includeCosts && typeof item.costPrice === 'number' && item.costCurrency) {

@@ -227,6 +227,38 @@ function validateEmailListField(raw: string): boolean {
   return parts.every((addr) => EMAIL_LIST_REGEX.test(addr) && addr.length <= 160);
 }
 
+export const quoteTemplateInputSchema = z.object({
+  id: z.string().optional(),
+  name: z.string().trim().min(2, 'Şablon adı en az 2 karakter olmalıdır').max(120),
+  productGroup: productGroupSchema,
+  modelName: z.string().trim().min(1, 'Model / ürün tipi adı gereklidir').max(100),
+  language: z.enum(['en', 'tr']).default('en'),
+  headerTitle: z.string().trim().min(2, 'PDF başlığı gereklidir').max(140),
+  introText: z.string().trim().max(4000).default(''),
+  technicalSpecs: z.string().trim().max(8000).default(''),
+  paymentTerms: z.string().trim().max(3000).default(''),
+  deliveryTerms: z.string().trim().max(3000).default(''),
+  validityDays: z.number().int().min(1).max(365).default(15),
+  footerNote: z.string().trim().max(1000).default(''),
+  letterheadDataUrl: z.string().max(45000).default(''),
+  letterheadFileName: z.string().max(160).default(''),
+});
+
+export const customerProjectInputSchema = z.object({
+  id: z.string().optional(),
+  customerId: z.string().min(1),
+  projectName: z.string().trim().min(2, 'Proje / sipariş adı gereklidir').max(140),
+  productGroup: productGroupSchema.default('prefab_materials'),
+  modelName: z.string().trim().max(100).default(''),
+  country: z.string().trim().min(2, 'Teslimat ülkesi gereklidir').max(80),
+  city: z.string().trim().max(80).default(''),
+  deliveryAddress: z.string().trim().max(400).default(''),
+  stage: customerStageSchema.default('new_lead'),
+  estimatedValueEur: z.number().min(0).default(0),
+  includesInstallation: z.boolean().default(false),
+  notes: z.string().trim().max(4000).default(''),
+});
+
 export const sendCustomerEmailInputSchema = z.object({
   customerId: z.string().min(1, 'Müşteri kimliği gereklidir'),
   to: z

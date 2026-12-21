@@ -8,6 +8,7 @@ import {
   ExternalLink,
   FileDown,
   FileText,
+  FolderKanban,
   Mail,
   MapPin,
   MessageCircle,
@@ -32,6 +33,7 @@ import type { Customer, CustomerDetailTab, CustomerStage, LostCustomerStage } fr
 import { NewCustomerModal } from './NewCustomerModal';
 import { WorkspaceBoard } from './WorkspaceBoard';
 import { PricingQuotePanel } from './PricingQuotePanel';
+import { CustomerProjectsPanel } from './CustomerProjectsPanel';
 import { CustomerTasksPanel, LogisticsPanel } from './LogisticsTasksPanel';
 import { CustomerChatWidget } from './CustomerChatDrawer';
 
@@ -53,6 +55,7 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
   const deleteCustomer = useCrmStore((s) => s.deleteCustomer);
   const saveTask = useCrmStore((s) => s.saveTask);
   const workspaceItems = useCrmStore((s) => s.workspaceItems);
+  const customerProjects = useCrmStore((s) => s.customerProjects);
   const tasks = useCrmStore((s) => s.tasks);
 
   const [tab, setTab] = useState<CustomerDetailTab>(selectedCustomerTab);
@@ -92,6 +95,7 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
     (w) => w.customerId === customer.id && w.bucket === 'our_doc',
   ).length;
   const openTasksCount = tasks.filter((t) => t.customerId === customer.id && !t.completed).length;
+  const projectsCount = customerProjects.filter((p) => p.customerId === customer.id).length;
 
   const handleStageSelect = async (stage: CustomerStage) => {
     if (!writable || stage === customer.stage) return;
@@ -139,6 +143,7 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
   };
 
   const TABS: Array<{ id: CustomerDetailTab; label: string; icon: typeof StickyNote; badge?: number }> = [
+    { id: 'projects', label: 'Projeler & Geçmiş', icon: FolderKanban, badge: projectsCount },
     { id: 'notes', label: 'Müşteri Notları', icon: StickyNote, badge: notesCount },
     { id: 'client_files', label: 'Müşteri Dosyaları', icon: FileDown, badge: clientFilesCount },
     { id: 'our_docs', label: 'Teklif Belgeleri', icon: FileText, badge: ourDocsCount },
@@ -333,6 +338,7 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
 
       {/* Active Workspace Tab Content */}
       <div>
+        {tab === 'projects' && <CustomerProjectsPanel customer={customer} />}
         {tab === 'notes' && <WorkspaceBoard customer={customer} bucket="note" />}
         {tab === 'client_files' && (
           <WorkspaceBoard
@@ -348,7 +354,12 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
             onEmailWorkspaceItem={writable ? (itemId) => openEmailComposer(itemId) : undefined}
           />
         )}
-        {tab === 'pricing' && <PricingQuotePanel customer={customer} />}
+        {tab === 'pricing' && (
+          <PricingQuotePanel
+            customer={customer}
+            onGeneratedAndEmail={writable ? (itemId) => openEmailComposer(itemId) : undefined}
+          />
+        )}
         {tab === 'logistics' && <LogisticsPanel customer={customer} />}
         {tab === 'tasks' && <CustomerTasksPanel customer={customer} />}
       </div>

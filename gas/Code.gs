@@ -40,6 +40,8 @@ const DATA_DOMAINS = [
   'sessions',
   'customers',
   'customerTags',
+  'quoteTemplates',
+  'customerProjects',
   'workspaceItems',
   'itemComments',
   'pricingItems',
@@ -66,6 +68,7 @@ const ACTION_AFFECTED_DOMAINS = {
   saveCustomerTagCatalog: ['customerTags', 'customers'],
   deleteCustomer: [
     'customers',
+    'customerProjects',
     'workspaceItems',
     'itemComments',
     'pricingItems',
@@ -76,6 +79,10 @@ const ACTION_AFFECTED_DOMAINS = {
     'activityLogs',
     'notifications',
   ],
+  saveQuoteTemplate: ['quoteTemplates'],
+  deleteQuoteTemplate: ['quoteTemplates'],
+  saveCustomerProject: ['customerProjects', 'activityLogs'],
+  deleteCustomerProject: ['customerProjects', 'activityLogs'],
   saveWorkspaceItem: ['workspaceItems'],
   deleteWorkspaceItem: ['workspaceItems', 'itemComments'],
   uploadWorkspaceFile: ['workspaceItems', 'activityLogs'],
@@ -146,6 +153,8 @@ const SHEET_SCHEMAS = {
   sessions: ['tokenHash', 'userId', 'expiresAt', 'deviceLabel', 'createdAt'],
   push_subscriptions: ['id', 'userId', 'endpoint', 'p256dh', 'auth', 'updatedAt'],
   customers: ['id', 'companyName', 'contactName', 'phone', 'email', 'country', 'city', 'address', 'productGroup', 'stage', 'rejectionReason', 'includesInstallation', 'assignedTo', 'driveFolderId', 'driveFolderUrl', 'createdBy', 'createdAt', 'updatedAt', 'tagsJson'],
+  quote_templates: ['id', 'name', 'productGroup', 'modelName', 'language', 'headerTitle', 'introText', 'technicalSpecs', 'paymentTerms', 'deliveryTerms', 'validityDays', 'footerNote', 'letterheadDataUrl', 'letterheadFileName', 'letterheadDriveFileId', 'letterheadUrl', 'createdBy', 'createdAt', 'updatedAt'],
+  customer_projects: ['id', 'customerId', 'projectName', 'productGroup', 'modelName', 'country', 'city', 'deliveryAddress', 'stage', 'estimatedValueEur', 'includesInstallation', 'notes', 'createdBy', 'createdAt', 'updatedAt'],
   workspace_items: ['id', 'customerId', 'bucket', 'title', 'content', 'color', 'pinned', 'fileName', 'mimeType', 'fileSize', 'driveFileId', 'driveUrl', 'versionLabel', 'createdBy', 'createdAt', 'updatedAt'],
   item_comments: ['id', 'itemId', 'customerId', 'authorId', 'body', 'createdAt'],
   pricing_items: ['id', 'customerId', 'itemName', 'unit', 'quantity', 'supplierName', 'costPrice', 'costCurrency', 'sellPrice', 'sellCurrency', 'fxUsdToEur', 'fxTryToEur', 'notes', 'updatedAt'],
@@ -535,6 +544,14 @@ function dispatchMutation_(ss, actor, action, payload, token) {
       return handleSaveCustomerTagCatalog_(ss, actor, payload);
     case 'deleteCustomer':
       return handleDeleteCustomer_(ss, actor, payload);
+    case 'saveQuoteTemplate':
+      return handleSaveQuoteTemplate_(ss, actor, payload);
+    case 'deleteQuoteTemplate':
+      return handleDeleteQuoteTemplate_(ss, actor, payload);
+    case 'saveCustomerProject':
+      return handleSaveCustomerProject_(ss, actor, payload);
+    case 'deleteCustomerProject':
+      return handleDeleteCustomerProject_(ss, actor, payload);
     case 'saveWorkspaceItem':
       return handleSaveWorkspaceItem_(ss, actor, payload);
     case 'deleteWorkspaceItem':
@@ -959,6 +976,54 @@ function handleBootstrap_(ss, actor, payload) {
     }
   }
 
+  if (shouldLoad('quoteTemplates')) {
+    out.quoteTemplates = readTable_(ss, 'quote_templates').map(function (t) {
+      return {
+        id: String(t.id || ''),
+        name: String(t.name || ''),
+        productGroup: String(t.productGroup || 'prefab_materials'),
+        modelName: String(t.modelName || ''),
+        language: String(t.language || 'en') === 'tr' ? 'tr' : 'en',
+        headerTitle: String(t.headerTitle || ''),
+        introText: String(t.introText || ''),
+        technicalSpecs: String(t.technicalSpecs || ''),
+        paymentTerms: String(t.paymentTerms || ''),
+        deliveryTerms: String(t.deliveryTerms || ''),
+        validityDays: Number(t.validityDays || 15),
+        footerNote: String(t.footerNote || ''),
+        letterheadDataUrl: String(t.letterheadDataUrl || ''),
+        letterheadFileName: String(t.letterheadFileName || ''),
+        letterheadDriveFileId: String(t.letterheadDriveFileId || ''),
+        letterheadUrl: String(t.letterheadUrl || ''),
+        createdBy: String(t.createdBy || ''),
+        createdAt: String(t.createdAt || ''),
+        updatedAt: String(t.updatedAt || ''),
+      };
+    });
+  }
+
+  if (shouldLoad('customerProjects')) {
+    out.customerProjects = readTable_(ss, 'customer_projects').map(function (p) {
+      return {
+        id: String(p.id || ''),
+        customerId: String(p.customerId || ''),
+        projectName: String(p.projectName || ''),
+        productGroup: String(p.productGroup || 'prefab_materials'),
+        modelName: String(p.modelName || ''),
+        country: String(p.country || ''),
+        city: String(p.city || ''),
+        deliveryAddress: String(p.deliveryAddress || ''),
+        stage: String(p.stage || 'new_lead'),
+        estimatedValueEur: Number(p.estimatedValueEur || 0),
+        includesInstallation: toBool_(p.includesInstallation),
+        notes: String(p.notes || ''),
+        createdBy: String(p.createdBy || ''),
+        createdAt: String(p.createdAt || ''),
+        updatedAt: String(p.updatedAt || ''),
+      };
+    });
+  }
+
   if (shouldLoad('workspaceItems')) {
     out.workspaceItems = readTable_(ss, 'workspace_items').map(function (w) {
       return Object.assign({}, w, {
@@ -983,8 +1048,8 @@ function handleBootstrap_(ss, actor, payload) {
         quantity: Number(p.quantity || 1),
         sellPrice: Number(p.sellPrice || 0),
         sellCurrency: p.sellCurrency || 'EUR',
-        fxUsdToEur: Number(p.fxUsdToEur || 0.92),
-        fxTryToEur: Number(p.fxTryToEur || 0.027),
+        fxUsdToEur: Number(p.fxUsdToEur) > 0 ? Number(p.fxUsdToEur) : 0,
+        fxTryToEur: Number(p.fxTryToEur) > 0 ? Number(p.fxTryToEur) : 0,
         notes: p.notes || '',
         updatedAt: p.updatedAt || '',
       };
@@ -1559,6 +1624,7 @@ function handleDeleteCustomer_(ss, actor, payload) {
   }
   deleteRowByField_(ss, 'customers', 'id', customerId);
   const childTables = [
+    'customer_projects',
     'workspace_items',
     'item_comments',
     'pricing_items',
@@ -1573,6 +1639,150 @@ function handleDeleteCustomer_(ss, actor, payload) {
   }
   deleteNotificationsForCustomer_(ss, customerId);
   return { deleted: true, id: customerId };
+}
+
+function handleSaveQuoteTemplate_(ss, actor, payload) {
+  requireWrite_(actor);
+  const req = payload || {};
+  const now = new Date().toISOString();
+  const id = req.id ? String(req.id).trim() : 'qtp_' + Utilities.getUuid().slice(0, 8);
+  const existing = readTable_(ss, 'quote_templates').find(function (t) { return t.id === id; });
+
+  const name = String(req.name || '').trim().slice(0, 120);
+  const modelName = String(req.modelName || '').trim().slice(0, 100);
+  const headerTitle = String(req.headerTitle || '').trim().slice(0, 140);
+  if (name.length < 2 || !modelName || headerTitle.length < 2) {
+    throw new Error('Şablon adı, model adı ve PDF başlığı gereklidir.');
+  }
+
+  let letterheadDataUrl = String(req.letterheadDataUrl != null ? req.letterheadDataUrl : (existing ? existing.letterheadDataUrl : '')).trim();
+  if (letterheadDataUrl && !/^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(letterheadDataUrl)) {
+    throw new Error('Antet görseli geçerli bir PNG, JPG veya WebP dosyası olmalıdır.');
+  }
+  if (letterheadDataUrl.length > 45000) {
+    throw new Error('Antet görseli çok büyük; lütfen daha küçük veya sıkıştırılmış bir görsel seçin.');
+  }
+
+  let letterheadFileName = String(req.letterheadFileName != null ? req.letterheadFileName : (existing ? existing.letterheadFileName : '')).trim().slice(0, 160);
+  let letterheadDriveFileId = existing ? String(existing.letterheadDriveFileId || '') : '';
+  let letterheadUrl = existing ? String(existing.letterheadUrl || '') : '';
+
+  if (!letterheadDataUrl) {
+    letterheadFileName = '';
+    letterheadDriveFileId = '';
+    letterheadUrl = '';
+  } else if (req.letterheadBase64 && req.letterheadFileName) {
+    try {
+      const appFolderId = PropertiesService.getScriptProperties().getProperty('APP_FOLDER_ID');
+      if (appFolderId) {
+        const appFolder = DriveApp.getFolderById(appFolderId);
+        const tplFolder = getOrCreateChildFolder_(appFolder, 'Teklif_Sablonlari');
+        const safeName = sanitizeFilename_(String(req.letterheadFileName));
+        const mime = /^data:(image\/[a-z+]+);base64,/i.test(letterheadDataUrl)
+          ? letterheadDataUrl.match(/^data:(image\/[a-z+]+);base64,/i)[1]
+          : 'image/jpeg';
+        const bytes = Utilities.base64Decode(String(req.letterheadBase64));
+        if (bytes.length <= 5 * 1024 * 1024) {
+          const driveFile = tplFolder.createFile(Utilities.newBlob(bytes, mime, safeName));
+          letterheadDriveFileId = driveFile.getId();
+          letterheadUrl = driveFile.getUrl();
+        }
+      }
+    } catch (_e) {
+      // Inline dataUrl still persists cleanly if optional Drive copy fails
+    }
+  }
+
+  const row = {
+    id: id,
+    name: name,
+    productGroup: String(req.productGroup || 'prefab_materials').trim(),
+    modelName: modelName,
+    language: String(req.language || 'en') === 'tr' ? 'tr' : 'en',
+    headerTitle: headerTitle,
+    introText: String(req.introText || '').trim().slice(0, 4000),
+    technicalSpecs: String(req.technicalSpecs || '').trim().slice(0, 8000),
+    paymentTerms: String(req.paymentTerms || '').trim().slice(0, 3000),
+    deliveryTerms: String(req.deliveryTerms || '').trim().slice(0, 3000),
+    validityDays: Math.min(365, Math.max(1, Number(req.validityDays || 15) || 15)),
+    footerNote: String(req.footerNote || '').trim().slice(0, 1000),
+    letterheadDataUrl: letterheadDataUrl,
+    letterheadFileName: letterheadFileName,
+    letterheadDriveFileId: letterheadDriveFileId,
+    letterheadUrl: letterheadUrl,
+    createdBy: existing ? String(existing.createdBy || actor.id) : actor.id,
+    createdAt: existing ? String(existing.createdAt || now) : now,
+    updatedAt: now,
+  };
+  upsertRowById_(ss, 'quote_templates', id, row);
+  return row;
+}
+
+function handleDeleteQuoteTemplate_(ss, actor, payload) {
+  requireWrite_(actor);
+  const id = String((payload && payload.id) || '').trim();
+  if (!id) throw new Error('Silinecek şablon kimliği eksik.');
+  deleteRowByField_(ss, 'quote_templates', 'id', id);
+  return { deleted: true, id: id };
+}
+
+function handleSaveCustomerProject_(ss, actor, payload) {
+  requireWrite_(actor);
+  const req = payload || {};
+  const customerId = String(req.customerId || '').trim();
+  const projectName = String(req.projectName || '').trim().slice(0, 140);
+  const country = String(req.country || '').trim().slice(0, 80);
+  if (!customerId || projectName.length < 2 || country.length < 2) {
+    throw new Error('Müşteri, proje adı ve teslimat ülkesi gereklidir.');
+  }
+  const customerExists = readTable_(ss, 'customers').some(function (c) { return c.id === customerId; });
+  if (!customerExists) {
+    throw new Error('İlgili müşteri kaydı bulunamadı.');
+  }
+  const now = new Date().toISOString();
+  const id = req.id ? String(req.id).trim() : 'prj_' + Utilities.getUuid().slice(0, 8);
+  const existing = readTable_(ss, 'customer_projects').find(function (p) { return p.id === id; });
+
+  const row = {
+    id: id,
+    customerId: customerId,
+    projectName: projectName,
+    productGroup: String(req.productGroup || 'prefab_materials').trim(),
+    modelName: String(req.modelName || '').trim().slice(0, 100),
+    country: country,
+    city: String(req.city || '').trim().slice(0, 80),
+    deliveryAddress: String(req.deliveryAddress || '').trim().slice(0, 400),
+    stage: String(req.stage || 'new_lead').trim(),
+    estimatedValueEur: Math.max(0, Number(req.estimatedValueEur || 0) || 0),
+    includesInstallation: Boolean(req.includesInstallation),
+    notes: String(req.notes || '').trim().slice(0, 4000),
+    createdBy: existing ? String(existing.createdBy || actor.id) : actor.id,
+    createdAt: existing ? String(existing.createdAt || now) : now,
+    updatedAt: now,
+  };
+  upsertRowById_(ss, 'customer_projects', id, row);
+  logActivity_(
+    ss,
+    customerId,
+    actor.id,
+    existing ? 'project_updated' : 'project_created',
+    (existing ? 'Proje güncellendi: ' : 'Yeni proje/sipariş eklendi: ') +
+      projectName +
+      (row.city ? ' (' + row.city + ', ' + row.country + ')' : ' (' + row.country + ')'),
+  );
+  return row;
+}
+
+function handleDeleteCustomerProject_(ss, actor, payload) {
+  requireWrite_(actor);
+  const id = String((payload && payload.id) || '').trim();
+  if (!id) throw new Error('Silinecek proje kimliği eksik.');
+  const existing = readTable_(ss, 'customer_projects').find(function (p) { return p.id === id; });
+  deleteRowByField_(ss, 'customer_projects', 'id', id);
+  if (existing && existing.customerId) {
+    logActivity_(ss, existing.customerId, actor.id, 'project_deleted', 'Proje kaydı silindi: ' + existing.projectName);
+  }
+  return { deleted: true, id: id };
 }
 
 function handleSaveWorkspaceItem_(ss, actor, payload) {
@@ -2080,8 +2290,8 @@ function handleSavePricingItem_(ss, actor, payload) {
     costCurrency: canSeeCosts ? String(payload.costCurrency || 'EUR') : (existing ? existing.costCurrency : 'EUR'),
     sellPrice: Number(payload.sellPrice || 0),
     sellCurrency: String(payload.sellCurrency || 'EUR'),
-    fxUsdToEur: Number(payload.fxUsdToEur || 0.92),
-    fxTryToEur: Number(payload.fxTryToEur || 0.027),
+    fxUsdToEur: Number(payload.fxUsdToEur) > 0 ? Number(payload.fxUsdToEur) : 0,
+    fxTryToEur: Number(payload.fxTryToEur) > 0 ? Number(payload.fxTryToEur) : 0,
     notes: String(payload.notes || ''),
     updatedAt: now,
   };
@@ -2939,19 +3149,39 @@ function ensureSheetHeaders_(sh, expectedHeaders) {
   }
 }
 
-function appendRow_(ss, name, obj) {
-  const sh = ss.getSheetByName(name);
+function getOrCreateSheet_(ss, name) {
+  let sh = ss.getSheetByName(name);
   const headers = SHEET_SCHEMAS[name];
-  ensureSheetHeaders_(sh, headers);
+  if (!sh) {
+    sh = ss.insertSheet(name);
+    if (headers && headers.length > 0) {
+      sh.getRange(1, 1, 1, headers.length).setValues([headers]);
+      sh.setFrozenRows(1);
+    }
+    return sh;
+  }
+  if (headers && headers.length > 0) {
+    if (sh.getLastRow() === 0) {
+      sh.getRange(1, 1, 1, headers.length).setValues([headers]);
+      sh.setFrozenRows(1);
+    } else {
+      ensureSheetHeaders_(sh, headers);
+    }
+  }
+  return sh;
+}
+
+function appendRow_(ss, name, obj) {
+  const sh = getOrCreateSheet_(ss, name);
+  const headers = SHEET_SCHEMAS[name];
   sh.appendRow(headers.map(function (h) {
     return sanitizeSheetCell_(obj[h] !== undefined ? obj[h] : '');
   }));
 }
 
 function updateRowById_(ss, name, id, updates) {
-  const sh = ss.getSheetByName(name);
+  const sh = getOrCreateSheet_(ss, name);
   const headers = SHEET_SCHEMAS[name];
-  ensureSheetHeaders_(sh, headers);
   const data = sh.getDataRange().getValues();
   const idIdx = headers.indexOf('id');
   for (let i = 1; i < data.length; i++) {

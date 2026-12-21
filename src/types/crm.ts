@@ -42,6 +42,7 @@ export type IncotermsCode = 'EXW' | 'FOB' | 'CIF' | 'DAP' | 'DDP';
 export type LogisticsResponsibility = 'customer' | 'kadnar' | 'shared';
 
 export type CustomerDetailTab =
+  | 'projects'
   | 'notes'
   | 'client_files'
   | 'our_docs'
@@ -291,11 +292,53 @@ export interface SyncMetadata {
   roleKey: string;
 }
 
+export interface QuoteTemplate {
+  id: string;
+  name: string;
+  productGroup: ProductGroup;
+  modelName: string;
+  language: 'en' | 'tr';
+  headerTitle: string;
+  introText: string;
+  technicalSpecs: string;
+  paymentTerms: string;
+  deliveryTerms: string;
+  validityDays: number;
+  footerNote: string;
+  letterheadDataUrl: string;
+  letterheadFileName: string;
+  letterheadDriveFileId: string;
+  letterheadUrl: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CustomerProject {
+  id: string;
+  customerId: string;
+  projectName: string;
+  productGroup: ProductGroup;
+  modelName: string;
+  country: string;
+  city: string;
+  deliveryAddress: string;
+  stage: CustomerStage;
+  estimatedValueEur: number;
+  includesInstallation: boolean;
+  notes: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface BootstrapPayload {
   user: UserProfile;
   users: UserProfile[];
   customers: Customer[];
   customerTags?: CustomerTag[];
+  quoteTemplates?: QuoteTemplate[];
+  customerProjects?: CustomerProject[];
   workspaceItems: WorkspaceItem[];
   itemComments: ItemComment[];
   pricingItems: PricingItem[];

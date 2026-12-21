@@ -1,21 +1,34 @@
-import { useMemo, useState, type FormEvent } from 'react';
-import { FileDown, Lock, Plus, Trash2 } from 'lucide-react';
-import { PRICING_UNITS } from '@/domain/constants';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import {
+  AlertTriangle,
+  FileDown,
+  FileText,
+  Lock,
+  Mail,
+  Plus,
+  SlidersHorizontal,
+  Trash2,
+} from 'lucide-react';
+import { QuoteTemplateModal } from '@/components/ui/QuoteTemplateModal/QuoteTemplateModal';
+import { PRICING_UNITS, PRODUCT_GROUP_LABELS } from '@/domain/constants';
 import { calculatePricingSummary, convertToEur, formatMoney } from '@/domain/pricing';
 import { canViewCosts, canWrite } from '@/domain/permissions';
-import type { QuoteLanguage } from '@/domain/pdfQuote';
+import type { QuoteTemplateOverrides } from '@/domain/pdfQuote';
 import { useCrmStore } from '@/store/useCrmStore';
 import type { CurrencyCode, Customer, PricingUnit } from '@/types/crm';
 
 interface PricingQuotePanelProps {
   customer: Customer;
+  onGeneratedAndEmail?: (workspaceItemId: string) => void;
 }
 
-export function PricingQuotePanel({ customer }: PricingQuotePanelProps) {
+export function PricingQuotePanel({ customer, onGeneratedAndEmail }: PricingQuotePanelProps) {
   const user = useCrmStore((s) => s.user);
   const allPricing = useCrmStore((s) => s.pricingItems);
   const allLogistics = useCrmStore((s) => s.logisticsPayments);
   const allDocs = useCrmStore((s) => s.workspaceItems);
+  const allProjects = useCrmStore((s) => s.customerProjects);
+  const quoteTemplates = useCrmStore((s) => s.quoteTemplates);
   const savePricingItem = useCrmStore((s) => s.savePricingItem);
   const deletePricingItem = useCrmStore((s) => s.deletePricingItem);
   const uploadWorkspaceFile = useCrmStore((s) => s.uploadWorkspaceFile);
@@ -28,26 +41,103 @@ export function PricingQuotePanel({ customer }: PricingQuotePanelProps) {
     () => allPricing.filter((p) => p.customerId === customer.id),
     [allPricing, customer.id],
   );
+  const customerProjects = useMemo(
+    () => allProjects.filter((p) => p.customerId === customer.id),
+    [allProjects, customer.id],
+  );
   const logistics = allLogistics.find((l) => l.customerId === customer.id);
   const summary = calculatePricingSummary(items, allowCosts);
 
+  // Ordered templates: matching customer's product group first
+  const sortedTemplates = useMemo(() => {
+    return [...quoteTemplates].sort((a, b) => {
+      const aMatch = a.productGroup === customer.productGroup ? 0 : 1;
+      const bMatch = b.productGroup === customer.productGroup ? 0 : 1;
+      if (aMatch !== bMatch) return aMatch - bMatch;
+      return b.updatedAt.localeCompare(a.updatedAt);
+    });
+  }, [quoteTemplates, customer.productGroup]);
+
+  // Pricing line inputs — manual FX rates only (no hardcoded defaults!)
   const [itemName, setItemName] = useState('');
   const [unit, setUnit] = useState<PricingUnit>('m²');
   const [quantity, setQuantity] = useState('100');
   const [supplierName, setSupplierName] = useState('');
   const [costPrice, setCostPrice] = useState('');
-  const [costCurrency, setCostCurrency] = useState<CurrencyCode>('TRY');
+  const [costCurrency, setCostCurrency] = useState<CurrencyCode>('EUR');
   const [sellPrice, setSellPrice] = useState('');
   const [sellCurrency, setSellCurrency] = useState<CurrencyCode>('EUR');
-  const [fxUsdToEur, setFxUsdToEur] = useState('0.92');
-  const [fxTryToEur, setFxTryToEur] = useState('0.027');
+  const [fxUsdToEur, setFxUsdToEur] = useState('');
+  const [fxTryToEur, setFxTryToEur] = useState('');
+  const [fxError, setFxError] = useState('');
   const [notes, setNotes] = useState('');
-  const [quoteLang, setQuoteLang] = useState<QuoteLanguage>('en');
-  const [generatingPdf, setGeneratingPdf] = useState(false);
+
+  // Template + Per-customer override state
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
+  const [selectedProjectId, setSelectedProjectId] = useState<string>('');
+  const [templateModalOpen, setTemplateModalOpen] = useState(false);
+  const [customizeOpen, setCustomizeOpen] = useState(false);
+  const [customHeaderTitle, setCustomHeaderTitle] = useState('');
+  const [customIntroText, setCustomIntroText] = useState('');
+  const [customTechnicalSpecs, setCustomTechnicalSpecs] = useState('');
+  const [customDeliveryTerms, setCustomDeliveryTerms] = useState('');
+  const [customPaymentTerms, setCustomPaymentTerms] = useState('');
+  const [customValidityDays, setCustomValidityDays] = useState('15');
+  const [customFooterNote, setCustomFooterNote] = useState('');
+  const [generatingMode, setGeneratingMode] = useState<'none' | 'download' | 'email'>('none');
+
+  const selectedTemplate = useMemo(
+    () => sortedTemplates.find((t) => t.id === selectedTemplateId) ?? null,
+    [sortedTemplates, selectedTemplateId],
+  );
+
+  // Auto-select first matching template when templates exist and nothing valid is selected
+  useEffect(() => {
+    if (sortedTemplates.length === 0) {
+      setSelectedTemplateId('');
+      return;
+    }
+    if (!sortedTemplates.some((t) => t.id === selectedTemplateId)) {
+      setSelectedTemplateId(sortedTemplates[0].id);
+    }
+  }, [sortedTemplates, selectedTemplateId]);
+
+  // Pre-fill per-customer override fields when switching template or customer
+  useEffect(() => {
+    if (!selectedTemplate) return;
+    setCustomHeaderTitle(selectedTemplate.headerTitle);
+    setCustomIntroText(selectedTemplate.introText);
+    setCustomTechnicalSpecs(selectedTemplate.technicalSpecs);
+    setCustomDeliveryTerms(selectedTemplate.deliveryTerms);
+    setCustomPaymentTerms(selectedTemplate.paymentTerms);
+    setCustomValidityDays(String(selectedTemplate.validityDays || 15));
+    setCustomFooterNote(selectedTemplate.footerNote);
+  }, [selectedTemplate, customer.id]);
+
+  const needsUsdRate =
+    sellCurrency === 'USD' ||
+    (allowCosts && costCurrency === 'USD' && Number(costPrice) > 0);
+  const needsTryRate =
+    sellCurrency === 'TRY' ||
+    (allowCosts && costCurrency === 'TRY' && Number(costPrice) > 0);
 
   const handleAddItem = async (e: FormEvent) => {
     e.preventDefault();
+    setFxError('');
     if (!itemName.trim()) return;
+
+    const parsedUsd = Number(fxUsdToEur);
+    const parsedTry = Number(fxTryToEur);
+
+    if (needsUsdRate && (!Number.isFinite(parsedUsd) || parsedUsd <= 0)) {
+      setFxError('USD seçili olduğu için güncel "1 USD = EUR" kurunu kendiniz girin.');
+      return;
+    }
+    if (needsTryRate && (!Number.isFinite(parsedTry) || parsedTry <= 0)) {
+      setFxError('TRY seçili olduğu için güncel "1 TRY = EUR" kurunu kendiniz girin.');
+      return;
+    }
+
     await savePricingItem({
       customerId: customer.id,
       itemName: itemName.trim(),
@@ -58,8 +148,8 @@ export function PricingQuotePanel({ customer }: PricingQuotePanelProps) {
       costCurrency: allowCosts ? costCurrency : undefined,
       sellPrice: Math.max(0, Number(sellPrice) || 0),
       sellCurrency,
-      fxUsdToEur: Number(fxUsdToEur) || 0.92,
-      fxTryToEur: Number(fxTryToEur) || 0.027,
+      fxUsdToEur: Number.isFinite(parsedUsd) && parsedUsd > 0 ? parsedUsd : 0,
+      fxTryToEur: Number.isFinite(parsedTry) && parsedTry > 0 ? parsedTry : 0,
       notes: notes.trim(),
     });
     setItemName('');
@@ -69,33 +159,54 @@ export function PricingQuotePanel({ customer }: PricingQuotePanelProps) {
     setNotes('');
   };
 
-  const handleGeneratePdf = async () => {
-    setGeneratingPdf(true);
+  const handleGeneratePdf = async (mode: 'download' | 'email') => {
+    if (!selectedTemplate) {
+      pushToast(
+        'error',
+        'Otomatik PDF üretilebilmesi için önce ürün/model şablonu yüklemelisiniz.',
+      );
+      setTemplateModalOpen(true);
+      return;
+    }
+    setGeneratingMode(mode);
     try {
       const { generateBrandedQuotePdf } = await import('@/domain/pdfQuote');
+      const selectedProject =
+        customerProjects.find((p) => p.id === selectedProjectId) ?? null;
+      const overrides: QuoteTemplateOverrides = {
+        headerTitle: customHeaderTitle,
+        introText: customIntroText,
+        technicalSpecs: customTechnicalSpecs,
+        deliveryTerms: customDeliveryTerms,
+        paymentTerms: customPaymentTerms,
+        validityDays: Number(customValidityDays) || selectedTemplate.validityDays || 15,
+        footerNote: customFooterNote,
+      };
       const pdf = await generateBrandedQuotePdf({
         customer,
         pricingItems: items,
         logistics,
         existingDocs: allDocs,
-        language: quoteLang,
+        template: selectedTemplate,
+        overrides,
+        project: selectedProject,
         preparedBy: user?.fullName ?? 'Kadnar Export Team',
       });
 
-      // Trigger instant download
-      const url = URL.createObjectURL(pdf.blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = pdf.fileName;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      if (mode === 'download') {
+        const url = URL.createObjectURL(pdf.blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = pdf.fileName;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+      }
 
-      // Save automatically into "Teklif & Belgelerimiz" + Google Drive
-      await uploadWorkspaceFile({
+      const savedItem = await uploadWorkspaceFile({
         customerId: customer.id,
         bucket: 'our_doc',
-        title: `Ön Teklif ${pdf.versionLabel.toUpperCase()} (${quoteLang.toUpperCase()}) — ${formatMoney(summary.totalSellEur, 'EUR')}`,
-        content: `Otomatik oluşturulan Kadnar Group ön teklif belgesi (${items.length} kalem).`,
+        title: `Teklif ${pdf.versionLabel.toUpperCase()} — ${selectedTemplate.modelName} (${selectedTemplate.language.toUpperCase()}) · ${formatMoney(summary.totalSellEur, 'EUR')}`,
+        content: `Şablon: ${selectedTemplate.name}${selectedProject ? ` | Proje: ${selectedProject.projectName}` : ''} (${items.length} kalem).`,
         color: 'amber',
         pinned: true,
         fileName: pdf.fileName,
@@ -104,13 +215,19 @@ export function PricingQuotePanel({ customer }: PricingQuotePanelProps) {
         base64Data: pdf.base64,
         previewDataUrl: pdf.dataUrl,
         versionLabel: pdf.versionLabel,
+        awaitRemote: mode === 'email',
       });
 
-      pushToast('success', `${pdf.fileName} indirildi ve Teklif & Belgelerimiz alanına eklendi.`);
+      if (mode === 'email' && savedItem && onGeneratedAndEmail) {
+        pushToast('success', `${pdf.fileName} kaydedildi ve e-posta penceresine eklendi.`);
+        onGeneratedAndEmail(savedItem.id);
+      } else {
+        pushToast('success', `${pdf.fileName} indirildi ve Teklif & Belgelerimiz alanına eklendi.`);
+      }
     } catch (err) {
       pushToast('error', err instanceof Error ? err.message : 'PDF oluşturulamadı.');
     } finally {
-      setGeneratingPdf(false);
+      setGeneratingMode('none');
     }
   };
 
@@ -158,55 +275,253 @@ export function PricingQuotePanel({ customer }: PricingQuotePanelProps) {
         )}
       </div>
 
-      {/* One-Click Branded PDF Quote Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#F39211]/40 bg-[#1D1D1D] p-4 text-white">
-        <div>
-          <p className="text-sm font-bold">Tek Tıkla Kadnar Group PDF Ön Teklif (v1/v2)</p>
-          <p className="text-xs text-zinc-400">
-            Alış maliyetleri PDF&apos;e kesinlikle yazılmaz; belge otomatik olarak Teklif &amp; Belgelerimiz klasörüne kaydedilir.
-          </p>
+      {/* Template-Gated PDF Quote Generator + One-Click Email */}
+      <div className="space-y-3 rounded-2xl border border-[#F39211]/40 bg-[#1D1D1D] p-4 text-white">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="text-sm font-bold">Şablonlu PDF Teklif Üret &amp; Tek Tıkla Maille Gönder</p>
+            <p className="text-xs text-zinc-400">
+              Ürün/model şablonunuz yüklenmeden otomatik PDF üretilemez. Alış maliyetleri PDF&apos;e kesinlikle yazılmaz.
+            </p>
+          </div>
+          {writable && (
+            <button
+              type="button"
+              onClick={() => setTemplateModalOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-600 bg-zinc-900 px-3 py-2 text-xs font-semibold text-zinc-100 transition hover:border-[#F39211]"
+            >
+              <FileText className="h-3.5 w-3.5 text-[#F39211]" />
+              Şablonları Yönet / Ekle ({quoteTemplates.length})
+            </button>
+          )}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            aria-label="PDF Teklif dili"
-            value={quoteLang}
-            onChange={(e) => setQuoteLang(e.target.value as QuoteLanguage)}
-            className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-semibold text-white"
+
+        {sortedTemplates.length === 0 ? (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/50 bg-amber-950/40 p-3 text-xs text-amber-200"
           >
-            <option value="en">İngilizce (B2B Export)</option>
-            <option value="tr">Türkçe</option>
-          </select>
-          <button
-            type="button"
-            disabled={generatingPdf}
-            onClick={() => void handleGeneratePdf()}
-            className="kcrm-orange-btn inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2 text-xs disabled:opacity-60"
-          >
-            <FileDown className="h-4 w-4 shrink-0" />
-            {generatingPdf ? 'Hazırlanıyor...' : 'PDF Teklif Üret'}
-          </button>
-        </div>
+            <div className="flex items-start gap-2">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#F39211]" />
+              <div>
+                <p className="font-bold text-white">
+                  Henüz kayıtlı teklif şablonu yok — PDF üretimi kilitli
+                </p>
+                <p className="mt-0.5 text-[11px] text-amber-200/90">
+                  Önce ürün/model için kendi antet görselinizi ve teklif metin şablonunuzu ekleyin.
+                </p>
+              </div>
+            </div>
+            {writable && (
+              <button
+                type="button"
+                onClick={() => setTemplateModalOpen(true)}
+                className="kcrm-orange-btn inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                İlk Şablonu Yükle
+              </button>
+            )}
+          </div>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Teklif şablonu seçin"
+                value={selectedTemplateId}
+                onChange={(e) => setSelectedTemplateId(e.target.value)}
+                className="min-w-[220px] flex-1 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-semibold text-white"
+              >
+                {sortedTemplates.map((tpl) => (
+                  <option key={tpl.id} value={tpl.id}>
+                    {tpl.name} — {tpl.modelName} ({PRODUCT_GROUP_LABELS[tpl.productGroup]} · {tpl.language.toUpperCase()})
+                  </option>
+                ))}
+              </select>
+
+              {customerProjects.length > 0 && (
+                <select
+                  aria-label="Teklifin bağlanacağı proje"
+                  value={selectedProjectId}
+                  onChange={(e) => setSelectedProjectId(e.target.value)}
+                  className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-semibold text-white"
+                >
+                  <option value="">Ana Müşteri Adresi</option>
+                  {customerProjects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      Proje: {p.projectName} ({p.city || p.country})
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setCustomizeOpen((v) => !v)}
+                aria-expanded={customizeOpen}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-semibold text-zinc-200 hover:border-[#F39211]"
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5 text-[#F39211]" />
+                {customizeOpen ? 'Özelleştirmeyi Gizle' : 'Bu Müşteriye Özel Düzenle'}
+              </button>
+            </div>
+
+            {customizeOpen && selectedTemplate && (
+              <div className="space-y-2.5 rounded-xl border border-zinc-700 bg-zinc-900/90 p-3 text-xs">
+                <p className="text-[11px] font-semibold text-amber-300">
+                  Aşağıdaki değişiklikler yalnızca bu müşteriye üretilecek PDF için geçerlidir; ana şablonunuz değişmez.
+                </p>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <div className="sm:col-span-2">
+                    <label htmlFor="cust-tpl-title" className="mb-1 block text-[11px] text-zinc-400">
+                      PDF Başlığı
+                    </label>
+                    <input
+                      id="cust-tpl-title"
+                      type="text"
+                      value={customHeaderTitle}
+                      onChange={(e) => setCustomHeaderTitle(e.target.value)}
+                      className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-white"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="cust-tpl-val" className="mb-1 block text-[11px] text-zinc-400">
+                      Geçerlilik (Gün)
+                    </label>
+                    <input
+                      id="cust-tpl-val"
+                      type="number"
+                      min={1}
+                      max={365}
+                      value={customValidityDays}
+                      onChange={(e) => setCustomValidityDays(e.target.value)}
+                      className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-white"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label htmlFor="cust-tpl-intro" className="mb-1 block text-[11px] text-zinc-400">
+                    Giriş Metni
+                  </label>
+                  <textarea
+                    id="cust-tpl-intro"
+                    rows={2}
+                    value={customIntroText}
+                    onChange={(e) => setCustomIntroText(e.target.value)}
+                    className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="cust-tpl-specs" className="mb-1 block text-[11px] text-zinc-400">
+                    Teknik Şartname &amp; Model Detayları
+                  </label>
+                  <textarea
+                    id="cust-tpl-specs"
+                    rows={2}
+                    value={customTechnicalSpecs}
+                    onChange={(e) => setCustomTechnicalSpecs(e.target.value)}
+                    className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-white"
+                  />
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="cust-tpl-del" className="mb-1 block text-[11px] text-zinc-400">
+                      Teslimat Şartları
+                    </label>
+                    <textarea
+                      id="cust-tpl-del"
+                      rows={2}
+                      value={customDeliveryTerms}
+                      onChange={(e) => setCustomDeliveryTerms(e.target.value)}
+                      className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-white"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="cust-tpl-pay" className="mb-1 block text-[11px] text-zinc-400">
+                      Ödeme Koşulları
+                    </label>
+                    <textarea
+                      id="cust-tpl-pay"
+                      rows={2}
+                      value={customPaymentTerms}
+                      onChange={(e) => setCustomPaymentTerms(e.target.value)}
+                      className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-white"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label htmlFor="cust-tpl-foot" className="mb-1 block text-[11px] text-zinc-400">
+                    Müşteriye Özel Alt Not
+                  </label>
+                  <input
+                    id="cust-tpl-foot"
+                    type="text"
+                    value={customFooterNote}
+                    onChange={(e) => setCustomFooterNote(e.target.value)}
+                    className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-white"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={!selectedTemplate || generatingMode !== 'none'}
+                onClick={() => void handleGeneratePdf('download')}
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-zinc-600 bg-zinc-900 px-4 py-2 text-xs font-bold text-white transition hover:border-[#F39211] disabled:opacity-50"
+              >
+                <FileDown className="h-4 w-4 shrink-0 text-[#F39211]" />
+                {generatingMode === 'download' ? 'Hazırlanıyor...' : 'PDF Üret & İndir'}
+              </button>
+
+              {writable && onGeneratedAndEmail && (
+                <button
+                  type="button"
+                  disabled={!selectedTemplate || generatingMode !== 'none'}
+                  onClick={() => void handleGeneratePdf('email')}
+                  className="kcrm-orange-btn inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2 text-xs disabled:opacity-50"
+                >
+                  <Mail className="h-4 w-4 shrink-0" />
+                  {generatingMode === 'email' ? 'PDF Hazırlanıyor...' : 'PDF Üret ve Maille Gönder'}
+                </button>
+              )}
+            </div>
+          </>
+        )}
       </div>
 
-      {/* Add Pricing Line Form (Clearly separated Supplier/Cost vs Customer Sell Price) */}
+      {/* Add Pricing Line Form (Manual FX Rates Only) */}
       {writable && (
         <form
           onSubmit={handleAddItem}
           className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-bold text-zinc-900 dark:text-white">
-              Yeni Fiyat / Teklif Kalemi Ekle
-            </h3>
-            <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-500">
+            <div>
+              <h3 className="text-sm font-bold text-zinc-900 dark:text-white">
+                Yeni Fiyat / Teklif Kalemi Ekle
+              </h3>
+              <p className="text-[11px] text-zinc-500">
+                Döviz kuru otomatik alınmaz; USD veya TRY kullanırken güncel kuru kendiniz yazın.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-600 dark:text-zinc-300">
               <label className="inline-flex items-center gap-1">
                 1 USD =
                 <input
                   type="number"
-                  step="0.001"
+                  step="any"
+                  min="0"
                   value={fxUsdToEur}
                   onChange={(e) => setFxUsdToEur(e.target.value)}
-                  className="w-16 rounded border border-zinc-300 px-1.5 py-0.5 text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-white"
+                  placeholder="Kur girin"
+                  aria-label="Manuel 1 USD = EUR kuru"
+                  className={`w-20 rounded border px-1.5 py-1 text-zinc-900 dark:bg-zinc-950 dark:text-white ${
+                    needsUsdRate && !fxUsdToEur
+                      ? 'border-amber-500 bg-amber-50/50 dark:border-amber-600'
+                      : 'border-zinc-300 dark:border-zinc-700'
+                  }`}
                 />
                 EUR
               </label>
@@ -214,10 +529,17 @@ export function PricingQuotePanel({ customer }: PricingQuotePanelProps) {
                 1 TRY =
                 <input
                   type="number"
-                  step="0.001"
+                  step="any"
+                  min="0"
                   value={fxTryToEur}
                   onChange={(e) => setFxTryToEur(e.target.value)}
-                  className="w-16 rounded border border-zinc-300 px-1.5 py-0.5 text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-white"
+                  placeholder="Kur girin"
+                  aria-label="Manuel 1 TRY = EUR kuru"
+                  className={`w-20 rounded border px-1.5 py-1 text-zinc-900 dark:bg-zinc-950 dark:text-white ${
+                    needsTryRate && !fxTryToEur
+                      ? 'border-amber-500 bg-amber-50/50 dark:border-amber-600'
+                      : 'border-zinc-300 dark:border-zinc-700'
+                  }`}
                 />
                 EUR
               </label>
@@ -286,7 +608,6 @@ export function PricingQuotePanel({ customer }: PricingQuotePanelProps) {
           </div>
 
           <div className={`grid gap-3 ${allowCosts ? 'md:grid-cols-2' : 'grid-cols-1'}`}>
-            {/* Separate Box 1: Our Supplier & Cost Price (Admin Only) */}
             {allowCosts && (
               <div className="rounded-xl border border-amber-300/70 bg-amber-50/50 p-3 dark:border-amber-800/50 dark:bg-amber-950/20 space-y-2">
                 <p className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-amber-900 dark:text-amber-300">
@@ -323,7 +644,6 @@ export function PricingQuotePanel({ customer }: PricingQuotePanelProps) {
               </div>
             )}
 
-            {/* Separate Box 2: Customer Sales Price */}
             <div className="rounded-xl border border-emerald-300/70 bg-emerald-50/50 p-3 dark:border-emerald-800/50 dark:bg-emerald-950/20 space-y-2">
               <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-900 dark:text-emerald-300">
                 Müşteriye Vereceğimiz Satış Fiyatı (1 {unit})
@@ -352,6 +672,12 @@ export function PricingQuotePanel({ customer }: PricingQuotePanelProps) {
               </div>
             </div>
           </div>
+
+          {fxError && (
+            <p role="alert" className="text-xs font-semibold text-rose-600">
+              {fxError}
+            </p>
+          )}
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <input
@@ -391,7 +717,7 @@ export function PricingQuotePanel({ customer }: PricingQuotePanelProps) {
             {items.length === 0 ? (
               <tr>
                 <td colSpan={allowCosts ? (writable ? 8 : 7) : 4} className="px-4 py-10 text-center text-zinc-500">
-                  Henüz fiyat kalemi eklenmedi. Yukarıdan kalem ekleyip tek tıkla PDF ön teklif çıkarabilirsiniz.
+                  Henüz fiyat kalemi eklenmedi. Kalem ekleyip şablonunuz üzerinden PDF teklif çıkarabilirsiniz.
                 </td>
               </tr>
             ) : (
@@ -470,6 +796,13 @@ export function PricingQuotePanel({ customer }: PricingQuotePanelProps) {
           </tbody>
         </table>
       </div>
+
+      <QuoteTemplateModal
+        open={templateModalOpen}
+        onClose={() => setTemplateModalOpen(false)}
+        defaultProductGroup={customer.productGroup}
+        onSaved={(tpl) => setSelectedTemplateId(tpl.id)}
+      />
     </div>
   );
 }
