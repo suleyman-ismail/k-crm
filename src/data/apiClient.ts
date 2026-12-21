@@ -347,6 +347,9 @@ export const crmApi = {
     if (actor.role !== 'SUPER_ADMIN' && actor.role !== 'ADMIN') {
       throw new Error('Bu işlem için Admin yetkisi gereklidir.');
     }
+    if (input.role === 'SUPER_ADMIN' && actor.role !== 'SUPER_ADMIN') {
+      throw new Error('Sadece Süper Admin başka bir Süper Admin atayabilir.');
+    }
     const uname = input.username.trim().toLowerCase();
     if (db.users.some((u) => u.username.toLowerCase() === uname)) {
       throw new Error('Bu kullanıcı adı zaten kayıtlı.');
@@ -389,7 +392,22 @@ export const crmApi = {
     const idx = db.users.findIndex((u) => u.id === input.id);
     if (idx === -1) throw new Error('Kullanıcı bulunamadı.');
     const prev = db.users[idx];
+    if (prev.role === 'SUPER_ADMIN' && actor.role !== 'SUPER_ADMIN') {
+      throw new Error('Süper Admin hesabı değiştirilemez.');
+    }
     const nextRole = input.role ?? prev.role;
+    if (nextRole === 'SUPER_ADMIN' && actor.role !== 'SUPER_ADMIN') {
+      throw new Error('Sadece Süper Admin başka bir kullanıcıya Süper Admin yetkisi verebilir.');
+    }
+    const nextActive = input.active ?? prev.active;
+    if (prev.role === 'SUPER_ADMIN' && (nextRole !== 'SUPER_ADMIN' || !nextActive)) {
+      const others = db.users.filter(
+        (u) => u.id !== prev.id && u.role === 'SUPER_ADMIN' && u.active,
+      );
+      if (others.length === 0) {
+        throw new Error('Sistemdeki son aktif Süper Admin hesabı düşürülemez veya dondurulamaz.');
+      }
+    }
     const updated: LocalUserRecord = {
       ...prev,
       fullName: input.fullName ?? prev.fullName,
@@ -399,7 +417,7 @@ export const crmApi = {
         nextRole === 'SUPER_ADMIN' || nextRole === 'ADMIN'
           ? true
           : (input.canViewCosts ?? prev.canViewCosts),
-      active: input.active ?? prev.active,
+      active: nextActive,
     };
     db.users[idx] = updated;
     writeLocalDb(db);
@@ -418,6 +436,9 @@ export const crmApi = {
     }
     const idx = db.users.findIndex((u) => u.id === id);
     if (idx === -1) throw new Error('Kullanıcı bulunamadı.');
+    if (db.users[idx].role === 'SUPER_ADMIN' && actor.role !== 'SUPER_ADMIN') {
+      throw new Error('Süper Admin hesabının parolası yalnızca bir Süper Admin tarafından sıfırlanabilir.');
+    }
     const salt = uid('slt');
     db.users[idx].salt = salt;
     db.users[idx].passwordHash = await sha256Hex(`${salt}:kcrm:${newPassword}`);
@@ -677,6 +698,10 @@ export const crmApi = {
       return;
     }
     const db = readLocalDb();
+    const actor = stripUserSecrets(getLocalActor(db));
+    if (!canViewCosts(actor)) {
+      throw new Error('Fiyat kalemi silme yetkisi yalnızca Admin veya maliyet yetkili kullanıcılara aittir.');
+    }
     db.pricingItems = db.pricingItems.filter((p) => p.id !== id);
     writeLocalDb(db);
   },
@@ -806,6 +831,10 @@ export const crmApi = {
     const actor = getLocalActor(db);
     const now = new Date().toISOString();
     const existing = input.id ? db.calendarEvents.find((e) => e.id === input.id) : undefined;
+    const isAdmin = actor.role === 'SUPER_ADMIN' || actor.role === 'ADMIN';
+    if (existing && !isAdmin && existing.createdBy !== actor.id) {
+      throw new Error('Bu takvim etkinliğini yalnızca oluşturan kişi veya Admin düzenleyebilir.');
+    }
     const ev: CalendarEvent = {
       ...input,
       id: existing?.id ?? uid('cal'),
@@ -830,6 +859,13 @@ export const crmApi = {
       return;
     }
     const db = readLocalDb();
+    const actor = getLocalActor(db);
+    const existing = db.calendarEvents.find((e) => e.id === id);
+    if (!existing) return;
+    const isAdmin = actor.role === 'SUPER_ADMIN' || actor.role === 'ADMIN';
+    if (!isAdmin && existing.createdBy !== actor.id) {
+      throw new Error('Bu takvim etkinliğini yalnızca oluşturan kişi veya Admin silebilir.');
+    }
     db.calendarEvents = db.calendarEvents.filter((e) => e.id !== id);
     writeLocalDb(db);
   },

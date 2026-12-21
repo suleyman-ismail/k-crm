@@ -158,20 +158,20 @@ export function DashboardView({ onOpenExcelImport }: DashboardViewProps) {
 
       {/* Pipeline Funnel + Country Distribution */}
       <div className="grid gap-4 lg:grid-cols-3">
-        <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 lg:col-span-2">
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-sm font-bold text-zinc-900 dark:text-white">
-              Satış & Üretim Süreci Dağılımı
+        <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 sm:p-5 lg:col-span-2">
+          <div className="mb-3.5 flex items-center justify-between gap-2 sm:mb-4">
+            <h2 className="min-w-0 text-sm font-bold text-zinc-900 dark:text-white">
+              Satış &amp; Üretim Süreci Dağılımı
             </h2>
             <button
               type="button"
               onClick={() => setActiveTab('customers')}
-              className="kcrm-orange-text inline-flex items-center gap-1 text-xs font-semibold hover:underline"
+              className="kcrm-orange-text inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-semibold hover:underline"
             >
-              Tüm Müşteriler <ArrowUpRight className="h-3.5 w-3.5" />
+              Tüm Müşteriler <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
             </button>
           </div>
-          <div className="space-y-2.5">
+          <div className="space-y-2 sm:space-y-2.5">
             {stageCounts.map((st) => (
               <div key={st.id} className="grid grid-cols-12 items-center gap-2 text-xs">
                 <span className="col-span-5 truncate font-medium text-zinc-700 dark:text-zinc-300 sm:col-span-4">

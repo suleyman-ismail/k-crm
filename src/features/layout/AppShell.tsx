@@ -158,8 +158,8 @@ export function AppShell({ children }: AppShellProps) {
         </div>
       </header>
 
-      {/* Main Content Area (generous bottom clearance for mobile bottom bar) */}
-      <main className="mx-auto w-full max-w-7xl px-3 pt-4 pb-28 sm:px-6 lg:pb-10">
+      {/* Main Content Area (generous bottom clearance for mobile bottom bar + centered FAB) */}
+      <main className="mx-auto w-full max-w-7xl px-3 pt-4 pb-32 sm:px-6 lg:pb-10">
         {children}
       </main>
 

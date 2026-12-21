@@ -1,0 +1,602 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { describe, expect, it } from 'vitest';
+
+interface MockSheet {
+  name: string;
+  rows: unknown[][];
+  getName(): string;
+  getLastRow(): number;
+  setFrozenRows(n: number): void;
+  appendRow(row: unknown[]): void;
+  deleteRow(rowNumber: number): void;
+  getDataRange(): { getValues(): unknown[][] };
+  getRange(row: number, col: number, numRows: number, numCols: number): {
+    setValues(values: unknown[][]): void;
+  };
+}
+
+interface GasHarness {
+  ctx: Record<string, unknown>;
+  sheets: Map<string, MockSheet>;
+  props: Map<string, string>;
+  cache: Map<string, string>;
+  pushFetchCalls: Array<{ url: string; headers: Record<string, string> }>;
+  setPushResponseCode(code: number): void;
+  source: string;
+}
+
+function createGasHarness(): GasHarness {
+  const codePath = path.resolve(__dirname, '../../../gas/Code.gs');
+  const source = fs.readFileSync(codePath, 'utf8');
+
+  const sheets = new Map<string, MockSheet>();
+  const props = new Map<string, string>();
+  const cache = new Map<string, string>();
+  const pushFetchCalls: Array<{ url: string; headers: Record<string, string> }> = [];
+  let pushResponseCode = 201;
+
+  // Emulate Google Sheets behavior: a single leading apostrophe marks text and is stripped on read
+  const stripLeadingSheetQuote = (v: unknown): unknown => {
+    if (typeof v === 'string' && v.startsWith("'")) return v.slice(1);
+    return v;
+  };
+
+  const makeSheet = (name: string): MockSheet => {
+    const rows: unknown[][] = [];
+    return {
+      name,
+      rows,
+      getName: () => name,
+      getLastRow: () => rows.length,
+      setFrozenRows: () => {},
+      appendRow: (row: unknown[]) => {
+        rows.push([...row]);
+      },
+      deleteRow: (rowNumber: number) => {
+        rows.splice(rowNumber - 1, 1);
+      },
+      getDataRange: () => ({
+        getValues: () => rows.map((r) => r.map(stripLeadingSheetQuote)),
+      }),
+      getRange: (row: number, col: number, numRows: number, numCols: number) => ({
+        setValues: (values: unknown[][]) => {
+          for (let r = 0; r < numRows; r++) {
+            const targetRow = row - 1 + r;
+            while (rows.length <= targetRow) rows.push([]);
+            for (let c = 0; c < numCols; c++) {
+              rows[targetRow][col - 1 + c] = values[r][c];
+            }
+          }
+        },
+      }),
+    };
+  };
+
+  const mockSpreadsheet = {
+    getId: () => 'ss_test_1',
+    getUrl: () => 'https://docs.google.com/spreadsheets/d/ss_test_1',
+    getSheetByName: (name: string) => sheets.get(name) ?? null,
+    insertSheet: (name: string) => {
+      const sh = makeSheet(name);
+      sheets.set(name, sh);
+      return sh;
+    },
+    getSheets: () => Array.from(sheets.values()),
+    deleteSheet: (sh: MockSheet) => {
+      sheets.delete(sh.name);
+    },
+  };
+
+  const makeFolder = (id: string, name: string) => {
+    const children = new Map<string, ReturnType<typeof makeFolder>>();
+    const folder = {
+      id,
+      name,
+      getId: () => id,
+      getUrl: () => `https://drive.google.com/drive/folders/${id}`,
+      getFoldersByName: (childName: string) => {
+        const hit = children.get(childName);
+        let returned = false;
+        return {
+          hasNext: () => Boolean(hit && !returned),
+          next: () => {
+            returned = true;
+            return hit!;
+          },
+        };
+      },
+      createFolder: (childName: string) => {
+        const child = makeFolder(`fld_${childName}_${children.size}`, childName);
+        children.set(childName, child);
+        return child;
+      },
+      addFile: () => {},
+      removeFile: () => {},
+      createFile: (blobOrName: { name?: string } | string) => {
+        const fname = typeof blobOrName === 'string' ? blobOrName : blobOrName.name ?? 'file';
+        return {
+          getId: () => `drv_${fname}`,
+          getUrl: () => `https://drive.google.com/file/d/drv_${fname}/view`,
+          getDateCreated: () => new Date(),
+          setTrashed: () => {},
+        };
+      },
+      getFiles: () => ({ hasNext: () => false, next: () => null }),
+    };
+    return folder;
+  };
+
+  const rootFolder = makeFolder('root', 'My Drive');
+  const foldersById = new Map<string, ReturnType<typeof makeFolder>>([['root', rootFolder]]);
+  const getOrCreateFolderProxy = (id: string) => {
+    let f = foldersById.get(id);
+    if (!f) {
+      f = makeFolder(id, id);
+      foldersById.set(id, f);
+    }
+    return f;
+  };
+
+  const sandbox: Record<string, unknown> = {
+    console,
+    Date,
+    Math,
+    JSON,
+    Number,
+    String,
+    Boolean,
+    Array,
+    Object,
+    BigInt,
+    Error,
+    RegExp,
+    isNaN,
+    Logger: { log: () => {} },
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: (k: string) => props.get(k) ?? null,
+        setProperty: (k: string, v: string) => props.set(k, String(v)),
+        setProperties: (obj: Record<string, string>) => {
+          Object.entries(obj).forEach(([k, v]) => props.set(k, String(v)));
+        },
+        deleteProperty: (k: string) => props.delete(k),
+      }),
+    },
+    CacheService: {
+      getScriptCache: () => ({
+        get: (k: string) => cache.get(k) ?? null,
+        put: (k: string, v: string) => cache.set(k, String(v)),
+        remove: (k: string) => cache.delete(k),
+      }),
+    },
+    LockService: {
+      getScriptLock: () => ({
+        tryLock: () => true,
+        releaseLock: () => {},
+      }),
+    },
+    SpreadsheetApp: {
+      create: () => mockSpreadsheet,
+      openById: () => mockSpreadsheet,
+    },
+    DriveApp: {
+      getRootFolder: () => rootFolder,
+      getFolderById: (id: string) => getOrCreateFolderProxy(id),
+      getFileById: () => ({}),
+    },
+    ScriptApp: {
+      getProjectTriggers: () => [],
+      newTrigger: () => ({
+        timeBased: () => ({
+          everyDays: () => ({ atHour: () => ({ create: () => {} }) }),
+          everyMinutes: () => ({ create: () => {} }),
+        }),
+      }),
+    },
+    MimeType: { PLAIN_TEXT: 'text/plain' },
+    MailApp: { sendEmail: () => {} },
+    ContentService: {
+      MimeType: { JSON: 'application/json' },
+      createTextOutput: (txt: string) => ({
+        txt,
+        setMimeType() {
+          return this;
+        },
+      }),
+    },
+    UrlFetchApp: {
+      fetch: (url: string, opts: { headers?: Record<string, string> }) => {
+        pushFetchCalls.push({ url, headers: opts?.headers ?? {} });
+        return { getResponseCode: () => pushResponseCode };
+      },
+    },
+    Utilities: {
+      DigestAlgorithm: { SHA_256: 'sha256' },
+      Charset: { UTF_8: 'utf8' },
+      getUuid: () => crypto.randomUUID(),
+      computeDigest: (_alg: string, input: string) => {
+        const buf = crypto.createHash('sha256').update(input, 'utf8').digest();
+        return Array.from(buf, (b) => (b > 127 ? b - 256 : b));
+      },
+      base64Decode: (b64: string) => Array.from(Buffer.from(b64, 'base64'), (b) => (b > 127 ? b - 256 : b)),
+      base64DecodeWebSafe: (b64u: string) => {
+        const std = b64u.replace(/-/g, '+').replace(/_/g, '/');
+        const pad = '='.repeat((4 - (std.length % 4)) % 4);
+        return Array.from(Buffer.from(std + pad, 'base64'), (b) => (b > 127 ? b - 256 : b));
+      },
+      base64EncodeWebSafe: (data: string | number[]) => {
+        const buf =
+          typeof data === 'string'
+            ? Buffer.from(data, 'utf8')
+            : Buffer.from(data.map((b) => (b < 0 ? b + 256 : b)));
+        return buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_');
+      },
+      newBlob: (_bytes: number[], mime: string, name: string) => ({ mime, name }),
+      formatDate: (d: Date) => {
+        // Istanbul UTC+3 formatting for tests
+        const shifted = new Date(d.getTime() + 3 * 3600000);
+        return shifted.toISOString().slice(0, 16).replace('T', ' ');
+      },
+    },
+  };
+
+  vm.createContext(sandbox);
+  vm.runInContext(source, sandbox);
+
+  return {
+    ctx: sandbox,
+    sheets,
+    props,
+    cache,
+    pushFetchCalls,
+    setPushResponseCode: (code: number) => {
+      pushResponseCode = code;
+    },
+    source,
+  };
+}
+
+function callDoPost(ctx: Record<string, unknown>, body: Record<string, unknown>): {
+  ok: boolean;
+  data?: unknown;
+  error?: string;
+  code?: string;
+} {
+  const doPost = ctx.doPost as (e: { postData: { contents: string } }) => { txt: string };
+  const out = doPost({ postData: { contents: JSON.stringify(body) } });
+  return JSON.parse(out.txt);
+}
+
+describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
+  it('P1-1: setupKCRM refuses missing or weak passwords (no hardcoded default)', () => {
+    const { ctx, source } = createGasHarness();
+    expect(source).not.toContain('Kadnar2026!');
+    expect(source).not.toContain('Math.random');
+
+    const setup = ctx.setupKCRM as (...args: string[]) => { ok: boolean; vapidPublicKey: string };
+    expect(() => setup('admin', '')).toThrow(/8 karakter/);
+    expect(() => setup('admin', '1234567')).toThrow(/8 karakter/);
+
+    const okRes = setup('boss', 'StrongPass#2026!', 'Suleyman Admin', 'export@kadnargroup.com');
+    expect(okRes.ok).toBe(true);
+    expect(okRes.vapidPublicKey.length).toBeGreaterThan(40);
+  });
+
+  it('P0-1 & P0-2: normal ADMIN cannot escalate to SUPER_ADMIN or reset SUPER_ADMIN password', () => {
+    const { ctx } = createGasHarness();
+    (ctx.setupKCRM as (...a: string[]) => unknown)(
+      'superboss',
+      'SuperPass#2026!',
+      'Super Boss',
+      'export@kadnargroup.com',
+    );
+
+    const superLogin = callDoPost(ctx, {
+      action: 'login',
+      payload: { username: 'superboss', password: 'SuperPass#2026!' },
+    });
+    expect(superLogin.ok).toBe(true);
+    const superData = superLogin.data as { token: string; user: { id: string } };
+
+    // Super Admin creates a normal ADMIN and a SALES user
+    const adminRes = callDoPost(ctx, {
+      action: 'createUser',
+      token: superData.token,
+      payload: {
+        username: 'opsadmin',
+        password: 'AdminPass#2026!',
+        fullName: 'Ops Admin',
+        role: 'ADMIN',
+      },
+    });
+    expect(adminRes.ok).toBe(true);
+    const adminUser = adminRes.data as { id: string };
+
+    const salesRes = callDoPost(ctx, {
+      action: 'createUser',
+      token: superData.token,
+      payload: {
+        username: 'sales1',
+        password: 'SalesPass#2026!',
+        fullName: 'Sales One',
+        role: 'SALES',
+        canViewCosts: false,
+      },
+    });
+    expect(salesRes.ok).toBe(true);
+    const salesUser = salesRes.data as { id: string };
+
+    // Log in as normal ADMIN
+    const adminLogin = callDoPost(ctx, {
+      action: 'login',
+      payload: { username: 'opsadmin', password: 'AdminPass#2026!' },
+    });
+    const adminToken = (adminLogin.data as { token: string }).token;
+
+    // P0-1a: Normal ADMIN tries to escalate self to SUPER_ADMIN -> MUST FAIL
+    const selfEscalate = callDoPost(ctx, {
+      action: 'updateUser',
+      token: adminToken,
+      payload: { id: adminUser.id, role: 'SUPER_ADMIN' },
+    });
+    expect(selfEscalate.ok).toBe(false);
+    expect(selfEscalate.error).toContain('Süper Admin');
+
+    // P0-1b: Normal ADMIN tries to escalate SALES to SUPER_ADMIN -> MUST FAIL
+    const otherEscalate = callDoPost(ctx, {
+      action: 'updateUser',
+      token: adminToken,
+      payload: { id: salesUser.id, role: 'SUPER_ADMIN' },
+    });
+    expect(otherEscalate.ok).toBe(false);
+
+    // P0-2: Normal ADMIN tries to reset SUPER_ADMIN password -> MUST FAIL
+    const resetSuper = callDoPost(ctx, {
+      action: 'resetUserPassword',
+      token: adminToken,
+      payload: { id: superData.user.id, newPassword: 'HijackedPassword!' },
+    });
+    expect(resetSuper.ok).toBe(false);
+    expect(resetSuper.error).toContain('Süper Admin');
+
+    // Super Admin cannot demote the last active SUPER_ADMIN
+    const demoteLast = callDoPost(ctx, {
+      action: 'updateUser',
+      token: superData.token,
+      payload: { id: superData.user.id, role: 'ADMIN' },
+    });
+    expect(demoteLast.ok).toBe(false);
+  });
+
+  it('P1-2 & P1-3: blocks unauthorized pricing delete and unauthorized calendar edit/delete', () => {
+    const { ctx } = createGasHarness();
+    (ctx.setupKCRM as (...a: string[]) => unknown)(
+      'superboss',
+      'SuperPass#2026!',
+      'Super Boss',
+      'export@kadnargroup.com',
+    );
+    const superToken = (
+      callDoPost(ctx, {
+        action: 'login',
+        payload: { username: 'superboss', password: 'SuperPass#2026!' },
+      }).data as { token: string }
+    ).token;
+
+    callDoPost(ctx, {
+      action: 'createUser',
+      token: superToken,
+      payload: {
+        username: 'sales1',
+        password: 'SalesPass#2026!',
+        fullName: 'Sales One',
+        role: 'SALES',
+        canViewCosts: false,
+      },
+    });
+    const salesToken = (
+      callDoPost(ctx, {
+        action: 'login',
+        payload: { username: 'sales1', password: 'SalesPass#2026!' },
+      }).data as { token: string }
+    ).token;
+
+    // Create a pricing item with confidential cost as Super Admin
+    const priceRes = callDoPost(ctx, {
+      action: 'savePricingItem',
+      token: superToken,
+      payload: {
+        customerId: 'cus_1',
+        itemName: '100mm Wall Panel',
+        quantity: 100,
+        supplierName: 'Secret Factory',
+        costPrice: 18,
+        costCurrency: 'EUR',
+        sellPrice: 28,
+        sellCurrency: 'EUR',
+      },
+    });
+    expect(priceRes.ok).toBe(true);
+    const priceId = (priceRes.data as { id: string }).id;
+
+    // P1-2: Sales user without canViewCosts tries to delete pricing item -> MUST FAIL
+    const salesDelPrice = callDoPost(ctx, {
+      action: 'deletePricingItem',
+      token: salesToken,
+      payload: { id: priceId },
+    });
+    expect(salesDelPrice.ok).toBe(false);
+
+    // Super Admin can delete pricing item -> SUCCEEDS
+    const adminDelPrice = callDoPost(ctx, {
+      action: 'deletePricingItem',
+      token: superToken,
+      payload: { id: priceId },
+    });
+    expect(adminDelPrice.ok).toBe(true);
+
+    // P1-3: Super Admin creates a private calendar event
+    const evRes = callDoPost(ctx, {
+      action: 'saveCalendarEvent',
+      token: superToken,
+      payload: {
+        title: 'Gizli Yönetim Toplantısı',
+        type: 'team_meeting',
+        startAt: '2026-12-22T14:00',
+        visibleTo: ['ONLY_CREATOR_FALLBACK'],
+      },
+    });
+    expect(evRes.ok).toBe(true);
+    const evId = (evRes.data as { id: string }).id;
+
+    // Sales user tries to overwrite or delete Super Admin's calendar event -> MUST FAIL
+    const salesEditEv = callDoPost(ctx, {
+      action: 'saveCalendarEvent',
+      token: salesToken,
+      payload: {
+        id: evId,
+        title: 'Hijacked',
+        startAt: '2026-12-22T14:00',
+        visibleTo: ['ALL'],
+      },
+    });
+    expect(salesEditEv.ok).toBe(false);
+
+    const salesDelEv = callDoPost(ctx, {
+      action: 'deleteCalendarEvent',
+      token: salesToken,
+      payload: { id: evId },
+    });
+    expect(salesDelEv.ok).toBe(false);
+  });
+
+  it('P1-4: reminder dispatcher honors Europe/Istanbul (+03:00) and cleans up 410 stale push subscriptions', () => {
+    const { ctx, sheets, setPushResponseCode } = createGasHarness();
+    (ctx.setupKCRM as (...a: string[]) => unknown)(
+      'superboss',
+      'SuperPass#2026!',
+      'Super Boss',
+      'export@kadnargroup.com',
+    );
+    const superToken = (
+      callDoPost(ctx, {
+        action: 'login',
+        payload: { username: 'superboss', password: 'SuperPass#2026!' },
+      }).data as { token: string }
+    ).token;
+
+    // Register a push subscription that will return 410 Gone
+    callDoPost(ctx, {
+      action: 'savePushSubscription',
+      token: superToken,
+      payload: {
+        endpoint: 'https://fcm.googleapis.com/fcm/send/expired-device-token',
+        p256dh: 'pub',
+        auth: 'auth',
+      },
+    });
+    expect(sheets.get('push_subscriptions')!.rows.length).toBe(2); // header + 1 sub
+
+    // Schedule an event at 10:30 Istanbul time (which is 07:30 UTC)
+    callDoPost(ctx, {
+      action: 'saveCalendarEvent',
+      token: superToken,
+      payload: {
+        title: 'Almanya Sevkiyat',
+        type: 'shipment',
+        startAt: '2026-12-21T10:30',
+        visibleTo: ['ALL'],
+      },
+    });
+
+    const runDispatcher = ctx.runReminderDispatcher as (d: Date) => {
+      calendarSent: number;
+      tasksSent: number;
+    };
+
+    // At 06:30 UTC (09:30 Istanbul, 60 min early) -> should NOT fire yet
+    expect(runDispatcher(new Date('2026-12-21T06:30:00Z')).calendarSent).toBe(0);
+
+    // At 07:20 UTC (10:20 Istanbul, 10 min before) -> MUST fire AND clean up 410 subscription!
+    setPushResponseCode(410);
+    const fired = runDispatcher(new Date('2026-12-21T07:20:00Z'));
+    expect(fired.calendarSent).toBe(1);
+    expect(sheets.get('push_subscriptions')!.rows.length).toBe(1); // stale sub removed, header only!
+  });
+
+  it('P2: enforces login rate-limiting, upload allowlist, formula sanitization, and OpenSSL-valid VAPID JWT', () => {
+    const { ctx, sheets, props } = createGasHarness();
+    (ctx.setupKCRM as (...a: string[]) => unknown)(
+      'superboss',
+      'SuperPass#2026!',
+      'Super Boss',
+      'export@kadnargroup.com',
+    );
+
+    // Stretched v2 password hash stored
+    const userRow = sheets.get('users')!.rows[1];
+    expect(String(userRow[2])).toMatch(/^v2\$2000\$[a-f0-9]{64}$/);
+
+    // Login rate-limit after 5 failed attempts
+    for (let i = 0; i < 5; i++) {
+      const fail = callDoPost(ctx, {
+        action: 'login',
+        payload: { username: 'superboss', password: 'WrongPassword' },
+      });
+      expect(fail.ok).toBe(false);
+    }
+    const locked = callDoPost(ctx, {
+      action: 'login',
+      payload: { username: 'superboss', password: 'SuperPass#2026!' },
+    });
+    expect(locked.ok).toBe(false);
+    expect(locked.code).toBe('RATE_LIMITED');
+
+    // Formula injection neutralization on raw sheet cells
+    const sanitize = ctx.sanitizeSheetCell_ as (v: unknown) => unknown;
+    expect(sanitize('=HYPERLINK("http://evil")')).toBe("'=HYPERLINK(\"http://evil\")");
+    expect(sanitize('+905468424727')).toBe("'+905468424727");
+    expect(sanitize('-1+1')).toBe("'-1+1");
+    expect(sanitize('@SUM(A1:A5)')).toBe("'@SUM(A1:A5)");
+    expect(sanitize('Kadnar Group')).toBe('Kadnar Group');
+
+    // Upload allowlist blocks dangerous SVG/HTML and permits PDF/DWG
+    const validateUpload = ctx.validateUploadType_ as (name: string, mime: string) => void;
+    expect(() => validateUpload('xss.svg', 'image/svg+xml')).toThrow();
+    expect(() => validateUpload('phish.html', 'text/html')).toThrow();
+    expect(() => validateUpload('plan.dwg', 'application/octet-stream')).not.toThrow();
+    expect(() => validateUpload('quote.pdf', 'application/pdf')).not.toThrow();
+
+    // OpenSSL verification of VAPID JWT signed directly by gas/Code.gs (with zero Math.random)
+    const signJwt = ctx.signVapidJwt_ as (aud: string, exp: number, sub: string, priv: string) => string;
+    const pubB64u = props.get('VAPID_PUBLIC_KEY')!;
+    const privB64u = props.get('VAPID_PRIVATE_KEY')!;
+    const jwt = signJwt('https://fcm.googleapis.com', Math.floor(Date.now() / 1000) + 3600, 'mailto:export@kadnargroup.com', privB64u);
+    const [h, p, sigB64u] = jwt.split('.');
+
+    const toBuf = (b64u: string) => {
+      const std = b64u.replace(/-/g, '+').replace(/_/g, '/');
+      return Buffer.from(std + '='.repeat((4 - (std.length % 4)) % 4), 'base64');
+    };
+    const pubRaw = toBuf(pubB64u);
+    const keyObj = crypto.createPublicKey({
+      key: {
+        kty: 'EC',
+        crv: 'P-256',
+        x: pubRaw.subarray(1, 33).toString('base64url'),
+        y: pubRaw.subarray(33, 65).toString('base64url'),
+      },
+      format: 'jwk',
+    });
+    const verified = crypto.verify(
+      'sha256',
+      Buffer.from(`${h}.${p}`),
+      { key: keyObj, dsaEncoding: 'ieee-p1363' },
+      toBuf(sigB64u),
+    );
+    expect(verified).toBe(true);
+  });
+});

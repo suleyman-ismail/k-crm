@@ -363,13 +363,13 @@ export function PricingQuotePanel({ customer }: PricingQuotePanelProps) {
               <th className="px-3 py-3 text-end">Satış (Birim)</th>
               <th className="px-3 py-3 text-end">Satış Toplam (€)</th>
               {allowCosts && <th className="px-3 py-3 text-end">Net Kâr (€)</th>}
-              {writable && <th className="px-3 py-3 text-end">İşlem</th>}
+              {writable && allowCosts && <th className="px-3 py-3 text-end">İşlem</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
             {items.length === 0 ? (
               <tr>
-                <td colSpan={allowCosts ? 8 : 5} className="px-4 py-10 text-center text-zinc-500">
+                <td colSpan={allowCosts ? (writable ? 8 : 7) : 4} className="px-4 py-10 text-center text-zinc-500">
                   Henüz fiyat kalemi eklenmedi. Yukarıdan kalem ekleyip tek tıkla PDF ön teklif çıkarabilirsiniz.
                 </td>
               </tr>
@@ -430,7 +430,7 @@ export function PricingQuotePanel({ customer }: PricingQuotePanelProps) {
                         {formatMoney(profitEur, 'EUR')}
                       </td>
                     )}
-                    {writable && (
+                    {writable && allowCosts && (
                       <td className="px-3 py-3 text-end">
                         <button
                           type="button"

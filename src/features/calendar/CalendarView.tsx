@@ -269,7 +269,10 @@ export function CalendarView() {
                             {ev.title}
                           </h3>
                         </div>
-                        {writable && (
+                        {writable &&
+                          (user?.role === 'SUPER_ADMIN' ||
+                            user?.role === 'ADMIN' ||
+                            ev.createdBy === user?.id) && (
                           <button
                             type="button"
                             onClick={() => void deleteCalendarEvent(ev.id)}

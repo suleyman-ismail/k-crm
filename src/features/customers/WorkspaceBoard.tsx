@@ -113,12 +113,44 @@ export function WorkspaceBoard({ customer, bucket }: WorkspaceBoardProps) {
     resetComposer();
   };
 
+  const ALLOWED_EXTENSIONS = new Set([
+    'pdf',
+    'dwg',
+    'dxf',
+    'png',
+    'jpg',
+    'jpeg',
+    'webp',
+    'xlsx',
+    'xls',
+    'csv',
+    'doc',
+    'docx',
+    'zip',
+  ]);
+  const BLOCKED_MIMES = new Set([
+    'text/html',
+    'application/xhtml+xml',
+    'image/svg+xml',
+    'application/javascript',
+    'text/javascript',
+  ]);
+
   const handleFileUpload = async (e: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
     if (files.length === 0 || bucket === 'note') return;
     setUploading(true);
     try {
       for (const file of files) {
+        const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
+        const mime = (file.type || 'application/octet-stream').toLowerCase().split(';')[0].trim();
+        if (!ext || !ALLOWED_EXTENSIONS.has(ext) || BLOCKED_MIMES.has(mime)) {
+          pushToast(
+            'error',
+            `${file.name} desteklenmeyen veya güvenlik nedeniyle engellenen dosya türünde.`,
+          );
+          continue;
+        }
         if (file.size > 25 * 1024 * 1024) {
           pushToast('error', `${file.name} 25 MB sınırını aşıyor. Drive bağlantısı olarak ekleyebilirsiniz.`);
           continue;

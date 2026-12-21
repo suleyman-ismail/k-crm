@@ -15,7 +15,7 @@ Kadnar Group (`kadnargroup.com`) için özel geliştirilmiş, **GitHub Pages (PW
 ## Google Drive / Apps Script Arka Uç Kurulumu (5 Dakika)
 1. [script.google.com](https://script.google.com) üzerinde yeni proje açın (**K CRM Backend**).
 2. `gas/Code.gs` dosyasının içeriğini yapıştırıp kaydedin.
-3. İlk kurulum için `setupKCRM('admin', 'GucluParolaniz!', 'Ad Soyad', 'export@kadnargroup.com')` fonksiyonunu 1 kez çalıştırın ve Drive/Sheets izinlerini onaylayın.
+3. İlk kurulum için `setupKCRM('admin', '<GucluParola_EnAz8Karakter>', 'Ad Soyad', 'export@kadnargroup.com')` fonksiyonunu 1 kez çalıştırın ve Drive/Sheets izinlerini onaylayın *(varsayılan şifre yoktur; en az 8 karakter zorunludur)*.
 4. **Deploy → New deployment → Web app** seçin (`Execute as: Me`, `Who has access: Anyone`) ve çıkan `/exec` bağlantısını kopyalayın.
 5. Çıkan Web App URL'sini K CRM giriş ekranındaki **"Google Drive Sunucu Bağlantısı"** alanına (veya GitHub Repository Variables `VITE_GAS_API_URL` + `VITE_VAPID_PUBLIC_KEY` alanlarına) kaydedin.
 

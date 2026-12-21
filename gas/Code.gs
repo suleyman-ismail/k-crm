@@ -23,6 +23,48 @@ const APP_FOLDER_NAME = 'K CRM';
 const DB_SPREADSHEET_NAME = 'K_CRM_Database';
 const SESSION_TTL_DAYS = 30;
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024; // 25 MB güvenli Apps Script sınırı
+const APP_TIMEZONE = 'Europe/Istanbul';
+const APP_UTC_OFFSET = '+03:00';
+const PASSWORD_HASH_ITERATIONS = 2000;
+const LOGIN_MAX_FAILS = 5;
+const LOGIN_LOCKOUT_SECONDS = 900; // 15 dakika
+const VALID_ROLES = ['SUPER_ADMIN', 'ADMIN', 'SALES', 'VIEWER'];
+const ALLOWED_UPLOAD_EXTENSIONS = [
+  'pdf', 'dwg', 'dxf', 'png', 'jpg', 'jpeg', 'webp',
+  'xlsx', 'xls', 'csv', 'doc', 'docx', 'zip',
+];
+const BLOCKED_UPLOAD_MIME_TYPES = [
+  'text/html',
+  'application/xhtml+xml',
+  'image/svg+xml',
+  'application/javascript',
+  'text/javascript',
+  'application/x-javascript',
+  'application/x-msdownload',
+  'application/x-sh',
+];
+const ALLOWED_UPLOAD_MIME_TYPES = [
+  'application/pdf',
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-excel',
+  'text/csv',
+  'text/plain',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/zip',
+  'application/x-zip-compressed',
+  'application/acad',
+  'application/x-acad',
+  'application/autocad_dwg',
+  'image/vnd.dwg',
+  'image/vnd.dxf',
+  'application/dxf',
+  'application/octet-stream',
+];
+let _entropyCounter = 0;
 
 const SHEET_SCHEMAS = {
   users: ['id', 'username', 'passwordHash', 'salt', 'fullName', 'email', 'role', 'canViewCosts', 'active', 'createdAt'],
@@ -100,7 +142,18 @@ function setupKCRM(adminUsername, adminPassword, adminFullName, adminEmail) {
   const users = readTable_(ss, 'users');
   if (users.length === 0) {
     const uname = String(adminUsername || 'admin').trim().toLowerCase();
-    const pwd = String(adminPassword || 'Kadnar2026!').trim();
+    const pwd = String(adminPassword || props.getProperty('INITIAL_ADMIN_PASSWORD') || '').trim();
+    if (uname.length < 3) {
+      throw new Error('Yönetici kullanıcı adı en az 3 karakter olmalıdır.');
+    }
+    if (pwd.length < 8) {
+      throw new Error(
+        'İlk kurulumda varsayılan şifre kullanılmaz. En az 8 karakterli güçlü bir parola verin: setupKCRM("admin", "<GucluParola>", "Ad Soyad", "eposta@kadnargroup.com")'
+      );
+    }
+    if (props.getProperty('INITIAL_ADMIN_PASSWORD')) {
+      props.deleteProperty('INITIAL_ADMIN_PASSWORD');
+    }
     const salt = randomHex_(16);
     const now = new Date().toISOString();
     appendRow_(ss, 'users', {
@@ -295,16 +348,39 @@ function dispatchMutation_(ss, actor, action, payload, token) {
 function handleLogin_(ss, payload) {
   const username = String(payload.username || '').trim().toLowerCase();
   const password = String(payload.password || '');
+  if (!username || !password) {
+    return { ok: false, error: 'Kullanıcı adı ve parola gereklidir.' };
+  }
+
+  const rateKey = 'kcrm_login_fail_' + sha256Hex_(username);
+  const cache = CacheService.getScriptCache();
+  const failCount = Number(cache.get(rateKey) || '0');
+  if (failCount >= LOGIN_MAX_FAILS) {
+    return {
+      ok: false,
+      code: 'RATE_LIMITED',
+      error: 'Çok fazla başarısız giriş denemesi. Lütfen 15 dakika sonra tekrar deneyin.',
+    };
+  }
+
   const users = readTable_(ss, 'users');
   const user = users.find(function (u) {
     return String(u.username).toLowerCase() === username;
   });
-  if (!user || !toBool_(user.active)) {
+  if (!user || !toBool_(user.active) || !verifyPassword_(password, String(user.salt), String(user.passwordHash))) {
+    cache.put(rateKey, String(failCount + 1), LOGIN_LOCKOUT_SECONDS);
     return { ok: false, error: 'Kullanıcı adı veya parola hatalı.' };
   }
-  const computed = hashPassword_(password, String(user.salt));
-  if (computed !== String(user.passwordHash)) {
-    return { ok: false, error: 'Kullanıcı adı veya parola hatalı.' };
+
+  cache.remove(rateKey);
+
+  // Transparently upgrade any legacy v1 single-round hash to v2 stretched hash
+  if (String(user.passwordHash).indexOf('v2$') !== 0) {
+    const upgradedSalt = randomHex_(16);
+    updateRowById_(ss, 'users', user.id, {
+      salt: upgradedSalt,
+      passwordHash: hashPassword_(password, upgradedSalt),
+    });
   }
 
   const rawToken = randomHex_(32);
@@ -354,7 +430,7 @@ function handleChangePassword_(ss, actor, payload) {
   if (newPwd.length < 6) throw new Error('Yeni parola en az 6 karakter olmalıdır.');
   const users = readTable_(ss, 'users');
   const row = users.find(function (u) { return u.id === actor.id; });
-  if (!row || hashPassword_(currentPwd, String(row.salt)) !== String(row.passwordHash)) {
+  if (!row || !verifyPassword_(currentPwd, String(row.salt), String(row.passwordHash))) {
     throw new Error('Mevcut parola hatalı.');
   }
   const newSalt = randomHex_(16);
@@ -370,6 +446,9 @@ function handleCreateUser_(ss, actor, payload) {
   const username = String(payload.username || '').trim().toLowerCase();
   const password = String(payload.password || '');
   const role = String(payload.role || 'SALES');
+  if (VALID_ROLES.indexOf(role) === -1) {
+    throw new Error('Geçersiz kullanıcı rolü.');
+  }
   if (username.length < 3 || password.length < 6) {
     throw new Error('Kullanıcı adı en az 3, parola en az 6 karakter olmalıdır.');
   }
@@ -408,14 +487,32 @@ function handleUpdateUser_(ss, actor, payload) {
     throw new Error('Süper Admin hesabı değiştirilemez.');
   }
   const role = String(payload.role || target.role);
+  if (VALID_ROLES.indexOf(role) === -1) {
+    throw new Error('Geçersiz kullanıcı rolü.');
+  }
+  if (role === 'SUPER_ADMIN' && actor.role !== 'SUPER_ADMIN') {
+    throw new Error('Sadece Süper Admin başka bir kullanıcıya Süper Admin yetkisi verebilir.');
+  }
+  const nextActive = payload.active != null ? Boolean(payload.active) : toBool_(target.active);
+  if (target.role === 'SUPER_ADMIN' && (role !== 'SUPER_ADMIN' || !nextActive)) {
+    const remainingSuperAdmins = users.filter(function (u) {
+      return u.id !== targetId && u.role === 'SUPER_ADMIN' && toBool_(u.active);
+    });
+    if (remainingSuperAdmins.length === 0) {
+      throw new Error('Sistemdeki son aktif Süper Admin hesabı düşürülemez veya dondurulamaz.');
+    }
+  }
   const updates = {
     fullName: String(payload.fullName != null ? payload.fullName : target.fullName),
     email: String(payload.email != null ? payload.email : target.email),
     role: role,
     canViewCosts: role === 'SUPER_ADMIN' || role === 'ADMIN' ? true : Boolean(payload.canViewCosts),
-    active: payload.active != null ? Boolean(payload.active) : toBool_(target.active),
+    active: nextActive,
   };
   updateRowById_(ss, 'users', targetId, updates);
+  if (!nextActive) {
+    deleteRowByField_(ss, 'sessions', 'userId', targetId);
+  }
   return sanitizeUser_(Object.assign({}, target, updates));
 }
 
@@ -424,11 +521,18 @@ function handleResetUserPassword_(ss, actor, payload) {
   const targetId = String(payload.id || '');
   const newPassword = String(payload.newPassword || '');
   if (newPassword.length < 6) throw new Error('Parola en az 6 karakter olmalıdır.');
+  const users = readTable_(ss, 'users');
+  const target = users.find(function (u) { return u.id === targetId; });
+  if (!target) throw new Error('Kullanıcı bulunamadı.');
+  if (target.role === 'SUPER_ADMIN' && actor.role !== 'SUPER_ADMIN') {
+    throw new Error('Süper Admin hesabının parolası yalnızca bir Süper Admin tarafından sıfırlanabilir.');
+  }
   const newSalt = randomHex_(16);
   updateRowById_(ss, 'users', targetId, {
     salt: newSalt,
     passwordHash: hashPassword_(newPassword, newSalt),
   });
+  deleteRowByField_(ss, 'sessions', 'userId', targetId);
   return { reset: true };
 }
 
@@ -508,7 +612,7 @@ function handleBootstrap_(ss, actor) {
       customerId: t.customerId,
       title: t.title,
       notes: t.notes || '',
-      dueAt: t.dueAt || '',
+      dueAt: normalizeScheduleString_(t.dueAt),
       assignedTo: t.assignedTo || '',
       notifyUsers: parseJson_(t.notifyUsersJson, []),
       completed: toBool_(t.completed),
@@ -526,8 +630,8 @@ function handleBootstrap_(ss, actor) {
         title: ev.title,
         type: ev.type || 'meeting',
         customerId: ev.customerId || '',
-        startAt: ev.startAt,
-        endAt: ev.endAt || '',
+        startAt: normalizeScheduleString_(ev.startAt),
+        endAt: normalizeScheduleString_(ev.endAt),
         description: ev.description || '',
         visibleTo: parseJson_(ev.visibleToJson, ['ALL']),
         notifyEmail: toBool_(ev.notifyEmail),
@@ -703,7 +807,10 @@ function handleDeleteCustomer_(ss, actor, payload) {
 function handleSaveWorkspaceItem_(ss, actor, payload) {
   requireWrite_(actor);
   const now = new Date().toISOString();
-  const id = payload.id ? String(payload.id) : 'wrk_' + Utilities.getUuid().slice(0, 8);
+  const existing = payload.id
+    ? readTable_(ss, 'workspace_items').find(function (w) { return w.id === String(payload.id); })
+    : null;
+  const id = existing ? existing.id : 'wrk_' + Utilities.getUuid().slice(0, 8);
   const item = {
     id: id,
     customerId: String(payload.customerId),
@@ -718,8 +825,8 @@ function handleSaveWorkspaceItem_(ss, actor, payload) {
     driveFileId: String(payload.driveFileId || ''),
     driveUrl: String(payload.driveUrl || ''),
     versionLabel: String(payload.versionLabel || ''),
-    createdBy: String(payload.createdBy || actor.id),
-    createdAt: String(payload.createdAt || now),
+    createdBy: existing ? String(existing.createdBy) : actor.id,
+    createdAt: existing ? String(existing.createdAt) : now,
     updatedAt: now,
   };
   upsertRowById_(ss, 'workspace_items', id, item);
@@ -736,9 +843,11 @@ function handleUploadWorkspaceFile_(ss, actor, payload) {
   requireWrite_(actor);
   const customerId = String(payload.customerId || '');
   const bucket = payload.bucket === 'our_doc' ? 'our_doc' : 'client_file';
-  const fileName = String(payload.fileName || 'belge.bin').replace(/[\\/:*?"<>|]/g, '_');
-  const mimeType = String(payload.mimeType || 'application/octet-stream');
+  const fileName = String(payload.fileName || 'belge.pdf').replace(/[\\/:*?"<>|]/g, '_').trim();
+  const mimeType = String(payload.mimeType || 'application/octet-stream').toLowerCase().split(';')[0].trim();
   const base64Data = String(payload.base64Data || '');
+
+  validateUploadType_(fileName, mimeType);
 
   const bytes = Utilities.base64Decode(base64Data);
   if (bytes.length > MAX_UPLOAD_BYTES) {
@@ -841,7 +950,13 @@ function handleSavePricingItem_(ss, actor, payload) {
 
 function handleDeletePricingItem_(ss, actor, payload) {
   requireWrite_(actor);
-  deleteRowByField_(ss, 'pricing_items', 'id', String(payload.id || ''));
+  const canSeeCosts = actor.role === 'SUPER_ADMIN' || actor.role === 'ADMIN' || Boolean(actor.canViewCosts);
+  if (!canSeeCosts) {
+    throw new Error('Fiyat kalemi silme yetkisi yalnızca Admin veya maliyet yetkili kullanıcılara aittir.');
+  }
+  const id = String(payload.id || '');
+  if (!id) throw new Error('Geçersiz fiyat kalemi kimliği.');
+  deleteRowByField_(ss, 'pricing_items', 'id', id);
   return { deleted: true };
 }
 
@@ -915,6 +1030,9 @@ function handleSaveTask_(ss, actor, payload) {
   requireWrite_(actor);
   const now = new Date().toISOString();
   const id = payload.id ? String(payload.id) : 'tsk_' + Utilities.getUuid().slice(0, 8);
+  const existing = payload.id
+    ? readTable_(ss, 'tasks').find(function (t) { return t.id === id; })
+    : null;
   const row = {
     id: id,
     customerId: String(payload.customerId),
@@ -926,8 +1044,8 @@ function handleSaveTask_(ss, actor, payload) {
     completed: Boolean(payload.completed),
     completedAt: String(payload.completedAt || ''),
     remindedAt: '',
-    createdBy: String(payload.createdBy || actor.id),
-    createdAt: String(payload.createdAt || now),
+    createdBy: existing ? String(existing.createdBy) : actor.id,
+    createdAt: existing ? String(existing.createdAt) : now,
   };
   upsertRowById_(ss, 'tasks', id, row);
   if (row.assignedTo && row.assignedTo !== actor.id) {
@@ -938,7 +1056,7 @@ function handleSaveTask_(ss, actor, payload) {
       linkPath: '/customer/' + row.customerId,
     });
   }
-  return Object.assign({}, payload, { id: id, createdAt: row.createdAt });
+  return Object.assign({}, payload, { id: id, createdBy: row.createdBy, createdAt: row.createdAt });
 }
 
 function handleToggleTask_(ss, actor, payload) {
@@ -958,8 +1076,35 @@ function handleDeleteTask_(ss, actor, payload) {
 function handleSaveCalendarEvent_(ss, actor, payload) {
   requireWrite_(actor);
   const now = new Date().toISOString();
-  const id = payload.id ? String(payload.id) : 'cal_' + Utilities.getUuid().slice(0, 8);
-  const visibleTo = Array.isArray(payload.visibleTo) && payload.visibleTo.length > 0 ? payload.visibleTo : ['ALL'];
+  const isAdmin = actor.role === 'SUPER_ADMIN' || actor.role === 'ADMIN';
+  const existing = payload.id
+    ? readTable_(ss, 'calendar_events').find(function (e) { return e.id === String(payload.id); })
+    : null;
+
+  if (existing && !isAdmin && String(existing.createdBy) !== actor.id) {
+    throw new Error('Bu takvim etkinliğini yalnızca oluşturan kişi veya Admin düzenleyebilir.');
+  }
+
+  const id = existing ? existing.id : 'cal_' + Utilities.getUuid().slice(0, 8);
+  const rawVisible = Array.isArray(payload.visibleTo) && payload.visibleTo.length > 0 ? payload.visibleTo : ['ALL'];
+  let visibleTo;
+  if (rawVisible.indexOf('ALL') !== -1) {
+    visibleTo = ['ALL'];
+  } else {
+    const activeUserIds = {};
+    readTable_(ss, 'users').forEach(function (u) {
+      if (toBool_(u.active)) activeUserIds[u.id] = true;
+    });
+    const unique = {};
+    rawVisible.forEach(function (uid) {
+      const s = String(uid || '');
+      if (activeUserIds[s]) unique[s] = true;
+    });
+    const ownerId = existing ? String(existing.createdBy) : actor.id;
+    unique[ownerId] = true;
+    visibleTo = Object.keys(unique);
+  }
+
   const row = {
     id: id,
     title: String(payload.title || '').trim(),
@@ -971,8 +1116,8 @@ function handleSaveCalendarEvent_(ss, actor, payload) {
     visibleToJson: JSON.stringify(visibleTo),
     notifyEmail: Boolean(payload.notifyEmail),
     remindedAt: '',
-    createdBy: String(payload.createdBy || actor.id),
-    createdAt: String(payload.createdAt || now),
+    createdBy: existing ? String(existing.createdBy) : actor.id,
+    createdAt: existing ? String(existing.createdAt) : now,
   };
   upsertRowById_(ss, 'calendar_events', id, row);
 
@@ -980,22 +1125,37 @@ function handleSaveCalendarEvent_(ss, actor, payload) {
   notifyTeam_(ss, actor.id, targets, {
     type: 'calendar_event',
     title: 'Takvim: ' + row.title,
-    body: actor.fullName + ' yeni takvim kaydı ekledi (' + row.startAt.replace('T', ' ') + ')',
+    body: actor.fullName + ' takvim kaydı ekledi (' + formatScheduleLabel_(row.startAt) + ')',
     linkPath: '/calendar',
   });
-  return Object.assign({}, payload, { id: id, visibleTo: visibleTo, createdAt: row.createdAt });
+  return Object.assign({}, payload, {
+    id: id,
+    visibleTo: visibleTo,
+    createdBy: row.createdBy,
+    createdAt: row.createdAt,
+  });
 }
 
 function handleDeleteCalendarEvent_(ss, actor, payload) {
   requireWrite_(actor);
-  deleteRowByField_(ss, 'calendar_events', 'id', String(payload.id || ''));
+  const id = String(payload.id || '');
+  const existing = readTable_(ss, 'calendar_events').find(function (e) { return e.id === id; });
+  if (!existing) throw new Error('Takvim etkinliği bulunamadı.');
+  const isAdmin = actor.role === 'SUPER_ADMIN' || actor.role === 'ADMIN';
+  if (!isAdmin && String(existing.createdBy) !== actor.id) {
+    throw new Error('Bu takvim etkinliğini yalnızca oluşturan kişi veya Admin silebilir.');
+  }
+  deleteRowByField_(ss, 'calendar_events', 'id', id);
   return { deleted: true };
 }
 
 function handleSaveJournalEntry_(ss, actor, payload) {
   requireWrite_(actor);
   const now = new Date().toISOString();
-  const id = payload.id ? String(payload.id) : 'jrn_' + Utilities.getUuid().slice(0, 8);
+  const existing = payload.id
+    ? readTable_(ss, 'management_journal').find(function (j) { return j.id === String(payload.id); })
+    : null;
+  const id = existing ? existing.id : 'jrn_' + Utilities.getUuid().slice(0, 8);
   const row = {
     id: id,
     date: String(payload.date || now.slice(0, 10)),
@@ -1007,12 +1167,12 @@ function handleSaveJournalEntry_(ss, actor, payload) {
     milestoneTag: String(payload.milestoneTag || ''),
     pinned: Boolean(payload.pinned),
     color: String(payload.color || 'white'),
-    createdBy: String(payload.createdBy || actor.id),
-    createdAt: String(payload.createdAt || now),
+    createdBy: existing ? String(existing.createdBy) : actor.id,
+    createdAt: existing ? String(existing.createdAt) : now,
     updatedAt: now,
   };
   upsertRowById_(ss, 'management_journal', id, row);
-  return Object.assign({}, payload, { id: id, createdAt: row.createdAt, updatedAt: now });
+  return Object.assign({}, payload, { id: id, createdBy: row.createdBy, createdAt: row.createdAt, updatedAt: now });
 }
 
 function handleDeleteJournalEntry_(ss, actor, payload) {
@@ -1133,46 +1293,64 @@ function handleGetPendingPush_(ss, actor) {
   });
 }
 
-function runReminderDispatcher() {
-  const ss = getDb_();
-  const now = new Date();
-  const windowEnd = new Date(now.getTime() + 15 * 60000).toISOString();
-  const nowIso = now.toISOString();
+function runReminderDispatcher(nowOverride) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) return { skipped: true };
+  try {
+    const ss = getDb_();
+    const now = nowOverride instanceof Date ? nowOverride : new Date();
+    const nowMs = now.getTime();
+    const nowIso = now.toISOString();
+    const windowEndMs = nowMs + 15 * 60000;
+    const lookbackMs = nowMs - 24 * 3600000;
+    let calendarSent = 0;
+    let tasksSent = 0;
 
-  // Calendar reminders
-  readTable_(ss, 'calendar_events').forEach(function (ev) {
-    if (ev.remindedAt || !ev.startAt) return;
-    if (ev.startAt <= windowEnd && ev.startAt >= nowIso.slice(0, 10)) {
-      const visibleTo = parseJson_(ev.visibleToJson, ['ALL']);
-      const targets = visibleTo.indexOf('ALL') !== -1 ? null : visibleTo;
-      notifyTeam_(ss, '', targets, {
-        type: 'calendar_event',
-        title: 'Yaklaşan Takvim: ' + ev.title,
-        body: ev.startAt.replace('T', ' ') + (ev.description ? ' — ' + ev.description.slice(0, 80) : ''),
-        linkPath: '/calendar',
-        sendEmail: toBool_(ev.notifyEmail),
-      });
-      updateRowById_(ss, 'calendar_events', ev.id, { remindedAt: nowIso });
-    }
-  });
-
-  // Task reminders
-  readTable_(ss, 'tasks').forEach(function (t) {
-    if (toBool_(t.completed) || t.remindedAt || !t.dueAt) return;
-    if (t.dueAt <= windowEnd) {
-      const targets = parseJson_(t.notifyUsersJson, t.assignedTo ? [t.assignedTo] : []);
-      if (targets.length > 0) {
+    // Calendar reminders (Istanbul UTC+3 aware comparison for naive datetime-local values)
+    readTable_(ss, 'calendar_events').forEach(function (ev) {
+      if (ev.remindedAt || !ev.startAt) return;
+      const startMs = parseScheduleEpochMs_(ev.startAt);
+      if (isNaN(startMs)) return;
+      if (startMs <= windowEndMs && startMs >= lookbackMs) {
+        const visibleTo = parseJson_(ev.visibleToJson, ['ALL']);
+        const targets = visibleTo.indexOf('ALL') !== -1 ? null : visibleTo;
         notifyTeam_(ss, '', targets, {
-          type: 'task_reminder',
-          title: 'Görev Hatırlatma: ' + t.title,
-          body: 'Zamanı geldi (' + t.dueAt.replace('T', ' ') + ')',
-          linkPath: '/customer/' + t.customerId,
-          sendEmail: true,
+          type: 'calendar_event',
+          title: 'Yaklaşan Takvim: ' + ev.title,
+          body: formatScheduleLabel_(ev.startAt) + (ev.description ? ' — ' + String(ev.description).slice(0, 80) : ''),
+          linkPath: '/calendar',
+          sendEmail: toBool_(ev.notifyEmail),
         });
+        updateRowById_(ss, 'calendar_events', ev.id, { remindedAt: nowIso });
+        calendarSent++;
       }
-      updateRowById_(ss, 'tasks', t.id, { remindedAt: nowIso });
-    }
-  });
+    });
+
+    // Task reminders (Istanbul UTC+3 aware comparison)
+    readTable_(ss, 'tasks').forEach(function (t) {
+      if (toBool_(t.completed) || t.remindedAt || !t.dueAt) return;
+      const dueMs = parseScheduleEpochMs_(t.dueAt);
+      if (isNaN(dueMs)) return;
+      if (dueMs <= windowEndMs && dueMs >= lookbackMs) {
+        const targets = parseJson_(t.notifyUsersJson, t.assignedTo ? [t.assignedTo] : []);
+        if (targets.length > 0) {
+          notifyTeam_(ss, '', targets, {
+            type: 'task_reminder',
+            title: 'Görev Hatırlatma: ' + t.title,
+            body: 'Zamanı geldi (' + formatScheduleLabel_(t.dueAt) + ')',
+            linkPath: '/customer/' + t.customerId,
+            sendEmail: true,
+          });
+        }
+        updateRowById_(ss, 'tasks', t.id, { remindedAt: nowIso });
+        tasksSent++;
+      }
+    });
+
+    return { calendarSent: calendarSent, tasksSent: tasksSent };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function runNightlyBackup() {
@@ -1233,6 +1411,7 @@ function notifyTeam_(ss, excludeUserId, targetUserIds, opts) {
 
   const now = new Date().toISOString();
   const subs = readTable_(ss, 'push_subscriptions');
+  const staleSubIds = [];
 
   recipients.forEach(function (u) {
     appendRow_(ss, 'notifications', {
@@ -1250,9 +1429,12 @@ function notifyTeam_(ss, excludeUserId, targetUserIds, opts) {
     const userSubs = subs.filter(function (s) { return s.userId === u.id; });
     userSubs.forEach(function (s) {
       try {
-        sendWebPushTickle_(s.endpoint);
+        const res = sendWebPushTickle_(s.endpoint);
+        if (res && res.stale) {
+          staleSubIds.push(s.id);
+        }
       } catch (e) {
-        // Stale push subscription cleanup on 404/410 handled inside sendWebPushTickle_
+        // Transient network errors do not delete active subscriptions
       }
     });
 
@@ -1266,6 +1448,10 @@ function notifyTeam_(ss, excludeUserId, targetUserIds, opts) {
       } catch (e) {}
     }
   });
+
+  staleSubIds.forEach(function (subId) {
+    deleteRowByField_(ss, 'push_subscriptions', 'id', subId);
+  });
 }
 
 function sendWebPushTickle_(endpoint) {
@@ -1273,15 +1459,15 @@ function sendWebPushTickle_(endpoint) {
   const pubKey = props.getProperty('VAPID_PUBLIC_KEY');
   const privKey = props.getProperty('VAPID_PRIVATE_KEY');
   const subject = props.getProperty('VAPID_SUBJECT') || 'mailto:export@kadnargroup.com';
-  if (!pubKey || !privKey || !endpoint) return;
+  if (!pubKey || !privKey || !endpoint) return { ok: false, status: 0, stale: false };
 
-  const match = endpoint.match(/^(https:\/\/[^/]+)/);
-  if (!match) return;
+  const match = String(endpoint).match(/^(https:\/\/[^/]+)/);
+  if (!match) return { ok: false, status: 0, stale: false };
   const aud = match[1];
   const exp = Math.floor(Date.now() / 1000) + 12 * 3600;
   const jwt = signVapidJwt_(aud, exp, subject, privKey);
 
-  UrlFetchApp.fetch(endpoint, {
+  const res = UrlFetchApp.fetch(endpoint, {
     method: 'post',
     muteHttpExceptions: true,
     headers: {
@@ -1290,6 +1476,12 @@ function sendWebPushTickle_(endpoint) {
       Authorization: 'vapid t=' + jwt + ', k=' + pubKey,
     },
   });
+  const code = res.getResponseCode();
+  return {
+    ok: code >= 200 && code < 300,
+    status: code,
+    stale: code === 404 || code === 410,
+  };
 }
 
 // NIST P-256 constants (BigInt supported in Apps Script V8 runtime)
@@ -1351,8 +1543,9 @@ function bigTo32Signed_(v) {
 }
 
 function random32Signed_() {
-  const seed = Utilities.getUuid() + ':' + Date.now() + ':' + Math.random();
-  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, seed);
+  _entropyCounter++;
+  const seed = Utilities.getUuid() + ':' + Utilities.getUuid() + ':' + Date.now() + ':' + _entropyCounter;
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, seed, Utilities.Charset.UTF_8);
 }
 
 function generateVapidKeys_() {
@@ -1370,14 +1563,27 @@ function signVapidJwt_(aud, exp, sub, privKeyB64Url) {
   const header = Utilities.base64EncodeWebSafe(JSON.stringify({ typ: 'JWT', alg: 'ES256' })).replace(/=+$/, '');
   const body = Utilities.base64EncodeWebSafe(JSON.stringify({ aud: aud, exp: exp, sub: sub })).replace(/=+$/, '');
   const signingInput = header + '.' + body;
-  const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, signingInput);
+  const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, signingInput, Utilities.Charset.UTF_8);
   const z = bytesToBig_(digest);
   const d = bytesToBig_(Utilities.base64DecodeWebSafe(privKeyB64Url));
-  const k = p256Mod_(bytesToBig_(random32Signed_()), P256_N - 1n) + 1n;
-  const pt = p256Mul_(k);
-  const r = p256Mod_(pt[0], P256_N);
-  let s = p256Mod_(p256Inv_(k, P256_N) * (z + r * d), P256_N);
-  if (s > (P256_N >> 1n)) s = P256_N - s;
+
+  let r = 0n;
+  let s = 0n;
+  for (let attempt = 0; attempt < 16; attempt++) {
+    // Mix CSPRNG UUIDs + private key + signing input to derive a hedged, unpredictable ECDSA nonce
+    const nonceMaterial = privKeyB64Url + ':' + signingInput + ':' + bytesToHex_(random32Signed_()) + ':' + attempt;
+    const nonceHash = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, nonceMaterial, Utilities.Charset.UTF_8);
+    const k = p256Mod_(bytesToBig_(nonceHash), P256_N - 1n) + 1n;
+    const pt = p256Mul_(k);
+    if (!pt) continue;
+    r = p256Mod_(pt[0], P256_N);
+    if (r === 0n) continue;
+    s = p256Mod_(p256Inv_(k, P256_N) * (z + r * d), P256_N);
+    if (s === 0n) continue;
+    if (s > (P256_N >> 1n)) s = P256_N - s;
+    break;
+  }
+  if (r === 0n || s === 0n) throw new Error('VAPID imza oluşturulamadı.');
   const sig = bigTo32Signed_(r).concat(bigTo32Signed_(s));
   return signingInput + '.' + Utilities.base64EncodeWebSafe(sig).replace(/=+$/, '');
 }
@@ -1424,7 +1630,9 @@ function readTable_(ss, name) {
 function appendRow_(ss, name, obj) {
   const sh = ss.getSheetByName(name);
   const headers = SHEET_SCHEMAS[name];
-  sh.appendRow(headers.map(function (h) { return obj[h] !== undefined ? obj[h] : ''; }));
+  sh.appendRow(headers.map(function (h) {
+    return sanitizeSheetCell_(obj[h] !== undefined ? obj[h] : '');
+  }));
 }
 
 function updateRowById_(ss, name, id, updates) {
@@ -1435,7 +1643,8 @@ function updateRowById_(ss, name, id, updates) {
   for (let i = 1; i < data.length; i++) {
     if (String(data[i][idIdx]) === String(id)) {
       const next = headers.map(function (h, col) {
-        return updates[h] !== undefined ? updates[h] : data[i][col];
+        const val = updates[h] !== undefined ? updates[h] : data[i][col];
+        return sanitizeSheetCell_(val);
       });
       sh.getRange(i + 1, 1, 1, headers.length).setValues([next]);
       return true;
@@ -1464,15 +1673,16 @@ function deleteRowByField_(ss, name, field, value) {
 
 function setMeta_(ss, key, value) {
   const now = new Date().toISOString();
+  const safeVal = sanitizeSheetCell_(value);
   const rows = readTable_(ss, 'app_meta');
   const sh = ss.getSheetByName('app_meta');
   for (let i = 0; i < rows.length; i++) {
     if (rows[i].key === key) {
-      sh.getRange(i + 2, 1, 1, 3).setValues([[key, value, now]]);
+      sh.getRange(i + 2, 1, 1, 3).setValues([[sanitizeSheetCell_(key), safeVal, now]]);
       return;
     }
   }
-  sh.appendRow([key, value, now]);
+  sh.appendRow([sanitizeSheetCell_(key), safeVal, now]);
 }
 
 function logActivity_(ss, customerId, actorId, action, detail) {
@@ -1511,17 +1721,115 @@ function requireWrite_(actor) {
   }
 }
 
-function hashPassword_(pwd, salt) {
-  return sha256Hex_(salt + ':kcrm:' + pwd);
+function hashPassword_(pwd, salt, iterations) {
+  const rounds = iterations || PASSWORD_HASH_ITERATIONS;
+  let acc = sha256Hex_(salt + ':kcrm:' + pwd);
+  for (let i = 1; i < rounds; i++) {
+    acc = sha256Hex_(acc + ':' + salt + ':' + pwd);
+  }
+  return 'v2$' + rounds + '$' + acc;
+}
+
+function verifyPassword_(pwd, salt, storedHash) {
+  const target = String(storedHash || '');
+  if (!target) return false;
+  if (target.indexOf('v2$') === 0) {
+    const parts = target.split('$');
+    const rounds = Number(parts[1] || PASSWORD_HASH_ITERATIONS);
+    if (!Number.isFinite(rounds) || rounds < 1 || rounds > 50000) return false;
+    const computed = hashPassword_(pwd, salt, rounds);
+    return constantTimeEquals_(computed, target);
+  }
+  // Legacy single-round SHA-256 verification (upgraded automatically on login)
+  return constantTimeEquals_(sha256Hex_(salt + ':kcrm:' + pwd), target);
+}
+
+function constantTimeEquals_(a, b) {
+  const sa = String(a);
+  const sb = String(b);
+  if (sa.length !== sb.length) return false;
+  let diff = 0;
+  for (let i = 0; i < sa.length; i++) {
+    diff |= sa.charCodeAt(i) ^ sb.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+function bytesToHex_(bytes) {
+  return bytes.map(function (b) { return ('0' + ((b + 256) % 256).toString(16)).slice(-2); }).join('');
 }
 
 function sha256Hex_(text) {
   const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, text, Utilities.Charset.UTF_8);
-  return bytes.map(function (b) { return ('0' + ((b + 256) % 256).toString(16)).slice(-2); }).join('');
+  return bytesToHex_(bytes);
 }
 
 function randomHex_(len) {
-  return sha256Hex_(Utilities.getUuid() + ':' + Date.now() + ':' + Math.random()).slice(0, len * 2);
+  let out = '';
+  while (out.length < len * 2) {
+    out += bytesToHex_(random32Signed_());
+  }
+  return out.slice(0, len * 2);
+}
+
+/**
+ * Neutralizes spreadsheet formula injection (=, +, -, @, tab, CR) on untrusted strings.
+ * Google Sheets strips a single leading apostrophe on read while storing the cell strictly as text.
+ */
+function sanitizeSheetCell_(val) {
+  if (typeof val !== 'string' || val.length === 0) return val;
+  if (/^[\s\t\r]*[=+\-@]/.test(val) || val.charAt(0) === '\t' || val.charAt(0) === '\r') {
+    return "'" + val;
+  }
+  return val;
+}
+
+function validateUploadType_(fileName, mimeType) {
+  const parts = String(fileName || '').toLowerCase().split('.');
+  const ext = parts.length > 1 ? parts[parts.length - 1] : '';
+  if (!ext || ALLOWED_UPLOAD_EXTENSIONS.indexOf(ext) === -1) {
+    throw new Error('İzin verilmeyen dosya uzantısı (.' + (ext || '?') + '). İzin verilenler: PDF, DWG, DXF, PNG, JPG, WEBP, XLSX, CSV, DOC, DOCX, ZIP.');
+  }
+  const normalizedMime = String(mimeType || 'application/octet-stream').toLowerCase().split(';')[0].trim();
+  if (BLOCKED_UPLOAD_MIME_TYPES.indexOf(normalizedMime) !== -1) {
+    throw new Error('Güvenlik nedeniyle bu dosya türüne (' + normalizedMime + ') izin verilmez.');
+  }
+  if (normalizedMime && ALLOWED_UPLOAD_MIME_TYPES.indexOf(normalizedMime) === -1) {
+    throw new Error('Desteklenmeyen dosya biçimi (' + normalizedMime + ').');
+  }
+}
+
+/**
+ * Parses both timezone-aware ISO strings and naive `datetime-local` values (interpreted in Europe/Istanbul UTC+3)
+ * into UTC epoch milliseconds so reminder windows never drift by 3 hours.
+ */
+function parseScheduleEpochMs_(rawValue) {
+  if (rawValue instanceof Date) return rawValue.getTime();
+  const s = String(rawValue || '').trim();
+  if (!s) return NaN;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    return Date.parse(s + 'T09:00:00' + APP_UTC_OFFSET);
+  }
+  if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?$/.test(s)) {
+    const isoLocal = s.replace(' ', 'T');
+    const withSeconds = isoLocal.length === 16 ? isoLocal + ':00' : isoLocal;
+    return Date.parse(withSeconds + APP_UTC_OFFSET);
+  }
+  return Date.parse(s);
+}
+
+function normalizeScheduleString_(rawValue) {
+  if (rawValue instanceof Date) {
+    return Utilities.formatDate(rawValue, APP_TIMEZONE, "yyyy-MM-dd'T'HH:mm");
+  }
+  return String(rawValue || '');
+}
+
+function formatScheduleLabel_(rawValue) {
+  if (rawValue instanceof Date) {
+    return Utilities.formatDate(rawValue, APP_TIMEZONE, 'yyyy-MM-dd HH:mm');
+  }
+  return String(rawValue || '').replace('T', ' ').slice(0, 16);
 }
 
 function normalizePhone_(phone) {
