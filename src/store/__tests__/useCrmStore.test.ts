@@ -389,6 +389,48 @@ describe('useCrmStore v1.3.3 safety & sync invariants', () => {
           createdAt: '2026-12-21T00:00:00Z',
         },
       ],
+      notifications: [
+        {
+          id: 'ntf_cus1_root',
+          recipientUserId: 'usr_a',
+          type: 'stage_change',
+          title: 'Aşama',
+          body: 'Detay',
+          linkPath: '/customer/cus_1',
+          read: false,
+          createdAt: '2026-12-21T00:00:00Z',
+        },
+        {
+          id: 'ntf_cus1_chat',
+          recipientUserId: 'usr_a',
+          type: 'chat_message',
+          title: 'Mesaj',
+          body: 'Detay',
+          linkPath: '/customer/cus_1?chat=1',
+          read: false,
+          createdAt: '2026-12-21T00:00:00Z',
+        },
+        {
+          id: 'ntf_cus10_prefix',
+          recipientUserId: 'usr_a',
+          type: 'stage_change',
+          title: 'Başka Müşteri',
+          body: 'Detay',
+          linkPath: '/customer/cus_10',
+          read: false,
+          createdAt: '2026-12-21T00:00:00Z',
+        },
+        {
+          id: 'ntf_tasks',
+          recipientUserId: 'usr_a',
+          type: 'task_assigned',
+          title: 'Genel Görev',
+          body: 'Detay',
+          linkPath: '/tasks',
+          read: false,
+          createdAt: '2026-12-21T00:00:00Z',
+        },
+      ],
     });
 
     await useCrmStore.getState().deleteCustomer('cus_1');
@@ -396,6 +438,10 @@ describe('useCrmStore v1.3.3 safety & sync invariants', () => {
     expect(useCrmStore.getState().workspaceItems.map((w) => w.id)).toEqual(['wrk_other']);
     expect(useCrmStore.getState().tasks).toHaveLength(0);
     expect(useCrmStore.getState().customerMessages).toHaveLength(0);
+    expect(useCrmStore.getState().notifications.map((n) => n.id)).toEqual([
+      'ntf_cus10_prefix',
+      'ntf_tasks',
+    ]);
   });
 
   it('P2-c & P3-a: version metadata, changelog entries and sw.js HTML network-first stay in sync', () => {

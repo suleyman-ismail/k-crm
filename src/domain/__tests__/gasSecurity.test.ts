@@ -1019,6 +1019,23 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
       action: 'login',
       payload: { username: 'boss', password: 'BossStrong#2026' },
     }).data as { token: string };
+    // Second user so notifyTeam_ creates notifications for target & keeper
+    const salesUser = callDoPost(ctx, {
+      action: 'createUser',
+      token: login.token,
+      payload: {
+        username: 'satis_del',
+        password: 'SalesStrong#2026',
+        fullName: 'Satış Del',
+        email: 'sdel@kadnargroup.com',
+        role: 'SALES',
+        canViewCosts: false,
+      },
+    }).data as { id: string };
+    const salesLogin = callDoPost(ctx, {
+      action: 'login',
+      payload: { username: 'satis_del', password: 'SalesStrong#2026' },
+    }).data as { token: string };
 
     const target = callDoPost(ctx, {
       action: 'createCustomer',
@@ -1065,7 +1082,22 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
     callDoPost(ctx, {
       action: 'saveTask',
       token: login.token,
-      payload: { customerId: target.id, title: 'Müşteri görevi', dueAt: '2026-12-23T10:00' },
+      payload: {
+        customerId: target.id,
+        title: 'Müşteri görevi',
+        dueAt: '2026-12-23T10:00',
+        assignedTo: salesUser.id,
+      },
+    });
+    callDoPost(ctx, {
+      action: 'saveTask',
+      token: login.token,
+      payload: {
+        customerId: '',
+        title: 'Genel görev',
+        dueAt: '2026-12-24T10:00',
+        assignedTo: salesUser.id,
+      },
     });
     callDoPost(ctx, {
       action: 'saveCalendarEvent',
@@ -1078,6 +1110,20 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
         endAt: '2026-12-23T11:00',
       },
     });
+
+    const preSalesBoot = callDoPost(ctx, { action: 'bootstrap', token: salesLogin.token }).data as {
+      version: number;
+      domainVersions: Record<string, number>;
+      roleKey: string;
+      notifications: Array<{ linkPath: string }>;
+    };
+    expect(
+      preSalesBoot.notifications.some((n) => n.linkPath.startsWith(`/customer/${target.id}`)),
+    ).toBe(true);
+    expect(
+      preSalesBoot.notifications.some((n) => n.linkPath === `/customer/${keeper.id}`),
+    ).toBe(true);
+    expect(preSalesBoot.notifications.some((n) => n.linkPath === '/tasks')).toBe(true);
 
     const delRes = callDoPost(ctx, {
       action: 'deleteCustomer',
@@ -1105,8 +1151,31 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
     expect(boot.pricingItems).toHaveLength(0);
     expect(boot.logisticsPayments).toHaveLength(0);
     expect(boot.customerMessages).toHaveLength(0);
-    expect(boot.tasks).toHaveLength(0);
+    expect(boot.tasks.every((t) => t.customerId !== target.id)).toBe(true);
     expect(boot.calendarEvents).toHaveLength(0);
     expect(boot.activityLogs.every((a) => a.customerId === keeper.id)).toBe(true);
+
+    // Delta bootstrap for sales user must include refreshed notifications with target removed and keeper/tasks intact
+    const deltaSalesBoot = callDoPost(ctx, {
+      action: 'bootstrap',
+      token: salesLogin.token,
+      payload: {
+        clientVersion: preSalesBoot.version,
+        clientDomains: preSalesBoot.domainVersions,
+        clientRoleKey: preSalesBoot.roleKey,
+      },
+    }).data as {
+      unchanged: boolean;
+      notifications?: Array<{ linkPath: string }>;
+    };
+    expect(deltaSalesBoot.unchanged).toBe(false);
+    expect(deltaSalesBoot.notifications).toBeDefined();
+    expect(
+      deltaSalesBoot.notifications?.some((n) => n.linkPath.startsWith(`/customer/${target.id}`)),
+    ).toBe(false);
+    expect(
+      deltaSalesBoot.notifications?.some((n) => n.linkPath === `/customer/${keeper.id}`),
+    ).toBe(true);
+    expect(deltaSalesBoot.notifications?.some((n) => n.linkPath === '/tasks')).toBe(true);
   });
 });

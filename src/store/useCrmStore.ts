@@ -19,7 +19,12 @@ import type {
   UserRole,
   WorkspaceItem,
 } from '@/types/crm';
-import { crmApi, getConfiguredApiUrl, getStoredToken } from '@/data/apiClient';
+import {
+  crmApi,
+  getConfiguredApiUrl,
+  getStoredToken,
+  isCustomerNotificationLink,
+} from '@/data/apiClient';
 import { deleteLocalFileBlob } from '@/data/fileStore';
 import { getStageDef } from '@/domain/constants';
 import { buildFollowUpDueDate } from '@/domain/stages';
@@ -1111,6 +1116,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
         tasks: s.tasks.filter((t) => t.customerId !== id),
         calendarEvents: s.calendarEvents.filter((e) => e.customerId !== id),
         activityLogs: s.activityLogs.filter((a) => a.customerId !== id),
+        notifications: s.notifications.filter((n) => !isCustomerNotificationLink(n.linkPath, id)),
         selectedCustomerId: s.selectedCustomerId === id ? null : s.selectedCustomerId,
       }));
       get().pushToast('info', 'Müşteri ve bağlı kayıtları silindi.');

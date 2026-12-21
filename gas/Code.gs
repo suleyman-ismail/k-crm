@@ -67,6 +67,7 @@ const ACTION_AFFECTED_DOMAINS = {
     'tasks',
     'calendarEvents',
     'activityLogs',
+    'notifications',
   ],
   saveWorkspaceItem: ['workspaceItems'],
   deleteWorkspaceItem: ['workspaceItems', 'itemComments'],
@@ -1116,6 +1117,7 @@ function handleDeleteCustomer_(ss, actor, payload) {
   for (let i = 0; i < childTables.length; i++) {
     deleteRowByField_(ss, childTables[i], 'customerId', customerId);
   }
+  deleteNotificationsForCustomer_(ss, customerId);
   return { deleted: true, id: customerId };
 }
 
@@ -2091,6 +2093,28 @@ function deleteRowByField_(ss, name, field, value) {
   const data = sh.getDataRange().getValues();
   for (let i = data.length - 1; i >= 1; i--) {
     if (String(data[i][idx]) === String(value)) {
+      sh.deleteRow(i + 1);
+    }
+  }
+}
+
+function isCustomerNotificationPath_(linkPath, customerId) {
+  const cid = String(customerId || '').trim();
+  if (!cid) return false;
+  const lp = String(linkPath || '');
+  const prefix = '/customer/' + cid;
+  return lp === prefix || lp.indexOf(prefix + '?') === 0 || lp.indexOf(prefix + '/') === 0;
+}
+
+function deleteNotificationsForCustomer_(ss, customerId) {
+  const sh = ss.getSheetByName('notifications');
+  const headers = SHEET_SCHEMAS.notifications;
+  if (!sh || !headers) return;
+  const idx = headers.indexOf('linkPath');
+  if (idx < 0 || sh.getLastRow() <= 1) return;
+  const data = sh.getDataRange().getValues();
+  for (let i = data.length - 1; i >= 1; i--) {
+    if (isCustomerNotificationPath_(data[i][idx], customerId)) {
       sh.deleteRow(i + 1);
     }
   }

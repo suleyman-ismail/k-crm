@@ -33,6 +33,13 @@ const LS_API_URL = 'kcrm_api_url';
 const LS_TOKEN = 'kcrm_session_token';
 const LS_LOCAL_DB = 'kcrm_local_db_v1';
 
+export function isCustomerNotificationLink(linkPath: string, customerId: string): boolean {
+  const cid = customerId.trim();
+  if (!cid) return false;
+  const prefix = `/customer/${cid}`;
+  return linkPath === prefix || linkPath.startsWith(`${prefix}?`) || linkPath.startsWith(`${prefix}/`);
+}
+
 interface LocalUserRecord extends UserProfile {
   passwordHash: string;
   salt: string;
@@ -637,6 +644,7 @@ export const crmApi = {
     db.tasks = db.tasks.filter((t) => t.customerId !== id);
     db.calendarEvents = db.calendarEvents.filter((e) => e.customerId !== id);
     db.activityLogs = db.activityLogs.filter((a) => a.customerId !== id);
+    db.notifications = db.notifications.filter((n) => !isCustomerNotificationLink(n.linkPath, id));
     writeLocalDb(db);
   },
 

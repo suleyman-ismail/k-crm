@@ -56,7 +56,7 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     releasedAt: '2026-12-21',
     title: 'K CRM v1.3.4 — Tam Müşteri Temizliği, LRU Dosya Önbelleği & Akıllı Menü Yönü',
     highlights: [
-      'Müşteri silindiğinde bağlı not, belge, yorum, fiyat, lojistik, mesaj, görev, takvim ve aktivite kayıtları da Google Sheets ve cihaz önbelleğinden otomatik temizlenir',
+      'Müşteri silindiğinde bağlı not, belge, yorum, fiyat, lojistik, mesaj, görev, takvim, aktivite ve bildirim kayıtları da Google Sheets ve cihaz önbelleğinden otomatik temizlenir',
       'DWG ve PDF cihaz önbelleği gerçek LRU sırasına geçirildi: 40 dosya sınırında en uzun süredir açılmayan dosyalar temizlenir, sık kullanılan çizimler hep hazır kalır',
       'Uzun listelerde ekranın altındaki müşterilerin durum etiketi menüsü alt menüye taşmadan otomatik yukarı açılır',
     ],

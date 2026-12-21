@@ -102,6 +102,7 @@ async function pruneOldBlobs(db: IDBDatabase): Promise<void> {
       }
       tx.oncomplete = () => resolve();
       tx.onerror = () => resolve();
+      tx.onabort = () => resolve();
     });
   } catch {
     // Non-fatal cleanup
@@ -130,6 +131,7 @@ export async function saveLocalFileBlob(
       tx.objectStore(FILE_STORE_NAME).put(record);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error ?? new Error('Dosya kaydı iptal edildi'));
     });
     await pruneOldBlobs(db);
   } catch {
@@ -143,22 +145,31 @@ export async function getLocalFileBlob(id: string): Promise<StoredFileBlob | nul
     return await new Promise<StoredFileBlob | null>((resolve) => {
       const tx = db.transaction(FILE_STORE_NAME, 'readwrite');
       const store = tx.objectStore(FILE_STORE_NAME);
+      let found: StoredFileBlob | null = null;
       const req = store.get(id);
       req.onsuccess = () => {
         const res = req.result as StoredFileBlob | undefined;
         if (!res || !res.buffer) {
-          resolve(null);
+          found = null;
           return;
         }
         const updated: StoredFileBlob = { ...res, lastAccessedAt: Date.now() };
+        found = updated;
         try {
-          store.put(updated);
+          const putReq = store.put(updated);
+          putReq.onerror = () => {
+            // Non-fatal LRU touch error; keep resolved blob in memory
+          };
         } catch {
-          // Ignore LRU touch error
+          // Non-fatal LRU touch error; keep resolved blob in memory
         }
-        resolve(updated);
       };
-      req.onerror = () => resolve(null);
+      req.onerror = () => {
+        found = null;
+      };
+      tx.oncomplete = () => resolve(found);
+      tx.onerror = () => resolve(found);
+      tx.onabort = () => resolve(found);
     });
   } catch {
     return null;
@@ -173,6 +184,7 @@ export async function deleteLocalFileBlob(id: string): Promise<void> {
       tx.objectStore(FILE_STORE_NAME).delete(id);
       tx.oncomplete = () => resolve();
       tx.onerror = () => resolve();
+      tx.onabort = () => resolve();
     });
   } catch {
     // Ignore cleanup errors
@@ -187,6 +199,7 @@ export async function clearAllLocalFileBlobs(): Promise<void> {
       tx.objectStore(FILE_STORE_NAME).clear();
       tx.oncomplete = () => resolve();
       tx.onerror = () => resolve();
+      tx.onabort = () => resolve();
     });
   } catch {
     // Ignore cleanup errors
