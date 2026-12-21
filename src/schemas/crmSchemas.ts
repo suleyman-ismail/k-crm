@@ -197,3 +197,52 @@ export const journalEntryInputSchema = z.object({
   pinned: z.boolean().default(false),
   color: cardColorSchema.default('white'),
 });
+
+const EMAIL_LIST_REGEX = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]{2,}$/;
+
+function validateEmailListField(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return true;
+  if (/[\r\n]/.test(trimmed)) return false;
+  const parts = trimmed
+    .split(/[,;]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (parts.length > 5) return false;
+  return parts.every((addr) => EMAIL_LIST_REGEX.test(addr) && addr.length <= 160);
+}
+
+export const sendCustomerEmailInputSchema = z.object({
+  customerId: z.string().min(1, 'Müşteri kimliği gereklidir'),
+  to: z
+    .string()
+    .trim()
+    .min(3, 'Alıcı e-posta adresi gereklidir')
+    .refine(validateEmailListField, 'Geçerli bir veya birden fazla e-posta adresi girin (en fazla 5)'),
+  cc: z
+    .string()
+    .trim()
+    .default('')
+    .refine(validateEmailListField, 'CC alanında geçerli e-posta adresleri girin (en fazla 5)'),
+  from: z.string().trim().max(160).optional(),
+  senderName: z.string().trim().max(80).optional(),
+  replyTo: z
+    .string()
+    .trim()
+    .max(160)
+    .optional()
+    .refine((v) => !v || validateEmailListField(v), 'Geçerli bir yanıt adresi girin'),
+  subject: z
+    .string()
+    .trim()
+    .min(1, 'E-posta konusu gereklidir')
+    .max(200, 'E-posta konusu en fazla 200 karakter olabilir'),
+  body: z
+    .string()
+    .trim()
+    .min(1, 'E-posta metni boş olamaz')
+    .max(15000, 'E-posta metni en fazla 15.000 karakter olabilir'),
+  workspaceItemIds: z.array(z.string().min(1)).max(10).default([]),
+  saveLocalAttachmentsToDrive: z.boolean().default(true),
+  logAsNote: z.boolean().default(true),
+});

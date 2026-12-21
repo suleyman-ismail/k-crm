@@ -24,6 +24,7 @@ interface GasHarness {
   props: Map<string, string>;
   cache: Map<string, string>;
   pushFetchCalls: Array<{ url: string; headers: Record<string, string> }>;
+  gmailSendCalls: Array<{ to: string; subject: string; body: string; opts: Record<string, unknown> }>;
   setPushResponseCode(code: number): void;
   source: string;
 }
@@ -36,6 +37,7 @@ function createGasHarness(): GasHarness {
   const props = new Map<string, string>();
   const cache = new Map<string, string>();
   const pushFetchCalls: Array<{ url: string; headers: Record<string, string> }> = [];
+  const gmailSendCalls: Array<{ to: string; subject: string; body: string; opts: Record<string, unknown> }> = [];
   let pushResponseCode = 201;
 
   // Emulate Google Sheets behavior: a single leading apostrophe marks text and is stripped on read
@@ -200,7 +202,16 @@ function createGasHarness(): GasHarness {
         return {
           getName: () => f.name,
           getMimeType: () => f.mime,
-          getBlob: () => ({ getBytes: () => f.bytes }),
+          getBlob: () => ({
+            name: f.name,
+            mime: f.mime,
+            bytes: f.bytes,
+            getBytes: () => f.bytes,
+            setName(nextName: string) {
+              this.name = nextName;
+              return this;
+            },
+          }),
         };
       },
     },
@@ -214,7 +225,19 @@ function createGasHarness(): GasHarness {
       }),
     },
     MimeType: { PLAIN_TEXT: 'text/plain' },
-    MailApp: { sendEmail: () => {} },
+    Session: {
+      getActiveUser: () => ({ getEmail: () => 'owner@gmail.com' }),
+    },
+    GmailApp: {
+      getAliases: () => ['export@kadnargroup.com', 'sales@example.org'],
+      sendEmail: (to: string, subject: string, body: string, opts: Record<string, unknown>) => {
+        gmailSendCalls.push({ to, subject, body, opts });
+      },
+    },
+    MailApp: {
+      sendEmail: () => {},
+      getRemainingDailyQuota: () => 98,
+    },
     ContentService: {
       MimeType: { JSON: 'application/json' },
       createTextOutput: (txt: string) => ({
@@ -253,7 +276,16 @@ function createGasHarness(): GasHarness {
       },
       base64Encode: (bytes: number[]) =>
         Buffer.from(bytes.map((b) => (b < 0 ? b + 256 : b))).toString('base64'),
-      newBlob: (bytes: number[], mime: string, name: string) => ({ bytes, mime, name }),
+      newBlob: (bytes: number[], mime: string, name: string) => ({
+        bytes,
+        mime,
+        name,
+        getBytes: () => bytes,
+        setName(nextName: string) {
+          this.name = nextName;
+          return this;
+        },
+      }),
       formatDate: (d: Date) => {
         // Istanbul UTC+3 formatting for tests
         const shifted = new Date(d.getTime() + 3 * 3600000);
@@ -271,6 +303,7 @@ function createGasHarness(): GasHarness {
     props,
     cache,
     pushFetchCalls,
+    gmailSendCalls,
     setPushResponseCode: (code: number) => {
       pushResponseCode = code;
     },
@@ -770,7 +803,7 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
     const pingRes = callDoPost(ctx, { action: 'ping' });
     expect(pingRes.ok).toBe(true);
     expect((pingRes.data as { pong: boolean; version: string }).pong).toBe(true);
-    expect((pingRes.data as { version: string }).version).toBe('1.3.12');
+    expect((pingRes.data as { version: string }).version).toBe('1.3.14');
 
     // Warmup trigger handler works cleanly
     const warmup = (ctx.warmupKCRM as () => { ok: boolean; rev: number })();
@@ -1462,5 +1495,164 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
     // Raw cell in Google Sheets must be apostrophe-escaped against formula injection
     const rawCompanyCell = String(sheets.get('customers')!.rows[2][1]);
     expect(rawCompanyCell.startsWith("'=")).toBe(true);
+  });
+
+  it('supports in-app customer email with kadnargroup alias, Drive+local attachments, IDOR and spoofing protection', () => {
+    const { ctx, sheets, gmailSendCalls } = createGasHarness();
+    const setupKCRM = ctx.setupKCRM as (u: string, p: string, f: string, e: string) => void;
+    setupKCRM('admin', 'AdminPass!23', 'Kadnar Admin', 'export@kadnargroup.com');
+
+    const loginRes = callDoPost(ctx, {
+      action: 'login',
+      payload: { username: 'admin', password: 'AdminPass!23' },
+    });
+    const token = (loginRes.data as { token: string }).token;
+
+    // 1) getEmailSenderInfo prioritizes @kadnargroup.com alias as defaultFrom
+    const senderInfoRes = callDoPost(ctx, { action: 'getEmailSenderInfo', token, payload: {} });
+    expect(senderInfoRes.ok).toBe(true);
+    const senderInfo = senderInfoRes.data as {
+      defaultFrom: string;
+      senders: string[];
+      remainingQuota: number;
+    };
+    expect(senderInfo.defaultFrom).toBe('export@kadnargroup.com');
+    expect(senderInfo.senders[0]).toBe('export@kadnargroup.com');
+    expect(senderInfo.remainingQuota).toBe(98);
+
+    // Create two customers and upload a PDF to customer A
+    const custA = callDoPost(ctx, {
+      action: 'createCustomer',
+      token,
+      payload: {
+        companyName: 'Alpha Export',
+        contactName: 'Anna',
+        phone: '+49 170 1111111',
+        email: 'anna@alpha.de',
+        country: 'Almanya',
+      },
+    }).data as { id: string };
+    const custB = callDoPost(ctx, {
+      action: 'createCustomer',
+      token,
+      payload: {
+        companyName: 'Beta Corp',
+        contactName: 'Bob',
+        phone: '+33 600 222222',
+        email: 'bob@beta.fr',
+        country: 'Fransa',
+      },
+    }).data as { id: string };
+
+    const pdfB64 = Buffer.from('%PDF-1.4 offer').toString('base64');
+    const uploadedDoc = callDoPost(ctx, {
+      action: 'uploadWorkspaceFile',
+      token,
+      payload: {
+        customerId: custA.id,
+        bucket: 'our_doc',
+        title: 'Offer_A.pdf',
+        fileName: 'Offer_A.pdf',
+        mimeType: 'application/pdf',
+        base64Data: pdfB64,
+      },
+    }).data as { id: string };
+
+    // 2) Send email with Drive file + local attachment via @kadnargroup.com alias
+    const sendRes = callDoPost(ctx, {
+      action: 'sendCustomerEmail',
+      token,
+      payload: {
+        customerId: custA.id,
+        to: 'anna@alpha.de',
+        cc: 'team@kadnargroup.com',
+        from: 'export@kadnargroup.com',
+        subject: 'Kadnar Group Offer',
+        body: 'Please find the attached offer and catalog.',
+        workspaceItemIds: [uploadedDoc.id],
+        localAttachments: [
+          {
+            fileName: 'Catalog_2026.pdf',
+            mimeType: 'application/pdf',
+            base64Data: pdfB64,
+          },
+        ],
+        saveLocalAttachmentsToDrive: true,
+        logAsNote: true,
+      },
+    });
+    expect(sendRes.ok).toBe(true);
+    expect(gmailSendCalls.length).toBe(1);
+    expect(gmailSendCalls[0].to).toBe('anna@alpha.de');
+    expect(gmailSendCalls[0].opts.from).toBe('export@kadnargroup.com');
+    expect(gmailSendCalls[0].opts.cc).toBe('team@kadnargroup.com');
+    expect((gmailSendCalls[0].opts.attachments as unknown[]).length).toBe(2);
+
+    const sendData = sendRes.data as { attachmentNames: string[]; savedItems: unknown[] };
+    expect(sendData.attachmentNames).toEqual(['Offer_A.pdf', 'Catalog_2026.pdf']);
+    expect(sendData.savedItems.length).toBe(2); // 1 saved Drive doc + 1 email note
+    expect(sheets.get('activity_logs')!.rows.some((r) => r[3] === 'E-posta Gönderildi')).toBe(true);
+
+    // 3) IDOR check: customer B cannot attach customer A's Drive file
+    const idorRes = callDoPost(ctx, {
+      action: 'sendCustomerEmail',
+      token,
+      payload: {
+        customerId: custB.id,
+        to: 'bob@beta.fr',
+        subject: 'Test',
+        body: 'Test body',
+        workspaceItemIds: [uploadedDoc.id],
+      },
+    });
+    expect(idorRes.ok).toBe(false);
+    expect(idorRes.error).toMatch(/müşteriye ait değil/i);
+
+    // 4) Spoofing check: unauthorized 'from' alias rejected
+    const spoofRes = callDoPost(ctx, {
+      action: 'sendCustomerEmail',
+      token,
+      payload: {
+        customerId: custA.id,
+        to: 'anna@alpha.de',
+        from: 'ceo@evil-domain.com',
+        subject: 'Test',
+        body: 'Test body',
+      },
+    });
+    expect(spoofRes.ok).toBe(false);
+    expect(spoofRes.error).toMatch(/yetkili değil/i);
+
+    // 5) Header injection and dangerous local attachment (.html) rejected
+    const crlfRes = callDoPost(ctx, {
+      action: 'sendCustomerEmail',
+      token,
+      payload: {
+        customerId: custA.id,
+        to: 'anna@alpha.de\r\nBcc: evil@example.com',
+        subject: 'Test',
+        body: 'Test body',
+      },
+    });
+    expect(crlfRes.ok).toBe(false);
+
+    const htmlAttRes = callDoPost(ctx, {
+      action: 'sendCustomerEmail',
+      token,
+      payload: {
+        customerId: custA.id,
+        to: 'anna@alpha.de',
+        subject: 'Test',
+        body: 'Test body',
+        localAttachments: [
+          {
+            fileName: 'payload.html',
+            mimeType: 'text/html',
+            base64Data: Buffer.from('<script>alert(1)</script>').toString('base64'),
+          },
+        ],
+      },
+    });
+    expect(htmlAttRes.ok).toBe(false);
   });
 });

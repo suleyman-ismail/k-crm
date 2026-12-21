@@ -9,10 +9,13 @@ import type {
   CustomerTag,
   CustomerTask,
   DeltaBootstrapResponse,
+  EmailSenderInfo,
   ItemComment,
   LogisticsPayment,
   ManagementJournalEntry,
   PricingItem,
+  SendCustomerEmailInput,
+  SendCustomerEmailResult,
   SyncMetadata,
   UserProfile,
   UserRole,
@@ -1285,6 +1288,37 @@ export const crmApi = {
     db.backupStatus = status;
     writeLocalDb(db);
     return status;
+  },
+
+  async getEmailSenderInfo(): Promise<EmailSenderInfo> {
+    if (getConfiguredApiUrl()) {
+      return postGas<EmailSenderInfo>('getEmailSenderInfo', {});
+    }
+    const db = readLocalDb();
+    const actor = getLocalActor(db);
+    return {
+      senders: actor.email ? [actor.email] : ['export@kadnargroup.com'],
+      defaultFrom: actor.email || 'export@kadnargroup.com',
+      accountEmail: actor.email || 'export@kadnargroup.com',
+      remainingQuota: 100,
+      gmailAvailable: false,
+      gmailWarning:
+        'Uygulama içi e-posta gönderimi için Google Drive / Apps Script bağlantısı gereklidir.',
+      defaultSenderName: 'Kadnar Group',
+      actorEmail: actor.email || '',
+    };
+  },
+
+  async sendCustomerEmail(input: SendCustomerEmailInput): Promise<SendCustomerEmailResult> {
+    if (getConfiguredApiUrl()) {
+      return postGas<SendCustomerEmailResult>(
+        'sendCustomerEmail',
+        input as unknown as Record<string, unknown>,
+      );
+    }
+    throw new Error(
+      'Doğrudan e-posta göndermek için Google Drive / Apps Script sunucu bağlantısı gereklidir.',
+    );
   },
 
   exportLocalSnapshotJson(): string {

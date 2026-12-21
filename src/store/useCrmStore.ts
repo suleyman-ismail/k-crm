@@ -16,6 +16,8 @@ import type {
   LogisticsPayment,
   ManagementJournalEntry,
   PricingItem,
+  SendCustomerEmailInput,
+  SendCustomerEmailResult,
   SyncMetadata,
   UserProfile,
   UserRole,
@@ -199,6 +201,7 @@ interface CrmStoreState {
   ) => Promise<void>;
 
   sendCustomerMessage: (customerId: string, body: string, mentions: string[]) => Promise<void>;
+  sendCustomerEmail: (input: SendCustomerEmailInput) => Promise<SendCustomerEmailResult>;
   markCustomerMessagesRead: (customerId: string) => Promise<void>;
 
   saveTask: (
@@ -1745,6 +1748,33 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
       persistStateSnapshot(get());
       get().pushToast('success', 'Yedekleme tamamlandı.');
       return status;
+    },
+
+    sendCustomerEmail: async (input) => {
+      const result = await crmApi.sendCustomerEmail(input);
+      set((s) => {
+        const nextActivityLogs = result.activityLog
+          ? [result.activityLog, ...s.activityLogs.filter((a) => a.id !== result.activityLog!.id)]
+          : s.activityLogs;
+        const saved = result.savedItems ?? [];
+        const savedIds = new Set(saved.map((item) => item.id));
+        const nextWorkspaceItems =
+          saved.length > 0
+            ? [...saved, ...s.workspaceItems.filter((w) => !savedIds.has(w.id))]
+            : s.workspaceItems;
+        return {
+          activityLogs: nextActivityLogs,
+          workspaceItems: nextWorkspaceItems,
+        };
+      });
+      persistStateSnapshot(get());
+      triggerHaptic('success');
+      const attText =
+        result.attachmentNames.length > 0
+          ? ` (${result.attachmentNames.length} dosya ekli)`
+          : '';
+      get().pushToast('success', `E-posta gönderildi: ${result.to}${attText}`);
+      return result;
     },
   };
 });

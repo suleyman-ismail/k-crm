@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type TouchEvent as ReactTouchEvent } from 'react';
-import { Maximize2, MessageCircle, Phone, X } from 'lucide-react';
+import { Mail, Maximize2, MessageCircle, Phone, X } from 'lucide-react';
+import { CustomerEmailModal } from '@/components/ui/CustomerEmailModal/CustomerEmailModal';
 import { LossReasonModal } from '@/components/ui/LossReasonModal/LossReasonModal';
 import { QuickStageMenu } from '@/components/ui/QuickStageMenu/QuickStageMenu';
 import { getStageDef } from '@/domain/constants';
@@ -30,6 +31,7 @@ export function CustomerQuickModal({
   const [dragOffset, setDragOffset] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const [lossModalType, setLossModalType] = useState<LostCustomerStage | null>(null);
+  const [emailModalOpen, setEmailModalOpen] = useState(false);
   const dragStartYRef = useRef<number | null>(null);
   const dragOffsetRef = useRef(0);
 
@@ -62,6 +64,7 @@ export function CustomerQuickModal({
       setDragOffset(0);
       setIsDragging(false);
       setLossModalType(null);
+      setEmailModalOpen(false);
     }
   }, [open]);
 
@@ -227,6 +230,17 @@ export function CustomerQuickModal({
             ) : (
               <span className="text-[11px] font-medium text-zinc-400">Telefon kayıtlı değil</span>
             )}
+            {writable && (
+              <button
+                type="button"
+                onClick={() => setEmailModalOpen(true)}
+                aria-label="Müşteriye e-posta gönder"
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs font-bold text-zinc-800 transition active:scale-95 hover:border-[#F39211] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+              >
+                <Mail className="h-4 w-4 text-[#F39211]" />
+                <span>Mail</span>
+              </button>
+            )}
           </div>
 
           <QuickStageMenu
@@ -249,6 +263,12 @@ export function CustomerQuickModal({
         initialReason={customer.rejectionReason}
         onClose={() => setLossModalType(null)}
         onConfirm={handleLossConfirm}
+      />
+
+      <CustomerEmailModal
+        open={emailModalOpen}
+        customer={customer}
+        onClose={() => setEmailModalOpen(false)}
       />
     </>
   );

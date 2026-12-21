@@ -322,3 +322,48 @@ export interface DeltaBootstrapResponse extends Partial<BootstrapPayload> {
   domainVersions?: Record<string, number>;
   roleKey?: string;
 }
+
+export interface EmailSenderInfo {
+  senders: string[];
+  defaultFrom: string;
+  accountEmail: string;
+  remainingQuota: number;
+  gmailAvailable: boolean;
+  gmailWarning: string;
+  defaultSenderName: string;
+  actorEmail: string;
+}
+
+export interface EmailLocalAttachmentInput {
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  base64Data: string;
+}
+
+export interface SendCustomerEmailInput {
+  customerId: string;
+  to: string;
+  cc?: string;
+  from?: string;
+  senderName?: string;
+  replyTo?: string;
+  subject: string;
+  body: string;
+  workspaceItemIds?: string[];
+  localAttachments?: EmailLocalAttachmentInput[];
+  saveLocalAttachmentsToDrive?: boolean;
+  logAsNote?: boolean;
+}
+
+export interface SendCustomerEmailResult {
+  sentAt: string;
+  from: string;
+  to: string;
+  cc: string;
+  subject: string;
+  attachmentNames: string[];
+  remainingQuota: number;
+  activityLog?: ActivityLog;
+  savedItems?: WorkspaceItem[];
+}

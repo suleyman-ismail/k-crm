@@ -17,13 +17,15 @@
  *  4. Çıkan Web App URL'sini ve Logger'da görünen VAPID Public Key'i K CRM Ayarları veya GitHub Pages değişkenine girin.
  */
 
-const KCRM_VERSION = '1.3.12';
+const KCRM_VERSION = '1.3.14';
 const ROOT_FOLDER_NAME = 'Kadnar Group';
 const APP_FOLDER_NAME = 'K CRM';
 const DB_SPREADSHEET_NAME = 'K_CRM_Database';
 const SESSION_TTL_DAYS = 30;
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024; // 25 MB güvenli Apps Script sınırı
 const MAX_DOWNLOAD_PREVIEW_BYTES = 18 * 1024 * 1024; // 18 MB güvenli tarayıcı içi önizleme sınırı
+const MAX_EMAIL_ATTACHMENTS_BYTES = 20 * 1024 * 1024; // 20 MB güvenli Gmail/Apps Script ek sınırı
+const MAX_EMAIL_RECIPIENTS = 5;
 const APP_TIMEZONE = 'Europe/Istanbul';
 const APP_UTC_OFFSET = '+03:00';
 const PASSWORD_HASH_ITERATIONS = 2000;
@@ -93,6 +95,7 @@ const ACTION_AFFECTED_DOMAINS = {
   markNotificationsRead: ['notifications'],
   importCustomersBatch: ['customers'],
   triggerBackupNow: ['backupStatus'],
+  sendCustomerEmail: ['activityLogs', 'workspaceItems'],
   webhookCreateLead: ['customers', 'workspaceItems', 'activityLogs', 'notifications'],
 };
 const VALID_ROLES = ['SUPER_ADMIN', 'ADMIN', 'SALES', 'VIEWER'];
@@ -476,6 +479,10 @@ function doPost(e) {
       return jsonOut_({ ok: true, data: handleDownloadWorkspaceFile_(ss, payload) });
     }
 
+    if (action === 'getEmailSenderInfo') {
+      return jsonOut_({ ok: true, data: handleGetEmailSenderInfo_(actor) });
+    }
+
     // All state-mutating actions run under LockService to prevent concurrent write corruption
     const lock = LockService.getScriptLock();
     if (!lock.tryLock(15000)) {
@@ -545,6 +552,8 @@ function dispatchMutation_(ss, actor, action, payload, token) {
       return handleSaveLogisticsPayment_(ss, actor, payload);
     case 'sendCustomerMessage':
       return handleSendCustomerMessage_(ss, actor, payload);
+    case 'sendCustomerEmail':
+      return handleSendCustomerEmail_(ss, actor, payload);
     case 'markCustomerMessagesRead':
       return handleMarkMessagesRead_(ss, actor, payload);
     case 'saveTask':
@@ -1664,6 +1673,335 @@ function handleDownloadWorkspaceFile_(ss, payload) {
     fileName: String(item.fileName || file.getName()),
     mimeType: String(item.mimeType || file.getMimeType() || 'application/octet-stream'),
     base64Data: Utilities.base64Encode(bytes),
+  };
+}
+
+function parseEmailList_(raw, maxCount) {
+  const str = String(raw || '').trim();
+  if (!str) return [];
+  if (/[\r\n]/.test(str)) {
+    throw new Error('E-posta adreslerinde satır sonu karakteri bulunamaz.');
+  }
+  const parts = str.split(/[,;]+/).map(function (s) { return s.trim(); }).filter(Boolean);
+  const seen = {};
+  const list = [];
+  const emailRegex = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]{2,}$/;
+  for (let i = 0; i < parts.length; i++) {
+    const addr = parts[i].toLowerCase();
+    if (!emailRegex.test(addr) || addr.length > 160) {
+      throw new Error('Geçersiz e-posta adresi: ' + parts[i]);
+    }
+    if (!seen[addr]) {
+      seen[addr] = true;
+      list.push(addr);
+    }
+  }
+  if (list.length > maxCount) {
+    throw new Error('En fazla ' + maxCount + ' e-posta adresi eklenebilir.');
+  }
+  return list;
+}
+
+function getAvailableEmailSenders_() {
+  let accountEmail = '';
+  try {
+    accountEmail = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
+  } catch (e) {}
+
+  let aliases = [];
+  let gmailAvailable = true;
+  let gmailWarning = '';
+  try {
+    if (typeof GmailApp !== 'undefined' && GmailApp && typeof GmailApp.getAliases === 'function') {
+      aliases = GmailApp.getAliases()
+        .map(function (a) { return String(a || '').trim().toLowerCase(); })
+        .filter(Boolean);
+    } else {
+      gmailAvailable = false;
+    }
+  } catch (e) {
+    gmailAvailable = false;
+    gmailWarning = 'Gmail alias erişimi için Google Apps Script düzenleyicisinden 1 kez izin onayı gerekebilir.';
+  }
+
+  let remainingQuota = -1;
+  try {
+    remainingQuota = MailApp.getRemainingDailyQuota();
+  } catch (e) {}
+
+  const kadnarAliases = aliases.filter(function (a) { return a.indexOf('kadnargroup.com') !== -1; });
+  const otherAliases = aliases.filter(function (a) { return a.indexOf('kadnargroup.com') === -1; });
+  const ordered = [];
+  const seen = {};
+  kadnarAliases.concat(otherAliases).concat(accountEmail ? [accountEmail] : []).forEach(function (addr) {
+    if (addr && !seen[addr]) {
+      seen[addr] = true;
+      ordered.push(addr);
+    }
+  });
+
+  return {
+    accountEmail: accountEmail,
+    aliases: aliases,
+    senders: ordered,
+    defaultFrom: ordered[0] || accountEmail || '',
+    remainingQuota: remainingQuota,
+    gmailAvailable: gmailAvailable,
+    gmailWarning: gmailWarning,
+  };
+}
+
+function handleGetEmailSenderInfo_(actor) {
+  const info = getAvailableEmailSenders_();
+  return {
+    senders: info.senders,
+    defaultFrom: info.defaultFrom,
+    accountEmail: info.accountEmail,
+    remainingQuota: info.remainingQuota,
+    gmailAvailable: info.gmailAvailable,
+    gmailWarning: info.gmailWarning,
+    defaultSenderName: 'Kadnar Group',
+    actorEmail: String(actor && actor.email ? actor.email : '').trim().toLowerCase(),
+  };
+}
+
+function handleSendCustomerEmail_(ss, actor, payload) {
+  requireWrite_(actor);
+  const customerId = String(payload.customerId || '').trim();
+  if (!customerId) throw new Error('Müşteri kimliği gereklidir.');
+
+  const customer = readTable_(ss, 'customers').find(function (c) { return c.id === customerId; });
+  if (!customer) throw new Error('Müşteri bulunamadı.');
+
+  const toList = parseEmailList_(payload.to, MAX_EMAIL_RECIPIENTS);
+  if (toList.length === 0) throw new Error('En az bir geçerli alıcı e-posta adresi girin.');
+  const ccList = parseEmailList_(payload.cc, MAX_EMAIL_RECIPIENTS);
+
+  const subject = String(payload.subject || '').replace(/[\r\n]+/g, ' ').trim();
+  if (!subject || subject.length > 200) {
+    throw new Error('E-posta konusu 1 ile 200 karakter arasında olmalıdır.');
+  }
+
+  const body = String(payload.body || '').trim();
+  if (!body || body.length > 15000) {
+    throw new Error('E-posta metni boş olamaz ve en fazla 15.000 karakter olabilir.');
+  }
+
+  const senderName = String(payload.senderName || 'Kadnar Group')
+    .replace(/[\r\n]+/g, ' ')
+    .trim()
+    .slice(0, 80) || 'Kadnar Group';
+
+  const senderInfo = getAvailableEmailSenders_();
+  const requestedFrom = String(payload.from || '').trim().toLowerCase();
+  let resolvedFrom = senderInfo.defaultFrom;
+  if (requestedFrom) {
+    if (senderInfo.senders.length > 0 && senderInfo.senders.indexOf(requestedFrom) === -1) {
+      throw new Error('Seçilen gönderici adresi (' + requestedFrom + ') bu Google hesabında yetkili değil.');
+    }
+    resolvedFrom = requestedFrom;
+  }
+
+  let replyTo = '';
+  if (payload.replyTo) {
+    const parsedReply = parseEmailList_(payload.replyTo, 1);
+    replyTo = parsedReply[0] || '';
+  } else if (resolvedFrom) {
+    replyTo = resolvedFrom;
+  }
+
+  const workspaceItemIds = Array.isArray(payload.workspaceItemIds)
+    ? payload.workspaceItemIds.map(function (id) { return String(id || '').trim(); }).filter(Boolean).slice(0, 10)
+    : [];
+  const localAttachments = Array.isArray(payload.localAttachments)
+    ? payload.localAttachments.slice(0, 5)
+    : [];
+
+  const attachments = [];
+  const attachmentNames = [];
+  const decodedLocalBlobs = [];
+  let totalBytes = 0;
+
+  if (workspaceItemIds.length > 0) {
+    const allItems = readTable_(ss, 'workspace_items');
+    for (let i = 0; i < workspaceItemIds.length; i++) {
+      const wid = workspaceItemIds[i];
+      const item = allItems.find(function (w) { return w.id === wid; });
+      if (!item || String(item.customerId) !== customerId || !item.driveFileId) {
+        throw new Error('Seçilen Drive dosyası bu müşteriye ait değil veya bulunamadı.');
+      }
+      const file = DriveApp.getFileById(String(item.driveFileId));
+      const blob = file.getBlob();
+      const size = blob.getBytes().length;
+      totalBytes += size;
+      if (totalBytes > MAX_EMAIL_ATTACHMENTS_BYTES) {
+        throw new Error('Toplam ek boyutu 20 MB sınırını aşıyor. Lütfen daha az dosya seçin.');
+      }
+      const cleanName = String(item.fileName || file.getName() || 'belge').trim();
+      blob.setName(cleanName);
+      attachments.push(blob);
+      attachmentNames.push(cleanName);
+    }
+  }
+
+  for (let j = 0; j < localAttachments.length; j++) {
+    const att = localAttachments[j] || {};
+    const fileName = String(att.fileName || '').replace(/[\\/:*?"<>|]/g, '_').trim();
+    const mimeType = String(att.mimeType || 'application/octet-stream').toLowerCase().split(';')[0].trim();
+    const base64Data = String(att.base64Data || '');
+    if (!fileName || !base64Data) {
+      throw new Error('Geçersiz yerel ek dosyası.');
+    }
+    validateUploadType_(fileName, mimeType);
+    const bytes = Utilities.base64Decode(base64Data);
+    totalBytes += bytes.length;
+    if (totalBytes > MAX_EMAIL_ATTACHMENTS_BYTES) {
+      throw new Error('Toplam ek boyutu 20 MB sınırını aşıyor. Lütfen daha az veya daha küçük dosya seçin.');
+    }
+    const blob = Utilities.newBlob(bytes, mimeType, fileName);
+    attachments.push(blob);
+    attachmentNames.push(fileName);
+    decodedLocalBlobs.push({
+      blob: blob,
+      fileName: fileName,
+      mimeType: mimeType,
+      fileSize: bytes.length,
+    });
+  }
+
+  const isAlias = Boolean(resolvedFrom && senderInfo.aliases.indexOf(resolvedFrom) !== -1);
+  const sendOpts = { name: senderName };
+  if (ccList.length > 0) sendOpts.cc = ccList.join(', ');
+  if (replyTo) sendOpts.replyTo = replyTo;
+  if (attachments.length > 0) sendOpts.attachments = attachments;
+
+  try {
+    if (isAlias) {
+      if (!senderInfo.gmailAvailable) {
+        throw new Error('Kurumsal gönderici adresi (' + resolvedFrom + ') için Google Apps Script Gmail izni gereklidir.');
+      }
+      sendOpts.from = resolvedFrom;
+      GmailApp.sendEmail(toList.join(', '), subject, body, sendOpts);
+    } else if (senderInfo.gmailAvailable && typeof GmailApp !== 'undefined' && GmailApp) {
+      GmailApp.sendEmail(toList.join(', '), subject, body, sendOpts);
+    } else {
+      const mailOpts = {
+        to: toList.join(', '),
+        subject: subject,
+        body: body,
+        name: senderName,
+      };
+      if (ccList.length > 0) mailOpts.cc = ccList.join(', ');
+      if (replyTo) mailOpts.replyTo = replyTo;
+      if (attachments.length > 0) mailOpts.attachments = attachments;
+      MailApp.sendEmail(mailOpts);
+    }
+  } catch (err) {
+    const msg = String(err && err.message ? err.message : err);
+    if (msg.indexOf('permission') !== -1 || msg.indexOf('GmailApp') !== -1) {
+      throw new Error('Gmail gönderim izni eksik. Google Apps Script düzenleyicisinde 1 kez yetkilendirme yapıp yeniden dağıtın. (' + msg + ')');
+    }
+    throw new Error('E-posta gönderilemedi: ' + msg);
+  }
+
+  const now = new Date().toISOString();
+  const savedItems = [];
+
+  if (Boolean(payload.saveLocalAttachmentsToDrive) && decodedLocalBlobs.length > 0) {
+    const parentFolder = customer.driveFolderId
+      ? DriveApp.getFolderById(customer.driveFolderId)
+      : DriveApp.getFolderById(ensureCustomerDriveFolder_(customer.companyName).id);
+    const subFolder = getOrCreateChildFolder_(parentFolder, '02_Teklif_Belgeleri');
+    decodedLocalBlobs.forEach(function (entry) {
+      const driveFile = subFolder.createFile(entry.blob);
+      const docItem = {
+        id: 'wrk_' + Utilities.getUuid().slice(0, 8),
+        customerId: customerId,
+        bucket: 'our_doc',
+        title: entry.fileName,
+        content: 'E-posta eki olarak gönderildi (' + toList.join(', ') + ')',
+        color: 'white',
+        pinned: false,
+        fileName: entry.fileName,
+        mimeType: entry.mimeType,
+        fileSize: entry.fileSize,
+        driveFileId: driveFile.getId(),
+        driveUrl: driveFile.getUrl(),
+        versionLabel: '',
+        createdBy: actor.id,
+        createdAt: now,
+        updatedAt: now,
+      };
+      appendRow_(ss, 'workspace_items', docItem);
+      savedItems.push(docItem);
+    });
+  }
+
+  if (payload.logAsNote !== false) {
+    const noteLines = [
+      'Kime: ' + toList.join(', '),
+      ccList.length > 0 ? 'CC: ' + ccList.join(', ') : '',
+      'Kimden: ' + (resolvedFrom || senderInfo.accountEmail || 'Kadnar Group'),
+      attachmentNames.length > 0 ? 'Ekler (' + attachmentNames.length + '): ' + attachmentNames.join(', ') : 'Ek: Yok',
+      '',
+      body.slice(0, 1800),
+    ].filter(function (line, idx) { return idx === 4 || Boolean(line); });
+
+    const noteItem = {
+      id: 'wrk_' + Utilities.getUuid().slice(0, 8),
+      customerId: customerId,
+      bucket: 'note',
+      title: 'E-posta: ' + subject.slice(0, 140),
+      content: noteLines.join('\n'),
+      color: 'ice',
+      pinned: false,
+      fileName: '',
+      mimeType: '',
+      fileSize: 0,
+      driveFileId: '',
+      driveUrl: '',
+      versionLabel: '',
+      createdBy: actor.id,
+      createdAt: now,
+      updatedAt: now,
+    };
+    appendRow_(ss, 'workspace_items', noteItem);
+    savedItems.push(noteItem);
+  }
+
+  const attSummary = attachmentNames.length > 0 ? ' · Ekler: ' + attachmentNames.join(', ') : '';
+  const activityDetail =
+    actor.fullName +
+    ' e-posta gönderdi (' +
+    toList.join(', ') +
+    ') — Konu: ' +
+    subject +
+    attSummary;
+  const activityLog = {
+    id: 'act_' + Utilities.getUuid().slice(0, 8),
+    customerId: customerId,
+    actorId: actor.id,
+    action: 'E-posta Gönderildi',
+    detail: activityDetail,
+    createdAt: now,
+  };
+  appendRow_(ss, 'activity_logs', activityLog);
+
+  let remainingQuota = senderInfo.remainingQuota;
+  try {
+    remainingQuota = MailApp.getRemainingDailyQuota();
+  } catch (e) {}
+
+  return {
+    sentAt: now,
+    from: resolvedFrom || senderInfo.accountEmail || '',
+    to: toList.join(', '),
+    cc: ccList.join(', '),
+    subject: subject,
+    attachmentNames: attachmentNames,
+    remainingQuota: remainingQuota,
+    activityLog: activityLog,
+    savedItems: savedItems,
   };
 }
 

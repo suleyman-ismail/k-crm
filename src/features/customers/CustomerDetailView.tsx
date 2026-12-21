@@ -16,6 +16,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { ConfirmModal } from '@/components/ui/ConfirmModal/ConfirmModal';
+import { CustomerEmailModal } from '@/components/ui/CustomerEmailModal/CustomerEmailModal';
 import {
   CustomerTagChips,
   CustomerTagPicker,
@@ -56,6 +57,8 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
 
   const [tab, setTab] = useState<CustomerDetailTab>(selectedCustomerTab);
   const [editOpen, setEditOpen] = useState(false);
+  const [emailModalOpen, setEmailModalOpen] = useState(false);
+  const [emailInitialAttachmentId, setEmailInitialAttachmentId] = useState<string | null>(null);
   const [lossModalOpen, setLossModalOpen] = useState(false);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -67,7 +70,14 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
 
   useEffect(() => {
     setShowFollowUpPrompt(false);
+    setEmailModalOpen(false);
+    setEmailInitialAttachmentId(null);
   }, [customer.id]);
+
+  const openEmailComposer = (attachmentId: string | null = null) => {
+    setEmailInitialAttachmentId(attachmentId);
+    setEmailModalOpen(true);
+  };
 
   const writable = canWrite(user);
   const isAdmin = canManageUsers(user);
@@ -252,14 +262,26 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
               <Phone className="h-4 w-4 text-[#F39211]" />
               {customer.phone}
             </a>
-            {customer.email && (
-              <a
-                href={`mailto:${customer.email}`}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+            {writable ? (
+              <button
+                type="button"
+                onClick={() => openEmailComposer(null)}
+                aria-label="Müşteriye uygulama içinden e-posta gönder"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-xs font-semibold text-zinc-800 transition hover:border-[#F39211] hover:bg-orange-50/60 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:border-[#F39211]"
               >
-                <Mail className="h-4 w-4 text-zinc-500" />
-                E-posta
-              </a>
+                <Mail className="h-4 w-4 text-[#F39211]" />
+                E-posta Gönder
+              </button>
+            ) : (
+              customer.email && (
+                <a
+                  href={`mailto:${customer.email}`}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                >
+                  <Mail className="h-4 w-4 text-zinc-500" />
+                  E-posta
+                </a>
+              )
             )}
           </div>
         </div>
@@ -312,8 +334,20 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
       {/* Active Workspace Tab Content */}
       <div>
         {tab === 'notes' && <WorkspaceBoard customer={customer} bucket="note" />}
-        {tab === 'client_files' && <WorkspaceBoard customer={customer} bucket="client_file" />}
-        {tab === 'our_docs' && <WorkspaceBoard customer={customer} bucket="our_doc" />}
+        {tab === 'client_files' && (
+          <WorkspaceBoard
+            customer={customer}
+            bucket="client_file"
+            onEmailWorkspaceItem={writable ? (itemId) => openEmailComposer(itemId) : undefined}
+          />
+        )}
+        {tab === 'our_docs' && (
+          <WorkspaceBoard
+            customer={customer}
+            bucket="our_doc"
+            onEmailWorkspaceItem={writable ? (itemId) => openEmailComposer(itemId) : undefined}
+          />
+        )}
         {tab === 'pricing' && <PricingQuotePanel customer={customer} />}
         {tab === 'logistics' && <LogisticsPanel customer={customer} />}
         {tab === 'tasks' && <CustomerTasksPanel customer={customer} />}
@@ -326,6 +360,16 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
         open={editOpen}
         onClose={() => setEditOpen(false)}
         editingCustomer={customer}
+      />
+
+      <CustomerEmailModal
+        open={emailModalOpen}
+        customer={customer}
+        initialAttachmentId={emailInitialAttachmentId}
+        onClose={() => {
+          setEmailModalOpen(false);
+          setEmailInitialAttachmentId(null);
+        }}
       />
 
       <LossReasonModal

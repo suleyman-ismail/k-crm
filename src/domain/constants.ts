@@ -11,7 +11,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.3.13';
+export const APP_VERSION = '1.3.14';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
   { value: 'm²', label: 'm²' },
@@ -148,6 +148,16 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.3.14',
+    releasedAt: '2026-12-22',
+    title: 'K CRM v1.3.14 — Uygulama İçi Dosya Ekli E-posta Gönderimi',
+    highlights: [
+      'Müşteri kartından, önizleme balonundan ve doğrudan dosya kartlarından tek tıkla @kadnargroup.com hesabıyla e-posta gönderimi',
+      'Müşterinin Google Drive dosyalarını tek dokunuşla seçme ve cihazdan anında PDF, fotoğraf, Excel veya CAD dosyası ekleme (20 MB)',
+      'Hazır TR/EN B2B şablonları, gönderilen ekleri Teklif Belgelerine otomatik kaydetme ve temas geçmişine/notlara otomatik işleme',
+    ],
+  },
   {
     version: '1.3.13',
     releasedAt: '2026-12-21',

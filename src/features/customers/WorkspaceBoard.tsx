@@ -7,6 +7,7 @@ import {
   FileText,
   Image as ImageIcon,
   Loader2,
+  Mail,
   MessageCircle,
   MessageSquarePlus,
   Pin,
@@ -34,9 +35,14 @@ const CadViewer = lazy(() =>
 interface WorkspaceBoardProps {
   customer: Customer;
   bucket: WorkspaceBucket;
+  onEmailWorkspaceItem?: (itemId: string) => void;
 }
 
-export function WorkspaceBoard({ customer, bucket }: WorkspaceBoardProps) {
+export function WorkspaceBoard({
+  customer,
+  bucket,
+  onEmailWorkspaceItem,
+}: WorkspaceBoardProps) {
   const user = useCrmStore((s) => s.user);
   const users = useCrmStore((s) => s.users);
   const allItems = useCrmStore((s) => s.workspaceItems);
@@ -404,6 +410,17 @@ export function WorkspaceBoard({ customer, bucket }: WorkspaceBoardProps) {
                   <ExternalLink className="h-3 w-3" />
                   Drive&apos;da Aç
                 </a>
+              )}
+              {onEmailWorkspaceItem && item.driveFileId && (
+                <button
+                  type="button"
+                  onClick={() => onEmailWorkspaceItem(item.id)}
+                  aria-label={`${item.title || item.fileName} dosyasını e-posta ile gönder`}
+                  className="inline-flex items-center gap-1 rounded-lg border border-orange-300 bg-orange-50 px-2.5 py-1 text-[11px] font-bold text-orange-950 transition hover:bg-orange-100 dark:border-orange-800 dark:bg-orange-950/50 dark:text-orange-200"
+                >
+                  <Mail className="h-3 w-3 text-[#F39211]" />
+                  Maille Gönder
+                </button>
               )}
             </div>
           )}
