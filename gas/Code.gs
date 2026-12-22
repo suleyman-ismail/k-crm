@@ -1466,12 +1466,13 @@ function handleWebhookCreateLead_(ss, payload) {
       const incomingFolder = getOrCreateChildFolder_(parentFolder, '01_Gelen_Dosyalar');
       let whBytesTotal = 0;
       const maxWhBytes = 15 * 1024 * 1024;
+      const maxWhBase64Chars = Math.ceil((MAX_UPLOAD_BYTES * 4) / 3) + 4096;
       const whAtts = payload.attachments.slice(0, 5);
       for (let wi = 0; wi < whAtts.length; wi++) {
         const wa = whAtts[wi] || {};
         const waName = String(wa.fileName || '').replace(/[\\/:*?"<>|]/g, '_').trim();
         const waB64 = String(wa.base64Data || '');
-        if (!waName || !waB64) continue;
+        if (!waName || !waB64 || waB64.length > maxWhBase64Chars) continue;
         const safeMime = normalizeSafeAttachmentMime_(waName, wa.mimeType);
         if (!safeMime) continue;
         const waBytes = Utilities.base64Decode(waB64);
@@ -2004,6 +2005,11 @@ function handleUploadWorkspaceFile_(ss, actor, payload) {
   const base64Data = String(payload.base64Data || '');
 
   validateUploadType_(fileName, mimeType);
+
+  const maxUploadBase64Chars = Math.ceil((MAX_UPLOAD_BYTES * 4) / 3) + 4096;
+  if (base64Data.length > maxUploadBase64Chars) {
+    throw new Error('Dosya 25 MB sınırını aşıyor. Büyük CAD dosyalarını Drive bağlantısı olarak ekleyebilirsiniz.');
+  }
 
   const bytes = Utilities.base64Decode(base64Data);
   if (bytes.length > MAX_UPLOAD_BYTES) {
@@ -2791,10 +2797,51 @@ function syncInboundEmailsInternal_(ss, opts) {
     };
   }
 
+  const customers = readTable_(ss, 'customers');
+  const customerByEmail = {};
+  const recentCustomerEmails = [];
+  const sortedCustomersForMail = customers.slice().sort(function (a, b) {
+    return String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || ''));
+  });
+  for (let ci = 0; ci < sortedCustomersForMail.length; ci++) {
+    const ce = String(sortedCustomersForMail[ci].email || '').trim().toLowerCase();
+    if (ce && /^[^\s@<>()"']+@[a-z0-9.-]+\.[a-z]{2,}$/.test(ce) && !customerByEmail[ce]) {
+      customerByEmail[ce] = sortedCustomersForMail[ci];
+      if (recentCustomerEmails.length < 40) {
+        recentCustomerEmails.push(ce);
+      }
+    }
+  }
+
   let threads = [];
   try {
-    const query = '(to:kadnargroup.com OR deliveredto:kadnargroup.com OR label:"Kadnar Group" OR label:"Kadnar Prefab") newer_than:14d -in:chats';
-    threads = GmailApp.search(query, 0, maxThreads) || [];
+    const seenThreadIds = {};
+    const addThreads = function (list) {
+      if (!list) return;
+      for (let idx = 0; idx < list.length; idx++) {
+        const th = list[idx];
+        if (!th) continue;
+        let tid = '';
+        try {
+          tid = String(th.getId() || '');
+        } catch (eTid) {}
+        if (tid && !seenThreadIds[tid]) {
+          seenThreadIds[tid] = true;
+          threads.push(th);
+        }
+      }
+    };
+
+    const baseQuery = '(to:kadnargroup.com OR deliveredto:kadnargroup.com OR label:"Kadnar Group" OR label:"Kadnar Prefab") newer_than:14d -in:chats';
+    addThreads(GmailApp.search(baseQuery, 0, maxThreads) || []);
+
+    // Also catch direct replies from registered CRM customers even when sent directly to the connected mailbox without a Kadnar alias/label
+    for (let bi = 0; bi < recentCustomerEmails.length; bi += 20) {
+      const batch = recentCustomerEmails.slice(bi, bi + 20);
+      if (batch.length === 0) break;
+      const customerQuery = 'from:(' + batch.join(' OR ') + ') newer_than:14d -in:chats';
+      addThreads(GmailApp.search(customerQuery, 0, Math.min(maxThreads, 15)) || []);
+    }
   } catch (err) {
     const msg = String(err && err.message ? err.message : err);
     if (throwOnPermError) {
@@ -2833,15 +2880,6 @@ function syncInboundEmailsInternal_(ss, opts) {
     if (ue) ownEmailSet[ue] = true;
     if (u.role === 'SUPER_ADMIN' || u.role === 'ADMIN') {
       adminIds.push(u.id);
-    }
-  }
-
-  const customers = readTable_(ss, 'customers');
-  const customerByEmail = {};
-  for (let ci = 0; ci < customers.length; ci++) {
-    const ce = String(customers[ci].email || '').trim().toLowerCase();
-    if (ce && !customerByEmail[ce]) {
-      customerByEmail[ce] = customers[ci];
     }
   }
 

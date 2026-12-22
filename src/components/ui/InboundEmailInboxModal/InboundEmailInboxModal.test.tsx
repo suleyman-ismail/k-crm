@@ -217,6 +217,40 @@ describe('InboundEmailInboxModal', () => {
     });
   });
 
+  it('clears targetCustomerId and disables transfer when search matches 0 customers', () => {
+    const linkInboundEmail = vi.fn();
+    useCrmStore.setState({ linkInboundEmail });
+
+    render(<InboundEmailInboxModal />);
+
+    fireEvent.click(
+      screen.getByLabelText('kristine@jk90.cz e-postasını mevcut bir müşteriye bağla'),
+    );
+
+    const searchInput = screen.getByLabelText('Bağlanacak müşteriyi ara');
+    const selectEl = screen.getByLabelText('Aktarılacak müşteri') as HTMLSelectElement;
+    const transferBtn = screen.getByRole('button', { name: /Seçili Müşteriye Aktar/i });
+
+    expect(selectEl.value).toBe('cus_existing');
+    expect(transferBtn).not.toBeDisabled();
+
+    fireEvent.change(searchInput, { target: { value: 'olmayan-firma-xyz' } });
+
+    expect(selectEl.value).toBe('');
+    expect(selectEl).toBeDisabled();
+    expect(screen.getByText('Eşleşen müşteri bulunamadı')).toBeInTheDocument();
+    expect(transferBtn).toBeDisabled();
+
+    fireEvent.submit(transferBtn.closest('form')!);
+    expect(linkInboundEmail).not.toHaveBeenCalled();
+
+    // Re-matching restores selection cleanly (including city match)
+    fireEvent.change(searchInput, { target: { value: 'Plovdiv' } });
+    expect(selectEl.value).toBe('cus_existing');
+    expect(selectEl).not.toBeDisabled();
+    expect(transferBtn).not.toBeDisabled();
+  });
+
   it('hides write controls for VIEWER role', () => {
     useCrmStore.setState({
       user: {

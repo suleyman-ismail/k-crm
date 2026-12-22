@@ -26,6 +26,24 @@ import type { InboundEmailItem, ProductGroup } from '@/types/crm';
 
 type InboxSection = 'pending' | 'history';
 
+function matchesCustomerLinkQuery(
+  c: {
+    companyName: string;
+    contactName: string;
+    email: string;
+    country: string;
+    city: string;
+  },
+  rawQuery: string,
+): boolean {
+  const q = rawQuery.trim().toLowerCase();
+  if (!q) return true;
+  return [c.companyName, c.contactName, c.email, c.country, c.city]
+    .join(' ')
+    .toLowerCase()
+    .includes(q);
+}
+
 export function InboundEmailInboxModal() {
   const open = useCrmStore((s) => s.inboundInboxOpen);
   const setOpen = useCrmStore((s) => s.setInboundInboxOpen);
@@ -83,17 +101,17 @@ export function InboundEmailInboxModal() {
   );
 
   const filteredCustomersForLink = useMemo(() => {
-    const q = customerQuery.trim().toLowerCase();
-    if (!q) return customers.slice(0, 30);
-    return customers
-      .filter((c) =>
-        [c.companyName, c.contactName, c.email, c.country, c.city]
-          .join(' ')
-          .toLowerCase()
-          .includes(q),
-      )
-      .slice(0, 30);
+    if (!customerQuery.trim()) return customers.slice(0, 30);
+    return customers.filter((c) => matchesCustomerLinkQuery(c, customerQuery)).slice(0, 30);
   }, [customers, customerQuery]);
+
+  const effectiveTargetCustomerId = useMemo(
+    () =>
+      filteredCustomersForLink.some((c) => c.id === targetCustomerId)
+        ? targetCustomerId
+        : '',
+    [filteredCustomersForLink, targetCustomerId],
+  );
 
   const activeUsers = useMemo(() => users.filter((u) => u.active), [users]);
 
@@ -172,7 +190,7 @@ export function InboundEmailInboxModal() {
     setFormError('');
     const parsed = linkInboundEmailInputSchema.safeParse({
       id: item.id,
-      customerId: targetCustomerId,
+      customerId: effectiveTargetCustomerId,
     });
     if (!parsed.success) {
       setFormError(parsed.error.issues[0]?.message ?? 'Lütfen bir müşteri seçin.');
@@ -600,14 +618,10 @@ export function InboundEmailInboxModal() {
                             onChange={(e) => {
                               const nextQ = e.target.value;
                               setCustomerQuery(nextQ);
-                              const q = nextQ.trim().toLowerCase();
                               const firstMatch = customers.find((c) =>
-                                [c.companyName, c.contactName, c.email, c.country]
-                                  .join(' ')
-                                  .toLowerCase()
-                                  .includes(q),
+                                matchesCustomerLinkQuery(c, nextQ),
                               );
-                              if (firstMatch) setTargetCustomerId(firstMatch.id);
+                              setTargetCustomerId(firstMatch?.id ?? '');
                             }}
                             className="w-full rounded-lg border border-zinc-300 bg-white py-1.5 ps-8 pe-2.5 text-xs text-zinc-900 focus:border-[#F39211] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
                           />
@@ -615,15 +629,25 @@ export function InboundEmailInboxModal() {
 
                         <select
                           aria-label="Aktarılacak müşteri"
-                          value={targetCustomerId}
+                          value={effectiveTargetCustomerId}
+                          disabled={filteredCustomersForLink.length === 0}
                           onChange={(e) => setTargetCustomerId(e.target.value)}
-                          className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-900 focus:border-[#F39211] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
+                          className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-900 focus:border-[#F39211] focus:outline-none disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
                         >
-                          {filteredCustomersForLink.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.companyName} ({c.country}) {c.email ? `· ${c.email}` : ''}
-                            </option>
-                          ))}
+                          {filteredCustomersForLink.length === 0 ? (
+                            <option value="">Eşleşen müşteri bulunamadı</option>
+                          ) : (
+                            <>
+                              {!effectiveTargetCustomerId && (
+                                <option value="">— Müşteri seçin —</option>
+                              )}
+                              {filteredCustomersForLink.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                  {c.companyName} ({c.country}) {c.email ? `· ${c.email}` : ''}
+                                </option>
+                              ))}
+                            </>
+                          )}
                         </select>
 
                         <div className="flex flex-wrap items-center justify-end gap-2">
@@ -636,7 +660,7 @@ export function InboundEmailInboxModal() {
                           </button>
                           <button
                             type="submit"
-                            disabled={isBusy || !targetCustomerId}
+                            disabled={isBusy || !effectiveTargetCustomerId}
                             className="kcrm-orange-btn inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs disabled:opacity-60"
                           >
                             {isBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
