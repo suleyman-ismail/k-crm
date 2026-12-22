@@ -44,12 +44,42 @@ describe('StagePipelineBar', () => {
       />,
     );
 
-    expect(screen.getByText('Adım 2 / 7')).toBeInTheDocument();
+    expect(screen.getByText('2 / 7')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Sonraki: Gönderildi/i }));
     expect(onSelectStage).toHaveBeenCalledWith('quote_sent');
 
     fireEvent.click(screen.getByRole('button', { name: /^Kaybedildi$/i }));
     expect(onOpenLossModal).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows only the current stage pill by default and lets users switch via dropdown or dots', () => {
+    const onSelectStage = vi.fn();
+    render(
+      <StagePipelineBar
+        customer={sampleCustomer({ stage: 'quote_preparing' })}
+        writable
+        showFollowUpPrompt={false}
+        onSelectStage={onSelectStage}
+        onOpenLossModal={vi.fn()}
+        onToggleInstallation={vi.fn()}
+        onAddFollowUpTask={vi.fn()}
+        onDismissFollowUpPrompt={vi.fn()}
+      />,
+    );
+
+    // Other stages are hidden in dropdown by default
+    expect(screen.queryByRole('menuitem')).not.toBeInTheDocument();
+
+    // Open dropdown and select a stage
+    fireEvent.click(screen.getByRole('button', { name: /Evre değiştir:/i }));
+    const menuItems = screen.getAllByRole('menuitem');
+    expect(menuItems).toHaveLength(7);
+    fireEvent.click(screen.getByRole('menuitem', { name: /Teklif Gönderildi/i }));
+    expect(onSelectStage).toHaveBeenCalledWith('quote_sent');
+
+    // Click a progress dot directly
+    fireEvent.click(screen.getByRole('button', { name: /1\. evre:/i }));
+    expect(onSelectStage).toHaveBeenCalledWith('new_lead');
   });
 
   it('shows loss banner with reason and reopen button for lost_quote customers', () => {

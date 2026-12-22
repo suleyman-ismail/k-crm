@@ -1,9 +1,8 @@
 {
-  "version": "1.3.20",
+  "version": "1.3.21",
   "releasedAt": "2026-12-22",
-  "title": "K CRM v1.3.20 — Kompakt E-posta Satırları",
+  "title": "K CRM v1.3.21 — Kompakt Müşteri Süreci",
   "highlights": [
-    "Müşteri profillerindeki E-postalar sekmesinde tüm iletiler artık küçük, tek satırlık başlık listesi halinde açılır (#no, yön oku, başlık, ek sayısı ve tarih)",
-    "Herhangi bir e-posta satırına dokunulduğunda mailin tüm içeriği, adresleri, ekleri ve Yanıtla düğmesi hemen altında açılır"
+    "Müşteri süreci şeridinde yalnızca mevcut evre açılır menü düğmesi olarak gösterilir; diğer evreler tıklanabilir ilerleme noktaları ve açılır menü içinde toplanır"
   ]
 }

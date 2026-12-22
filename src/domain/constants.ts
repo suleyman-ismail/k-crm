@@ -12,7 +12,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.3.20';
+export const APP_VERSION = '1.3.21';
 export const GENERAL_CHAT_ID = '__team_general__';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
@@ -266,6 +266,14 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.3.21',
+    releasedAt: '2026-12-22',
+    title: 'K CRM v1.3.21 — Kompakt Müşteri Süreci',
+    highlights: [
+      'Müşteri süreci şeridinde yalnızca mevcut evre açılır menü düğmesi olarak gösterilir; diğer evreler tıklanabilir ilerleme noktaları ve açılır menü içinde toplanır',
+    ],
+  },
   {
     version: '1.3.20',
     releasedAt: '2026-12-22',

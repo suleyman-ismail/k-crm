@@ -1,7 +1,9 @@
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   BellPlus,
   Check,
+  ChevronDown,
   Edit3,
   RotateCcw,
   Wrench,
@@ -45,26 +47,165 @@ export function StagePipelineBar({
   const nextStage = getNextActiveStage(customer.stage, customer.includesInstallation);
   const currentDef = getStageDef(customer.stage);
 
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    function handleOutside(e: PointerEvent) {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    }
+    function handleKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        setMenuOpen(false);
+      }
+    }
+    document.addEventListener('pointerdown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('pointerdown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [menuOpen]);
+
   return (
-    <div className="space-y-3 border-t border-zinc-100 pt-3.5 dark:border-zinc-800">
-      {/* Header Row: Current Status + Primary Actions */}
+    <div className="space-y-2.5 border-t border-zinc-100 pt-3 dark:border-zinc-800">
+      {/* Single Compact Row: Current Stage Dropdown + Progress Dots + Actions */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
             Müşteri Süreci
           </span>
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-0.5 text-[11px] font-bold ${currentDef.badgeClass}`}
-          >
+
+          {/* Current stage pill / dropdown trigger */}
+          {writable ? (
+            <div ref={menuRef} className="relative">
+              <button
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                aria-label={`Evre değiştir: ${currentDef.label}`}
+                onClick={() => setMenuOpen((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-[#F39211] ${
+                  lost
+                    ? 'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-200'
+                    : 'border-[#F39211]/70 bg-[#1D1D1D] text-[#F39211] hover:bg-zinc-800 dark:bg-[#F39211] dark:text-[#1D1D1D] dark:hover:bg-[#e5850c]'
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className="h-2 w-2 shrink-0 rounded-full"
+                  style={{
+                    backgroundColor: lost ? '#e11d48' : 'currentColor',
+                  }}
+                />
+                <span>{currentDef.label}</span>
+                <ChevronDown
+                  aria-hidden="true"
+                  className={`h-3.5 w-3.5 shrink-0 transition-transform ${
+                    menuOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+
+              {menuOpen && (
+                <div
+                  role="menu"
+                  aria-label="Müşteri süreç evreleri"
+                  className="absolute left-0 top-full z-30 mt-1.5 w-60 rounded-xl border border-zinc-200 bg-white p-1 shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
+                >
+                  {activeStages.map((st, idx) => {
+                    const isCurrent = !lost && customer.stage === st.id;
+                    const isPast = !lost && currentIndex > idx;
+                    return (
+                      <button
+                        key={st.id}
+                        type="button"
+                        role="menuitem"
+                        aria-current={isCurrent ? 'step' : undefined}
+                        onClick={() => {
+                          setMenuOpen(false);
+                          onSelectStage(st.id);
+                        }}
+                        className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold transition ${
+                          isCurrent
+                            ? 'bg-[#1D1D1D] text-[#F39211] dark:bg-[#F39211] dark:text-[#1D1D1D]'
+                            : isPast
+                              ? 'text-emerald-800 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-950/50'
+                              : 'text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800'
+                        }`}
+                      >
+                        <span
+                          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-extrabold ${
+                            isCurrent
+                              ? 'bg-[#F39211] text-[#1D1D1D] dark:bg-[#1D1D1D] dark:text-[#F39211]'
+                              : isPast
+                                ? 'bg-emerald-600 text-white'
+                                : 'bg-zinc-200 text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200'
+                          }`}
+                        >
+                          {isPast ? <Check className="h-2.5 w-2.5 stroke-[3]" /> : idx + 1}
+                        </span>
+                        <span className="truncate">{st.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          ) : (
             <span
-              className="h-1.5 w-1.5 rounded-full"
-              style={{ backgroundColor: currentDef.dotColor }}
-            />
-            {currentDef.label}
-          </span>
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-0.5 text-[11px] font-bold ${currentDef.badgeClass}`}
+            >
+              <span
+                aria-hidden="true"
+                className="h-1.5 w-1.5 rounded-full"
+                style={{ backgroundColor: currentDef.dotColor }}
+              />
+              {currentDef.label}
+            </span>
+          )}
+
+          {/* Compact Progress Dots (other stages as dots) */}
+          <nav aria-label="Müşteri süreç ilerleme noktaları">
+            <ol className="flex items-center gap-1">
+              {activeStages.map((st, idx) => {
+                const isCurrent = !lost && customer.stage === st.id;
+                const isPast = !lost && currentIndex > idx;
+                return (
+                  <li key={st.id} className="flex items-center">
+                    <button
+                      type="button"
+                      disabled={!writable}
+                      aria-current={isCurrent ? 'step' : undefined}
+                      aria-label={`${idx + 1}. evre: ${st.label}${
+                        isCurrent ? ' (mevcut)' : isPast ? ' (tamamlandı)' : ''
+                      }`}
+                      title={`${idx + 1}. ${st.label}`}
+                      onClick={() => onSelectStage(st.id)}
+                      className="group flex items-center justify-center rounded-full p-0.5 focus-visible:outline-2 focus-visible:outline-[#F39211] disabled:cursor-default"
+                    >
+                      <span
+                        className={`block h-2.5 rounded-full transition-all ${
+                          isCurrent
+                            ? 'w-5 bg-[#F39211] shadow-xs'
+                            : isPast
+                              ? 'w-2.5 bg-emerald-500 group-hover:scale-110 dark:bg-emerald-400'
+                              : 'w-2.5 bg-zinc-300 group-hover:scale-110 group-hover:bg-zinc-400 dark:bg-zinc-600 dark:group-hover:bg-zinc-500'
+                        }`}
+                      />
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          </nav>
+
           {!lost && currentIndex >= 0 && (
             <span className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
-              Adım {currentIndex + 1} / {activeStages.length}
+              {currentIndex + 1} / {activeStages.length}
             </span>
           )}
         </div>
@@ -143,64 +284,6 @@ export function StagePipelineBar({
           )}
         </div>
       )}
-
-      {/* Horizontal Visual Stepper (Active Path Only) */}
-      <nav
-        aria-label="Müşteri süreç ilerleme çubuğu"
-        onWheel={(e) => {
-          const el = e.currentTarget;
-          if (el.scrollWidth > el.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
-            el.scrollLeft += e.deltaY;
-          }
-        }}
-        className="kcrm-no-scrollbar overflow-x-auto pb-1"
-      >
-        <ol className="flex min-w-max items-center gap-1 sm:w-full sm:min-w-0">
-          {activeStages.map((st, idx) => {
-            const isCurrent = !lost && customer.stage === st.id;
-            const isPast = !lost && currentIndex > idx;
-            return (
-              <li key={st.id} className="flex flex-1 items-center">
-                <button
-                  type="button"
-                  disabled={!writable}
-                  aria-current={isCurrent ? 'step' : undefined}
-                  onClick={() => onSelectStage(st.id)}
-                  className={`group flex w-full items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-bold whitespace-nowrap transition focus-visible:outline-2 focus-visible:outline-[#F39211] disabled:cursor-default ${
-                    isCurrent
-                      ? 'border-[#F39211] bg-[#1D1D1D] text-[#F39211] shadow-xs dark:bg-[#F39211] dark:text-[#1D1D1D]'
-                      : isPast
-                        ? 'border-emerald-200 bg-emerald-50 text-emerald-900 hover:border-emerald-400 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200'
-                        : 'border-zinc-200 bg-zinc-50 text-zinc-600 hover:border-zinc-300 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900/60 dark:text-zinc-400 dark:hover:bg-zinc-800'
-                  }`}
-                >
-                  <span
-                    className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-extrabold ${
-                      isCurrent
-                        ? 'bg-[#F39211] text-[#1D1D1D] dark:bg-[#1D1D1D] dark:text-[#F39211]'
-                        : isPast
-                          ? 'bg-emerald-600 text-white'
-                          : 'bg-zinc-200 text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200'
-                    }`}
-                  >
-                    {isPast ? <Check className="h-2.5 w-2.5 stroke-[3]" /> : idx + 1}
-                  </span>
-                  <span className="hidden xl:inline">{st.label}</span>
-                  <span className="xl:hidden">{st.shortLabel}</span>
-                </button>
-                {idx < activeStages.length - 1 && (
-                  <div
-                    aria-hidden="true"
-                    className={`mx-0.5 hidden h-0.5 w-2 shrink-0 rounded-full sm:block ${
-                      isPast ? 'bg-emerald-400 dark:bg-emerald-700' : 'bg-zinc-200 dark:bg-zinc-800'
-                    }`}
-                  />
-                )}
-              </li>
-            );
-          })}
-        </ol>
-      </nav>
 
       {/* 3-Day Quote Follow-Up Suggestion Banner */}
       {showFollowUpPrompt && writable && (
