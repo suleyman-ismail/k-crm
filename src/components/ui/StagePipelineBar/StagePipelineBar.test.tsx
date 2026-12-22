@@ -28,7 +28,7 @@ function sampleCustomer(overrides: Partial<Customer> = {}): Customer {
 }
 
 describe('StagePipelineBar', () => {
-  it('advances via the single-click Next Stage button and opens loss modal separately', () => {
+  it('hides the redundant next-stage button and opens loss modal separately', () => {
     const onSelectStage = vi.fn();
     const onOpenLossModal = vi.fn();
     render(
@@ -45,8 +45,7 @@ describe('StagePipelineBar', () => {
     );
 
     expect(screen.getByText('2 / 7')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Sonraki: Gönderildi/i }));
-    expect(onSelectStage).toHaveBeenCalledWith('quote_sent');
+    expect(screen.queryByRole('button', { name: /Sonraki:/i })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /^Kaybedildi$/i }));
     expect(onOpenLossModal).toHaveBeenCalledTimes(1);

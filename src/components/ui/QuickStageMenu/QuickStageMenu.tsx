@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
-import { ArrowRight, Check, ChevronDown, FileX2, Tag, UserX } from 'lucide-react';
+import { Check, ChevronDown, FileX2, Tag, UserX } from 'lucide-react';
 import { getStageDef } from '@/domain/constants';
-import { getActivePipelineStages, getNextActiveStage, isLostStage } from '@/domain/stages';
+import { getActivePipelineStages } from '@/domain/stages';
 import type { Customer, CustomerStage, LostCustomerStage } from '@/types/crm';
 
 interface QuickStageMenuProps {
@@ -26,8 +26,6 @@ export function QuickStageMenu({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const currentDef = getStageDef(customer.stage);
   const activeStages = getActivePipelineStages(customer.includesInstallation);
-  const nextStage = getNextActiveStage(customer.stage, customer.includesInstallation);
-  const lost = isLostStage(customer.stage);
 
   useEffect(() => {
     if (!open) return;
@@ -121,21 +119,6 @@ export function QuickStageMenu({
           onClick={(e) => e.stopPropagation()}
           className={`absolute ${alignClass} ${verticalClass} z-40 w-56 max-w-[calc(100vw-2rem)] rounded-xl border border-zinc-200 bg-white p-1.5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900`}
         >
-          {!lost && nextStage && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setOpen(false);
-                onSelectStage(nextStage.id);
-              }}
-              className="mb-1 flex w-full items-center justify-between gap-2 rounded-lg bg-[#1D1D1D] px-2.5 py-2 text-start text-xs font-bold text-[#F39211] transition hover:bg-zinc-800 dark:bg-[#F39211] dark:text-[#1D1D1D]"
-            >
-              <span>Sonraki: {nextStage.label}</span>
-              <ArrowRight className="h-3.5 w-3.5 shrink-0" />
-            </button>
-          )}
-
           <div className="max-h-56 space-y-0.5 overflow-y-auto">
             {activeStages.map((st) => {
               const isCurrent = customer.stage === st.id;

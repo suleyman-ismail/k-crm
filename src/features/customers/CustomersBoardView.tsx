@@ -8,7 +8,6 @@ import {
   type TouchEvent,
 } from 'react';
 import {
-  ArrowRight,
   ChevronLeft,
   ChevronRight,
   GripVertical,
@@ -16,14 +15,12 @@ import {
   MessageSquare,
   MoreHorizontal,
   Wrench,
-  XCircle,
 } from 'lucide-react';
 import { CustomerTagChips } from '@/components/ui/CustomerTagPicker/CustomerTagPicker';
 import { QuickStageMenu } from '@/components/ui/QuickStageMenu/QuickStageMenu';
 import { getCustomerCardColorMeta, getStageDef } from '@/domain/constants';
 import {
   getActivePipelineStages,
-  getNextActiveStage,
   isLostStage,
 } from '@/domain/stages';
 import { buildWhatsAppUrl } from '@/domain/pricing';
@@ -351,7 +348,6 @@ export function CustomersBoardView({
                       (t) => t.customerId === c.id && !t.completed,
                     ).length;
                     const owner = users.find((u) => u.id === c.assignedTo);
-                    const nextStage = getNextActiveStage(c.stage, c.includesInstallation);
                     const lost = isLostStage(c.stage);
                     const stageDef = getStageDef(c.stage);
                     const colorMeta = getCustomerCardColorMeta(c.cardColor);
@@ -503,35 +499,13 @@ export function CustomersBoardView({
                             )}
                           </div>
 
-                          {writable && !lost && nextStage ? (
-                            <button
-                              type="button"
-                              onClick={() => onChangeStage(c.id, nextStage.id)}
-                              aria-label={`${c.companyName} müşterisini ${nextStage.label} aşamasına geçir`}
-                              className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#1D1D1D] px-2 py-1 text-[10px] font-bold text-[#F39211] hover:bg-zinc-800 dark:bg-[#F39211] dark:text-[#1D1D1D]"
-                            >
-                              <span>{nextStage.shortLabel}</span>
-                              <ArrowRight className="h-2.5 w-2.5" />
-                            </button>
-                          ) : writable && !lost ? (
-                            <button
-                              type="button"
-                              onClick={() => onRequestLost(c)}
-                              aria-label={`${c.companyName} müşterisini kaybedildi olarak işaretle`}
-                              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-rose-200 px-2 py-1 text-[10px] font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-300"
-                            >
-                              <XCircle className="h-2.5 w-2.5" />
-                              Kaybedildi
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => onOpenCustomer(c.id)}
-                              className="shrink-0 rounded-lg bg-zinc-100 px-2 py-1 text-[10px] font-semibold text-zinc-800 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-200"
-                            >
-                              Aç
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            onClick={() => onOpenCustomer(c.id)}
+                            className="shrink-0 rounded-lg bg-zinc-100 px-2 py-1 text-[10px] font-semibold text-zinc-800 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-200"
+                          >
+                            Aç
+                          </button>
                         </div>
                       </div>
                     );

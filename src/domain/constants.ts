@@ -12,7 +12,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.3.28';
+export const APP_VERSION = '1.3.29';
 export const GENERAL_CHAT_ID = '__team_general__';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
@@ -266,6 +266,15 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.3.29',
+    releasedAt: '2026-12-23',
+    title: 'K CRM v1.3.29 — Daha Sade Müşteri Kartları',
+    highlights: [
+      'Müşteri kartları, süreç çubuğu ve hızlı aşama menüsündeki gereksiz "Sonraki" / sıradaki evreye taşı düğmeleri kaldırıldı',
+      'Evre değişiklikleri mevcut açılır menü, ilerleme noktaları veya sürükle-bırak ile doğrudan yapılır',
+    ],
+  },
   {
     version: '1.3.28',
     releasedAt: '2026-12-22',

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  ArrowRight,
   BellPlus,
   Check,
   ChevronDown,
@@ -13,7 +12,6 @@ import {
 import { getStageDef } from '@/domain/constants';
 import {
   getActivePipelineStages,
-  getNextActiveStage,
   getReopenStageForLost,
   getStageStepIndex,
   isLostStage,
@@ -44,7 +42,6 @@ export function StagePipelineBar({
   const activeStages = getActivePipelineStages(customer.includesInstallation);
   const lost = isLostStage(customer.stage);
   const currentIndex = getStageStepIndex(customer.stage, customer.includesInstallation);
-  const nextStage = getNextActiveStage(customer.stage, customer.includesInstallation);
   const currentDef = getStageDef(customer.stage);
 
   const [menuOpen, setMenuOpen] = useState(false);
@@ -225,17 +222,6 @@ export function StagePipelineBar({
             <Wrench className="h-3.5 w-3.5" />
             {customer.includesInstallation ? 'Montaj Dahil' : 'Montaj Ekle'}
           </button>
-
-          {writable && !lost && nextStage && (
-            <button
-              type="button"
-              onClick={() => onSelectStage(nextStage.id)}
-              className="kcrm-orange-btn inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs shadow-xs"
-            >
-              <span>Sonraki: {nextStage.shortLabel}</span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </button>
-          )}
 
           {writable && !lost && (
             <button

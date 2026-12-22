@@ -47,7 +47,8 @@ describe('QuickStageMenu', () => {
     fireEvent.click(trigger);
     expect(parentClick).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('menuitem', { name: /Sonraki: Teklif Hazırlanıyor/i }));
+    expect(screen.queryByRole('menuitem', { name: /Sonraki:/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('menuitem', { name: /Teklif Hazırlanıyor/i }));
     expect(onSelectStage).toHaveBeenCalledWith('quote_preparing');
 
     fireEvent.click(trigger);
