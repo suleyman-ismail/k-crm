@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type {
   ActivityLog,
   AppNotification,
+  ApproveInboundEmailInput,
   BackupStatus,
   BootstrapPayload,
   CalendarEvent,
@@ -14,6 +15,9 @@ import type {
   CustomerTag,
   CustomerTagColor,
   CustomerTask,
+  InboundEmailItem,
+  InboundEmailResolutionResult,
+  InboundEmailSyncResult,
   ItemComment,
   LogisticsPayment,
   ManagementJournalEntry,
@@ -83,6 +87,8 @@ interface CrmStoreState {
   newCustomerModalOpen: boolean;
   notificationsDrawerOpen: boolean;
   quickSearchOpen: boolean;
+  inboundInboxOpen: boolean;
+  inboundSyncing: boolean;
   toasts: ToastNotice[];
 
   user: UserProfile | null;
@@ -91,6 +97,7 @@ interface CrmStoreState {
   customerTags: CustomerTag[];
   quoteTemplates: QuoteTemplate[];
   customerProjects: CustomerProject[];
+  inboundEmails: InboundEmailItem[];
   workspaceItems: WorkspaceItem[];
   itemComments: ItemComment[];
   pricingItems: PricingItem[];
@@ -125,6 +132,7 @@ interface CrmStoreState {
   setNewCustomerModalOpen: (open: boolean) => void;
   setNotificationsDrawerOpen: (open: boolean) => void;
   setQuickSearchOpen: (open: boolean) => void;
+  setInboundInboxOpen: (open: boolean) => void;
 
   hydrate: (silent?: boolean, forceFull?: boolean) => Promise<void>;
   flushPendingQueue: () => Promise<void>;
@@ -287,6 +295,11 @@ interface CrmStoreState {
     notes: string;
   }) => Promise<CustomerProject>;
   deleteCustomerProject: (id: string) => Promise<void>;
+
+  syncInboundEmailsNow: () => Promise<InboundEmailSyncResult>;
+  approveInboundEmail: (input: ApproveInboundEmailInput) => Promise<InboundEmailResolutionResult>;
+  linkInboundEmail: (id: string, customerId: string) => Promise<InboundEmailResolutionResult>;
+  dismissInboundEmail: (id: string) => Promise<void>;
 }
 
 const initialDark =
@@ -415,6 +428,7 @@ function extractSnapshot(state: CrmStoreState): BootstrapPayload | null {
     customerTags: state.customerTags,
     quoteTemplates: state.quoteTemplates,
     customerProjects: state.customerProjects,
+    inboundEmails: state.inboundEmails,
     workspaceItems: persistableWorkspaceItems,
     itemComments: persistableItemComments,
     pricingItems: state.pricingItems,
@@ -606,6 +620,8 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
     newCustomerModalOpen: false,
     notificationsDrawerOpen: false,
     quickSearchOpen: false,
+    inboundInboxOpen: false,
+    inboundSyncing: false,
     toasts: [],
 
     user: bootCache?.payload.user ?? null,
@@ -617,6 +633,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
         : DEFAULT_CUSTOMER_TAGS,
     quoteTemplates: bootCache?.payload.quoteTemplates ?? [],
     customerProjects: bootCache?.payload.customerProjects ?? [],
+    inboundEmails: bootCache?.payload.inboundEmails ?? [],
     workspaceItems: bootCache?.payload.workspaceItems ?? [],
     itemComments: bootCache?.payload.itemComments ?? [],
     pricingItems: bootCache?.payload.pricingItems ?? [],
@@ -706,6 +723,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
     setNewCustomerModalOpen: (open) => set({ newCustomerModalOpen: open }),
     setNotificationsDrawerOpen: (open) => set({ notificationsDrawerOpen: open }),
     setQuickSearchOpen: (open) => set({ quickSearchOpen: open }),
+    setInboundInboxOpen: (open) => set({ inboundInboxOpen: open }),
 
     flushPendingQueue: async () => {
       const apiUrl = getConfiguredApiUrl();
@@ -918,6 +936,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
                 : s.customerTags,
             quoteTemplates: data.quoteTemplates ?? s.quoteTemplates,
             customerProjects: data.customerProjects ?? s.customerProjects,
+            inboundEmails: data.inboundEmails ?? s.inboundEmails,
             workspaceItems: data.workspaceItems ?? s.workspaceItems,
             itemComments: data.itemComments ?? s.itemComments,
             pricingItems: data.pricingItems ?? s.pricingItems,
@@ -947,6 +966,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
                 : DEFAULT_CUSTOMER_TAGS,
             quoteTemplates: data.quoteTemplates ?? [],
             customerProjects: data.customerProjects ?? [],
+            inboundEmails: data.inboundEmails ?? [],
             workspaceItems: data.workspaceItems ?? [],
             itemComments: data.itemComments ?? [],
             pricingItems: data.pricingItems ?? [],
@@ -1027,6 +1047,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
         customerTags: DEFAULT_CUSTOMER_TAGS,
         quoteTemplates: [],
         customerProjects: [],
+        inboundEmails: [],
         workspaceItems: [],
         itemComments: [],
         pricingItems: [],
@@ -1043,6 +1064,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
         customerViewMode: 'modal',
         chatDrawerOpen: false,
         quickSearchOpen: false,
+        inboundInboxOpen: false,
         activeTab: 'dashboard',
       });
     },
@@ -1380,6 +1402,9 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
       set((s) => ({
         customers: s.customers.filter((c) => c.id !== id),
         customerProjects: s.customerProjects.filter((p) => p.customerId !== id),
+        inboundEmails: s.inboundEmails.map((e) =>
+          e.matchedCustomerId === id ? { ...e, matchedCustomerId: '' } : e,
+        ),
         workspaceItems: s.workspaceItems.filter((w) => w.customerId !== id),
         itemComments: s.itemComments.filter((c) => c.customerId !== id),
         pricingItems: s.pricingItems.filter((p) => p.customerId !== id),
@@ -2075,6 +2100,113 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
       }));
       persistStateSnapshot(get());
       get().pushToast('info', 'Proje kaydı silindi.');
+    },
+
+    syncInboundEmailsNow: async () => {
+      set({ inboundSyncing: true });
+      try {
+        const res = await crmApi.syncInboundEmailsNow();
+        if (res.inboundEmails) {
+          set({ inboundEmails: res.inboundEmails });
+        }
+        if (res.matchedCount > 0 || res.candidateCount > 0) {
+          await get().hydrate(true, false);
+        } else {
+          persistStateSnapshot(get());
+        }
+        triggerHaptic('light');
+        if (!res.gmailAvailable && res.warning) {
+          get().pushToast('info', res.warning);
+        } else if (res.matchedCount > 0 || res.candidateCount > 0) {
+          const parts: string[] = [];
+          if (res.matchedCount > 0) {
+            parts.push(`${res.matchedCount} müşteri e-postası kartına işlendi`);
+          }
+          if (res.attachmentsSaved > 0) {
+            parts.push(`${res.attachmentsSaved} ek dosya Drive'a kaydedildi`);
+          }
+          if (res.candidateCount > 0) {
+            parts.push(`${res.candidateCount} yeni e-posta Aday Kutusu'na düştü`);
+          }
+          get().pushToast('success', parts.join(' · '));
+        } else {
+          get().pushToast('info', 'Yeni gelen müşteri e-postası bulunmadı.');
+        }
+        return res;
+      } finally {
+        set({ inboundSyncing: false });
+      }
+    },
+
+    approveInboundEmail: async (input) => {
+      const res = await crmApi.approveInboundEmail(input);
+      set((s) => {
+        const savedIds = new Set(res.savedItems.map((w) => w.id));
+        const nextCustomers = res.customer
+          ? [res.customer, ...s.customers.filter((c) => c.id !== res.customer!.id)]
+          : s.customers;
+        const nextInbound = s.inboundEmails.map((item) =>
+          item.id === res.inboundEmail.id ? res.inboundEmail : item,
+        );
+        const nextActivityLogs = res.activityLog
+          ? [res.activityLog, ...s.activityLogs.filter((a) => a.id !== res.activityLog!.id)]
+          : s.activityLogs;
+        return {
+          customers: nextCustomers,
+          inboundEmails: nextInbound,
+          workspaceItems: [...res.savedItems, ...s.workspaceItems.filter((w) => !savedIds.has(w.id))],
+          activityLogs: nextActivityLogs,
+        };
+      });
+      persistStateSnapshot(get());
+      triggerHaptic('success');
+      const attCount = res.savedItems.filter((w) => w.bucket === 'client_file').length;
+      get().pushToast(
+        'success',
+        `${res.customer?.companyName ?? input.companyName} müşteri olarak eklendi${
+          attCount > 0 ? ` (${attCount} ek dosya Müşteri Dosyaları'na kaydedildi)` : ''
+        }`,
+      );
+      return res;
+    },
+
+    linkInboundEmail: async (id, customerId) => {
+      const res = await crmApi.linkInboundEmail(id, customerId);
+      set((s) => {
+        const savedIds = new Set(res.savedItems.map((w) => w.id));
+        const now = res.inboundEmail.processedAt || new Date().toISOString();
+        return {
+          customers: s.customers.map((c) =>
+            c.id === customerId ? { ...c, updatedAt: now } : c,
+          ),
+          inboundEmails: s.inboundEmails.map((item) =>
+            item.id === res.inboundEmail.id ? res.inboundEmail : item,
+          ),
+          workspaceItems: [...res.savedItems, ...s.workspaceItems.filter((w) => !savedIds.has(w.id))],
+          activityLogs: res.activityLog
+            ? [res.activityLog, ...s.activityLogs.filter((a) => a.id !== res.activityLog!.id)]
+            : s.activityLogs,
+        };
+      });
+      persistStateSnapshot(get());
+      triggerHaptic('success');
+      const attCount = res.savedItems.filter((w) => w.bucket === 'client_file').length;
+      get().pushToast(
+        'success',
+        `E-posta müşteriye bağlandı${attCount > 0 ? ` (${attCount} ek dosya kaydedildi)` : ''}.`,
+      );
+      return res;
+    },
+
+    dismissInboundEmail: async (id) => {
+      const res = await crmApi.dismissInboundEmail(id);
+      set((s) => ({
+        inboundEmails: s.inboundEmails.map((item) =>
+          item.id === res.inboundEmail.id ? res.inboundEmail : item,
+        ),
+      }));
+      persistStateSnapshot(get());
+      get().pushToast('info', 'Aday e-posta arşivlendi.');
     },
   };
 });

@@ -803,7 +803,7 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
     const pingRes = callDoPost(ctx, { action: 'ping' });
     expect(pingRes.ok).toBe(true);
     expect((pingRes.data as { pong: boolean; version: string }).pong).toBe(true);
-    expect((pingRes.data as { version: string }).version).toBe('1.3.15');
+    expect((pingRes.data as { version: string }).version).toBe('1.3.16');
 
     // Warmup trigger handler works cleanly
     const warmup = (ctx.warmupKCRM as () => { ok: boolean; rev: number })();
@@ -1886,5 +1886,198 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
     const bootMsg = boot.customerMessages.find((m) => m.id === msg.id)!;
     expect(bootMsg.pinned).toBe(true);
     expect(bootMsg.reactions['🔥']).toHaveLength(1);
+  });
+
+  it('v1.3.16: syncs inbound emails & attachments for registered customers, routes new senders to Candidate Inbox, approves/links idempotently, and blocks VIEWER', () => {
+    const { ctx, sheets } = createGasHarness();
+    const setupKCRM = ctx.setupKCRM as (u: string, p: string, f: string, e: string) => void;
+    setupKCRM('admin', 'AdminPass!23', 'Kadnar Admin', 'export@kadnargroup.com');
+
+    const adminToken = (
+      callDoPost(ctx, {
+        action: 'login',
+        payload: { username: 'admin', password: 'AdminPass!23' },
+      }).data as { token: string }
+    ).token;
+
+    callDoPost(ctx, {
+      action: 'createUser',
+      token: adminToken,
+      payload: {
+        username: 'viewer1',
+        password: 'ViewerPass!23',
+        fullName: 'Gözlemci',
+        email: 'viewer@kadnargroup.com',
+        role: 'VIEWER',
+        canViewCosts: false,
+      },
+    });
+    const viewerToken = (
+      callDoPost(ctx, {
+        action: 'login',
+        payload: { username: 'viewer1', password: 'ViewerPass!23' },
+      }).data as { token: string }
+    ).token;
+
+    // Registered customer
+    const existingCustomer = callDoPost(ctx, {
+      action: 'createCustomer',
+      token: adminToken,
+      payload: {
+        companyName: 'WMG Construction',
+        contactName: 'Miroslav',
+        phone: '+359888111222',
+        email: 'miroslav@wmg.bg',
+        country: 'Bulgaristan',
+        stage: 'quote_sent',
+      },
+    }).data as { id: string };
+
+    const makeMockAttachment = (name: string, mime: string, content: string) => ({
+      getName: () => name,
+      getContentType: () => mime,
+      getSize: () => Buffer.byteLength(content, 'utf8'),
+      getBytes: () => Array.from(Buffer.from(content, 'utf8')),
+    });
+
+    const mockMessages: Record<string, unknown> = {
+      msg_matched_1: {
+        getId: () => 'msg_matched_1',
+        isDraft: () => false,
+        getFrom: () => '"Miroslav Georgiev" <miroslav@wmg.bg>',
+        getTo: () => 'export@kadnargroup.com',
+        getCc: () => '',
+        getSubject: () => 'Updated DWG & BOQ for Plovdiv',
+        getDate: () => new Date('2026-12-22T10:30:00.000Z'),
+        getPlainBody: () => 'Please find attached our revised AutoCAD drawing and virus test.',
+        getAttachments: () => [
+          makeMockAttachment('plovdiv_plan.dwg', 'application/x-dwg', 'AC1027_DWG_BYTES'),
+          makeMockAttachment('malware.exe', 'application/x-msdownload', 'MZ_BAD'),
+        ],
+      },
+      msg_candidate_1: {
+        getId: () => 'msg_candidate_1',
+        isDraft: () => false,
+        getFrom: () => 'Bernd Kothe <kgv@gmx.eu>',
+        getTo: () => 'info@kadnargroup.com',
+        getCc: () => '',
+        getSubject: () => 'RFQ: 100x 20ft Flatpack Containers',
+        getDate: () => new Date('2026-12-22T11:00:00.000Z'),
+        getPlainBody: () => 'Hello Kadnar Group, please quote 100 flatpack containers.',
+        getAttachments: () => [
+          makeMockAttachment('container_specs.pdf', 'application/pdf', '%PDF-1.4-TEST'),
+        ],
+      },
+      msg_internal_cf7: {
+        getId: () => 'msg_internal_cf7',
+        isDraft: () => false,
+        getFrom: () => 'Kadnar Web <wordpress@kadnargroup.com>',
+        getTo: () => 'info@kadnargroup.com',
+        getCc: () => '',
+        getSubject: () => 'CF7 Form Notification',
+        getDate: () => new Date('2026-12-22T11:05:00.000Z'),
+        getPlainBody: () => 'Internal form notification should be ignored',
+        getAttachments: () => [],
+      },
+      msg_non_kadnar: {
+        getId: () => 'msg_non_kadnar',
+        isDraft: () => false,
+        getFrom: () => 'Random Person <hello@example.org>',
+        getTo: () => 'personal@gmail.com',
+        getCc: () => '',
+        getSubject: () => 'Personal receipt',
+        getDate: () => new Date('2026-12-22T11:10:00.000Z'),
+        getPlainBody: () => 'Unrelated personal email',
+        getAttachments: () => [],
+      },
+    };
+
+    ctx.GmailApp = {
+      getAliases: () => ['export@kadnargroup.com', 'info@kadnargroup.com'],
+      getMessageById: (id: string) => mockMessages[id] ?? null,
+      search: () => [
+        {
+          getId: () => 'th_1',
+          getLabels: () => [{ getName: () => 'Kadnar Group' }],
+          getMessages: () => [
+            mockMessages.msg_matched_1,
+            mockMessages.msg_candidate_1,
+            mockMessages.msg_internal_cf7,
+          ],
+        },
+        {
+          getId: () => 'th_personal',
+          getLabels: () => [],
+          getMessages: () => [mockMessages.msg_non_kadnar],
+        },
+      ],
+    };
+
+    // VIEWER cannot trigger inbound sync
+    const viewerAttempt = callDoPost(ctx, {
+      action: 'syncInboundEmailsNow',
+      token: viewerToken,
+      payload: {},
+    });
+    expect(viewerAttempt.ok).toBe(false);
+
+    // Admin triggers inbound sync
+    const sync1 = callDoPost(ctx, {
+      action: 'syncInboundEmailsNow',
+      token: adminToken,
+      payload: {},
+    });
+    expect(sync1.ok).toBe(true);
+    const sync1Data = sync1.data as {
+      matchedCount: number;
+      candidateCount: number;
+      attachmentsSaved: number;
+      inboundEmails: Array<{ id: string; fromEmail: string; status: string }>;
+    };
+    expect(sync1Data.matchedCount).toBe(1);
+    expect(sync1Data.candidateCount).toBe(1);
+    expect(sync1Data.attachmentsSaved).toBe(1); // .dwg saved, .exe skipped
+
+    // Re-running sync must be 100% idempotent (0 duplicates)
+    const sync2 = callDoPost(ctx, {
+      action: 'syncInboundEmailsNow',
+      token: adminToken,
+      payload: {},
+    }).data as { matchedCount: number; candidateCount: number };
+    expect(sync2.matchedCount).toBe(0);
+    expect(sync2.candidateCount).toBe(0);
+
+    // Verify workspace_items for registered customer has both the email note AND the DWG client_file (and no .exe)
+    const wrkRows = sheets.get('workspace_items')!.rows;
+    const customerWrk = wrkRows.filter((r) => String(r[1]) === existingCustomer.id);
+    expect(customerWrk.some((r) => String(r[2]) === 'note' && String(r[3]).includes('Updated DWG'))).toBe(true);
+    expect(customerWrk.some((r) => String(r[2]) === 'client_file' && String(r[7]) === 'plovdiv_plan.dwg')).toBe(true);
+    expect(customerWrk.some((r) => String(r[7]) === 'malware.exe')).toBe(false);
+
+    // Approve pending candidate email -> creates new customer + note + PDF client_file
+    const pendingCandidate = sync1Data.inboundEmails.find((e) => e.status === 'pending')!;
+    expect(pendingCandidate.fromEmail).toBe('kgv@gmx.eu');
+
+    const approveRes = callDoPost(ctx, {
+      action: 'approveInboundEmail',
+      token: adminToken,
+      payload: {
+        id: pendingCandidate.id,
+        companyName: 'KGV Germany',
+        contactName: 'Bernd Kothe',
+        country: 'Almanya',
+        productGroup: 'flatpack_container',
+      },
+    });
+    expect(approveRes.ok).toBe(true);
+    const approveData = approveRes.data as {
+      customer: { id: string; companyName: string };
+      savedItems: Array<{ bucket: string; fileName: string }>;
+    };
+    expect(approveData.customer.companyName).toBe('KGV Germany');
+    expect(approveData.savedItems.some((w) => w.bucket === 'note')).toBe(true);
+    expect(
+      approveData.savedItems.some((w) => w.bucket === 'client_file' && w.fileName === 'container_specs.pdf'),
+    ).toBe(true);
   });
 });

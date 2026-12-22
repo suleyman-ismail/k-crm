@@ -1,6 +1,7 @@
 import type {
   ActivityLog,
   AppNotification,
+  ApproveInboundEmailInput,
   BackupStatus,
   CalendarEvent,
   Customer,
@@ -12,6 +13,9 @@ import type {
   CustomerTask,
   DeltaBootstrapResponse,
   EmailSenderInfo,
+  InboundEmailItem,
+  InboundEmailResolutionResult,
+  InboundEmailSyncResult,
   ItemComment,
   LogisticsPayment,
   ManagementJournalEntry,
@@ -58,6 +62,7 @@ interface LocalDbState {
   customerTags?: CustomerTag[];
   quoteTemplates?: QuoteTemplate[];
   customerProjects?: CustomerProject[];
+  inboundEmails?: InboundEmailItem[];
   workspaceItems: WorkspaceItem[];
   itemComments: ItemComment[];
   pricingItems: PricingItem[];
@@ -77,6 +82,7 @@ function emptyLocalDb(): LocalDbState {
     customers: [],
     quoteTemplates: [],
     customerProjects: [],
+    inboundEmails: [],
     workspaceItems: [],
     itemComments: [],
     pricingItems: [],
@@ -415,6 +421,7 @@ export const crmApi = {
       customerTags: db.customerTags,
       quoteTemplates: db.quoteTemplates ?? [],
       customerProjects: db.customerProjects ?? [],
+      inboundEmails: db.inboundEmails ?? [],
       workspaceItems: db.workspaceItems,
       itemComments: db.itemComments,
       pricingItems,
@@ -761,7 +768,10 @@ export const crmApi = {
       return;
     }
     const db = readLocalDb();
-    getLocalActor(db);
+    const actor = getLocalActor(db);
+    if (actor.role === 'VIEWER') {
+      throw new Error('İzleyici rolü kart görünümünü değiştiremez.');
+    }
     const idx = db.customers.findIndex((c) => c.id === id);
     if (idx === -1) throw new Error('Müşteri bulunamadı.');
     const now = new Date().toISOString();
@@ -810,6 +820,9 @@ export const crmApi = {
     }
     db.customers = db.customers.filter((c) => c.id !== id);
     db.customerProjects = (db.customerProjects ?? []).filter((p) => p.customerId !== id);
+    db.inboundEmails = (db.inboundEmails ?? []).map((e) =>
+      e.matchedCustomerId === id ? { ...e, matchedCustomerId: '' } : e,
+    );
     db.workspaceItems = db.workspaceItems.filter((w) => w.customerId !== id);
     db.itemComments = db.itemComments.filter((c) => c.customerId !== id);
     db.pricingItems = db.pricingItems.filter((p) => p.customerId !== id);
@@ -1617,6 +1630,293 @@ export const crmApi = {
     writeLocalDb(db);
   },
 
+  async syncInboundEmailsNow(): Promise<InboundEmailSyncResult> {
+    if (getConfiguredApiUrl()) {
+      return postGas<InboundEmailSyncResult>('syncInboundEmailsNow', {});
+    }
+    const db = readLocalDb();
+    const actor = getLocalActor(db);
+    if (actor.role === 'VIEWER') {
+      throw new Error('İzleyici rolü e-posta taraması başlatamaz.');
+    }
+    const list = db.inboundEmails ?? [];
+    return {
+      scannedMessages: 0,
+      matchedCount: 0,
+      candidateCount: list.filter((e) => e.status === 'pending').length,
+      attachmentsSaved: 0,
+      gmailAvailable: false,
+      warning: 'Yerel çalışma modunda Gmail taraması devre dışıdır.',
+      inboundEmails: list,
+    };
+  },
+
+  async approveInboundEmail(
+    input: ApproveInboundEmailInput,
+  ): Promise<InboundEmailResolutionResult> {
+    if (getConfiguredApiUrl()) {
+      return postGas<InboundEmailResolutionResult>(
+        'approveInboundEmail',
+        input as unknown as Record<string, unknown>,
+      );
+    }
+    const db = readLocalDb();
+    const actor = getLocalActor(db);
+    if (actor.role === 'VIEWER') {
+      throw new Error('İzleyici rolü aday e-posta onaylayamaz.');
+    }
+    const list = db.inboundEmails ?? [];
+    const idx = list.findIndex((item) => item.id === input.id);
+    if (idx === -1) throw new Error('Aday e-posta kaydı bulunamadı.');
+    const target = list[idx];
+    if (target.status !== 'pending') {
+      throw new Error('Bu aday e-posta zaten işlenmiş.');
+    }
+    const now = new Date().toISOString();
+    const cleanEmail = target.fromEmail.trim().toLowerCase();
+    let customer = cleanEmail
+      ? db.customers.find((c) => c.email.trim().toLowerCase() === cleanEmail)
+      : undefined;
+
+    if (!customer) {
+      customer = {
+        id: uid('cus'),
+        companyName: input.companyName.trim(),
+        contactName: (input.contactName ?? target.fromName).trim(),
+        phone: (input.phone ?? '').trim(),
+        email: cleanEmail,
+        country: input.country.trim() || 'Belirtilmedi',
+        city: (input.city ?? '').trim(),
+        address: '',
+        productGroup: input.productGroup,
+        stage: 'new_lead',
+        rejectionReason: '',
+        includesInstallation: false,
+        tags: [],
+        assignedTo: (input.assignedTo ?? actor.id).trim(),
+        driveFolderId: '',
+        driveFolderUrl: '',
+        createdBy: actor.id,
+        createdAt: now,
+        updatedAt: now,
+      };
+      db.customers.unshift(customer);
+    } else {
+      customer.updatedAt = now;
+    }
+
+    const supportedAtts = (target.attachments ?? []).filter((a) => a.supported);
+    const attItems: WorkspaceItem[] = supportedAtts.map((a) => ({
+      id: uid('wrk'),
+      customerId: customer!.id,
+      bucket: 'client_file',
+      title: a.fileName,
+      content: `Gelen e-posta eki — Konu: ${target.subject}`,
+      color: 'ice',
+      pinned: false,
+      fileName: a.fileName,
+      mimeType: a.mimeType,
+      fileSize: a.fileSize,
+      driveFileId: '',
+      driveUrl: '',
+      versionLabel: '',
+      createdBy: actor.id,
+      createdAt: now,
+      updatedAt: now,
+    }));
+
+    const headerLines = [
+      `Gönderen: ${target.fromName ? `${target.fromName} <${target.fromEmail}>` : target.fromEmail}`,
+      target.toEmail ? `Alıcı: ${target.toEmail}` : '',
+      target.receivedAt ? `Tarih: ${target.receivedAt.replace('T', ' ').slice(0, 16)}` : '',
+      supportedAtts.length > 0
+        ? `Müşteri Dosyaları'na Kaydedilen Ekler (${supportedAtts.length}): ${supportedAtts.map((a) => a.fileName).join(', ')}`
+        : '',
+    ].filter(Boolean);
+    if (target.snippet) {
+      headerLines.push('', target.snippet);
+    }
+
+    const noteItem: WorkspaceItem = {
+      id: uid('wrk'),
+      customerId: customer.id,
+      bucket: 'note',
+      title: `📩 Gelen E-posta: ${target.subject || '(Konusuz E-posta)'}`.slice(0, 190),
+      content: headerLines.join('\n'),
+      color: 'ice',
+      pinned: false,
+      fileName: '',
+      mimeType: '',
+      fileSize: 0,
+      driveFileId: '',
+      driveUrl: '',
+      versionLabel: '',
+      createdBy: actor.id,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    const savedItems = [noteItem, ...attItems];
+    db.workspaceItems = [...savedItems, ...db.workspaceItems];
+
+    const updatedInbound: InboundEmailItem = {
+      ...target,
+      status: 'approved',
+      matchedCustomerId: customer.id,
+      processedAt: now,
+    };
+    list[idx] = updatedInbound;
+    db.inboundEmails = list;
+
+    const activityLog: ActivityLog = {
+      id: uid('act'),
+      customerId: customer.id,
+      actorId: actor.id,
+      action: 'E-postadan Müşteri Eklendi',
+      detail: `${actor.fullName} aday e-postayı müşteri olarak onayladı (${cleanEmail})`,
+      createdAt: now,
+    };
+    db.activityLogs.unshift(activityLog);
+    writeLocalDb(db);
+
+    return {
+      inboundEmail: updatedInbound,
+      customer,
+      savedItems,
+      activityLog,
+    };
+  },
+
+  async linkInboundEmail(
+    id: string,
+    customerId: string,
+  ): Promise<InboundEmailResolutionResult> {
+    if (getConfiguredApiUrl()) {
+      return postGas<InboundEmailResolutionResult>('linkInboundEmail', { id, customerId });
+    }
+    const db = readLocalDb();
+    const actor = getLocalActor(db);
+    if (actor.role === 'VIEWER') {
+      throw new Error('İzleyici rolü aday e-posta bağlayamaz.');
+    }
+    const list = db.inboundEmails ?? [];
+    const idx = list.findIndex((item) => item.id === id);
+    if (idx === -1) throw new Error('Aday e-posta kaydı bulunamadı.');
+    const target = list[idx];
+    if (target.status !== 'pending') {
+      throw new Error('Bu aday e-posta zaten işlenmiş.');
+    }
+    const customer = db.customers.find((c) => c.id === customerId);
+    if (!customer) throw new Error('Seçilen müşteri bulunamadı.');
+
+    const now = new Date().toISOString();
+    customer.updatedAt = now;
+
+    const supportedAtts = (target.attachments ?? []).filter((a) => a.supported);
+    const attItems: WorkspaceItem[] = supportedAtts.map((a) => ({
+      id: uid('wrk'),
+      customerId: customer.id,
+      bucket: 'client_file',
+      title: a.fileName,
+      content: `Gelen e-posta eki — Konu: ${target.subject}`,
+      color: 'ice',
+      pinned: false,
+      fileName: a.fileName,
+      mimeType: a.mimeType,
+      fileSize: a.fileSize,
+      driveFileId: '',
+      driveUrl: '',
+      versionLabel: '',
+      createdBy: actor.id,
+      createdAt: now,
+      updatedAt: now,
+    }));
+
+    const headerLines = [
+      `Gönderen: ${target.fromName ? `${target.fromName} <${target.fromEmail}>` : target.fromEmail}`,
+      target.toEmail ? `Alıcı: ${target.toEmail}` : '',
+      target.receivedAt ? `Tarih: ${target.receivedAt.replace('T', ' ').slice(0, 16)}` : '',
+      supportedAtts.length > 0
+        ? `Müşteri Dosyaları'na Kaydedilen Ekler (${supportedAtts.length}): ${supportedAtts.map((a) => a.fileName).join(', ')}`
+        : '',
+    ].filter(Boolean);
+    if (target.snippet) {
+      headerLines.push('', target.snippet);
+    }
+
+    const noteItem: WorkspaceItem = {
+      id: uid('wrk'),
+      customerId: customer.id,
+      bucket: 'note',
+      title: `📩 Gelen E-posta: ${target.subject || '(Konusuz E-posta)'}`.slice(0, 190),
+      content: headerLines.join('\n'),
+      color: 'ice',
+      pinned: false,
+      fileName: '',
+      mimeType: '',
+      fileSize: 0,
+      driveFileId: '',
+      driveUrl: '',
+      versionLabel: '',
+      createdBy: actor.id,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    const savedItems = [noteItem, ...attItems];
+    db.workspaceItems = [...savedItems, ...db.workspaceItems];
+
+    const updatedInbound: InboundEmailItem = {
+      ...target,
+      status: 'linked',
+      matchedCustomerId: customer.id,
+      processedAt: now,
+    };
+    list[idx] = updatedInbound;
+    db.inboundEmails = list;
+
+    const activityLog: ActivityLog = {
+      id: uid('act'),
+      customerId: customer.id,
+      actorId: actor.id,
+      action: 'Gelen E-posta Bağlandı',
+      detail: `${actor.fullName} ${target.fromEmail} e-postasını müşteriye bağladı`,
+      createdAt: now,
+    };
+    db.activityLogs.unshift(activityLog);
+    writeLocalDb(db);
+
+    return {
+      inboundEmail: updatedInbound,
+      customer,
+      savedItems,
+      activityLog,
+    };
+  },
+
+  async dismissInboundEmail(id: string): Promise<{ inboundEmail: InboundEmailItem }> {
+    if (getConfiguredApiUrl()) {
+      return postGas<{ inboundEmail: InboundEmailItem }>('dismissInboundEmail', { id });
+    }
+    const db = readLocalDb();
+    const actor = getLocalActor(db);
+    if (actor.role === 'VIEWER') {
+      throw new Error('İzleyici rolü aday e-posta yoksayamaz.');
+    }
+    const list = db.inboundEmails ?? [];
+    const idx = list.findIndex((item) => item.id === id);
+    if (idx === -1) throw new Error('Aday e-posta kaydı bulunamadı.');
+    const updated: InboundEmailItem = {
+      ...list[idx],
+      status: 'dismissed',
+      processedAt: new Date().toISOString(),
+    };
+    list[idx] = updated;
+    db.inboundEmails = list;
+    writeLocalDb(db);
+    return { inboundEmail: updated };
+  },
+
   exportLocalSnapshotJson(): string {
     const db = readLocalDb();
     return JSON.stringify(
@@ -1627,6 +1927,7 @@ export const crmApi = {
         customers: db.customers,
         quoteTemplates: db.quoteTemplates ?? [],
         customerProjects: db.customerProjects ?? [],
+        inboundEmails: db.inboundEmails ?? [],
         workspaceItems: db.workspaceItems,
         itemComments: db.itemComments,
         pricingItems: db.pricingItems,

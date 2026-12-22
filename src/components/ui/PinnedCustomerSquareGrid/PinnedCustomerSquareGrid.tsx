@@ -270,16 +270,18 @@ export function PinnedCustomerSquareGrid({
                 className="flex items-center justify-between gap-1 border-t border-black/10 pt-1.5 dark:border-white/10"
               >
                 <div className="flex items-center gap-1">
-                  <a
-                    href={buildWhatsAppUrl(c.phone)}
-                    target="_blank"
-                    rel="noreferrer"
-                    aria-label={`${c.companyName} ile WhatsApp üzerinden yazış`}
-                    title="WhatsApp"
-                    className="inline-flex h-6.5 w-6.5 items-center justify-center rounded-lg bg-emerald-600 text-white transition hover:bg-emerald-700"
-                  >
-                    <MessageCircle className="h-3.5 w-3.5" />
-                  </a>
+                  {Boolean(c.phone.trim()) && (
+                    <a
+                      href={buildWhatsAppUrl(c.phone)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`${c.companyName} ile WhatsApp üzerinden yazış`}
+                      title="WhatsApp"
+                      className="inline-flex h-6.5 w-6.5 items-center justify-center rounded-lg bg-emerald-600 text-white transition hover:bg-emerald-700"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" />
+                    </a>
+                  )}
                   <button
                     type="button"
                     onClick={() => onOpenCustomer(c.id, true)}

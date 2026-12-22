@@ -1,0 +1,164 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { crmApi, setConfiguredApiUrl } from '@/data/apiClient';
+import {
+  countPendingInboundEmails,
+  guessCompanyFromEmail,
+  guessCountryFromEmail,
+} from '@/domain/inboundEmail';
+import {
+  approveInboundEmailInputSchema,
+  linkInboundEmailInputSchema,
+} from '@/schemas/crmSchemas';
+import type { InboundEmailItem } from '@/types/crm';
+
+describe('inboundEmail domain helpers & local persistence', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    setConfiguredApiUrl('');
+  });
+
+  it('guesses corporate company names from business domains and falls back to sender name on freemail', () => {
+    expect(guessCompanyFromEmail('Bernd Kothe', 'b.kothe@fingerhaus.de')).toBe('Fingerhaus');
+    expect(guessCompanyFromEmail('Bernd Kothe', 'kgv@gmx.eu')).toBe('Bernd Kothe');
+    expect(guessCompanyFromEmail('', 'export.manager@gmail.com')).toBe('Export Manager');
+  });
+
+  it('guesses destination country from country-code TLD and defaults safely', () => {
+    expect(guessCountryFromEmail('info@lagerkonig.de')).toBe('Almanya');
+    expect(guessCountryFromEmail('office@build.bg')).toBe('Bulgaristan');
+    expect(guessCountryFromEmail('sales@company.co.uk')).toBe('Birleşik Krallık');
+    expect(guessCountryFromEmail('buyer@gmail.com')).toBe('Belirtilmedi');
+  });
+
+  it('counts only pending inbound emails', () => {
+    const sample: InboundEmailItem[] = [
+      {
+        id: 'inb_1',
+        gmailMessageId: 'm1',
+        threadId: 't1',
+        fromName: 'Bernd',
+        fromEmail: 'kgv@gmx.eu',
+        toEmail: 'info@kadnargroup.com',
+        subject: '100x Flatpack Container RFQ',
+        snippet: 'Please send quotation',
+        attachments: [],
+        status: 'pending',
+        matchedCustomerId: '',
+        receivedAt: '2026-12-22T10:00:00.000Z',
+        processedAt: '2026-12-22T10:00:00.000Z',
+      },
+      {
+        id: 'inb_2',
+        gmailMessageId: 'm2',
+        threadId: 't2',
+        fromName: 'Spam',
+        fromEmail: 'seo@agency.com',
+        toEmail: 'info@kadnargroup.com',
+        subject: 'SEO services',
+        snippet: 'Rank #1',
+        attachments: [],
+        status: 'dismissed',
+        matchedCustomerId: '',
+        receivedAt: '2026-12-22T09:00:00.000Z',
+        processedAt: '2026-12-22T09:05:00.000Z',
+      },
+    ];
+    expect(countPendingInboundEmails(sample)).toBe(1);
+  });
+
+  it('validates approve & link schemas cleanly (allowing empty phone when only email is known)', () => {
+    const valid = approveInboundEmailInputSchema.safeParse({
+      id: 'inb_1',
+      companyName: 'KGV Germany',
+      contactName: 'Bernd Kothe',
+      phone: '',
+      country: 'Almanya',
+      productGroup: 'flatpack_container',
+    });
+    expect(valid.success).toBe(true);
+
+    const invalidShortPhone = approveInboundEmailInputSchema.safeParse({
+      id: 'inb_1',
+      companyName: 'KGV Germany',
+      phone: '12',
+      country: 'Almanya',
+      productGroup: 'flatpack_container',
+    });
+    expect(invalidShortPhone.success).toBe(false);
+
+    expect(
+      linkInboundEmailInputSchema.safeParse({ id: 'inb_1', customerId: 'cus_1' }).success,
+    ).toBe(true);
+  });
+
+  it('approves candidate email in local mode creating customer, note card, and client_file attachment cards', async () => {
+    await crmApi.setupLocalSuperAdmin({
+      username: 'suleyman',
+      password: 'Password123!',
+      fullName: 'Süleyman İsmail',
+      email: 'export@kadnargroup.com',
+    });
+
+    const rawDb = JSON.parse(localStorage.getItem('kcrm_local_db_v1') || '{}');
+    rawDb.inboundEmails = [
+      {
+        id: 'inb_test1',
+        gmailMessageId: 'gm_101',
+        threadId: 'th_101',
+        fromName: 'Bernd Kothe',
+        fromEmail: 'kgv@gmx.eu',
+        toEmail: 'info@kadnargroup.com',
+        subject: '20ft Flatpack Container Drawing & BOQ',
+        snippet: 'Attached are our DWG floor plan and PDF specs.',
+        attachments: [
+          {
+            index: 0,
+            fileName: 'container_plan.dwg',
+            mimeType: 'application/octet-stream',
+            fileSize: 420000,
+            supported: true,
+          },
+          {
+            index: 1,
+            fileName: 'specs.pdf',
+            mimeType: 'application/pdf',
+            fileSize: 180000,
+            supported: true,
+          },
+          {
+            index: 2,
+            fileName: 'signature.ics',
+            mimeType: 'text/calendar',
+            fileSize: 1200,
+            supported: false,
+          },
+        ],
+        status: 'pending',
+        matchedCustomerId: '',
+        receivedAt: '2026-12-22T11:00:00.000Z',
+        processedAt: '2026-12-22T11:00:00.000Z',
+      },
+    ];
+    localStorage.setItem('kcrm_local_db_v1', JSON.stringify(rawDb));
+
+    const res = await crmApi.approveInboundEmail({
+      id: 'inb_test1',
+      companyName: 'KGV Modular GmbH',
+      contactName: 'Bernd Kothe',
+      phone: '',
+      country: 'Almanya',
+      productGroup: 'flatpack_container',
+    });
+
+    expect(res.customer?.companyName).toBe('KGV Modular GmbH');
+    expect(res.customer?.email).toBe('kgv@gmx.eu');
+    expect(res.inboundEmail.status).toBe('approved');
+    expect(res.savedItems).toHaveLength(3); // 1 note + 2 supported attachments
+    const notes = res.savedItems.filter((w) => w.bucket === 'note');
+    const files = res.savedItems.filter((w) => w.bucket === 'client_file');
+    expect(notes).toHaveLength(1);
+    expect(notes[0].title).toContain('20ft Flatpack Container Drawing & BOQ');
+    expect(notes[0].content).toContain('container_plan.dwg');
+    expect(files.map((f) => f.fileName)).toEqual(['container_plan.dwg', 'specs.pdf']);
+  });
+});

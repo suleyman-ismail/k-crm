@@ -330,3 +330,27 @@ export const sendCustomerEmailInputSchema = z.object({
   saveLocalAttachmentsToDrive: z.boolean().default(true),
   logAsNote: z.boolean().default(true),
 });
+
+export const approveInboundEmailInputSchema = z.object({
+  id: z.string().trim().min(1, 'E-posta kaydı kimliği gereklidir'),
+  companyName: z.string().trim().min(2, 'Firma veya müşteri adı en az 2 karakter olmalıdır').max(160),
+  contactName: z.string().trim().max(120).default(''),
+  phone: z
+    .string()
+    .trim()
+    .max(40, 'Telefon en fazla 40 karakter olabilir')
+    .default('')
+    .refine(
+      (v) => !v || v.length >= 5,
+      'Telefon girilecekse en az 5 karakter olmalıdır (boş bırakılabilir)',
+    ),
+  country: z.string().trim().min(2, 'Ülke en az 2 karakter olmalıdır').max(80),
+  city: z.string().trim().max(80).default(''),
+  productGroup: productGroupSchema.default('prefab_materials'),
+  assignedTo: z.string().trim().max(64).default(''),
+});
+
+export const linkInboundEmailInputSchema = z.object({
+  id: z.string().trim().min(1, 'E-posta kaydı kimliği gereklidir'),
+  customerId: z.string().trim().min(1, 'Bağlanacak müşteri seçilmelidir'),
+});

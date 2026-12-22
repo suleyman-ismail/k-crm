@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CustomerQuickModal } from '@/components/ui/CustomerQuickModal/CustomerQuickModal';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary/ErrorBoundary';
+import { InboundEmailInboxModal } from '@/components/ui/InboundEmailInboxModal/InboundEmailInboxModal';
 import { InstallAppBanner } from '@/components/ui/InstallAppBanner/InstallAppBanner';
 import { NotificationsDrawer } from '@/components/ui/NotificationsDrawer/NotificationsDrawer';
 import { QuickSearchModal } from '@/components/ui/QuickSearchModal/QuickSearchModal';
@@ -138,8 +139,14 @@ export function App() {
         openCustomer(
           p.replace('/customer/', ''),
           q?.includes('chat=1'),
-          q?.includes('tab=tasks') ? 'tasks' : 'notes',
+          q?.includes('tab=tasks')
+            ? 'tasks'
+            : q?.includes('tab=client_files')
+              ? 'client_files'
+              : 'notes',
         );
+      } else if (route === '/inbound-inbox') {
+        useCrmStore.getState().setInboundInboxOpen(true);
       } else if (route === '/tasks') {
         setActiveTab('tasks');
       } else if (route === '/calendar') {
@@ -230,6 +237,7 @@ export function App() {
         onClose={() => setNewCustomerModalOpen(false)}
       />
       <ExcelImportModal open={excelImportOpen} onClose={() => setExcelImportOpen(false)} />
+      <InboundEmailInboxModal />
       <QuickSearchModal />
       <NotificationsDrawer />
       <ToastStack />

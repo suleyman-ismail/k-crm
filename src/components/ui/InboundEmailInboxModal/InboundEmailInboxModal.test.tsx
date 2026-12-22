@@ -1,0 +1,237 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useCrmStore } from '@/store/useCrmStore';
+import { InboundEmailInboxModal } from './InboundEmailInboxModal';
+
+const adminUser = {
+  id: 'usr_admin',
+  username: 'suleyman',
+  fullName: 'Süleyman İsmail',
+  email: 'export@kadnargroup.com',
+  phone: '',
+  role: 'SUPER_ADMIN' as const,
+  canViewCosts: true,
+  active: true,
+  createdAt: '2026-01-01T00:00:00.000Z',
+};
+
+const samplePendingEmail = {
+  id: 'inb_pending_1',
+  gmailMessageId: 'gm_1',
+  threadId: 'th_1',
+  fromName: 'Kristine Faberová',
+  fromEmail: 'kristine@jk90.cz',
+  toEmail: 'export@kadnargroup.com',
+  subject: 'Pergola & Panel Layout Inquiry',
+  snippet: 'Hello Kadnar Group, please check our attached layout PDF and DWG.',
+  attachments: [
+    {
+      index: 0,
+      fileName: 'jk90_layout.pdf',
+      mimeType: 'application/pdf',
+      fileSize: 245000,
+      supported: true,
+    },
+    {
+      index: 1,
+      fileName: 'jk90_section.dwg',
+      mimeType: 'application/octet-stream',
+      fileSize: 512000,
+      supported: true,
+    },
+  ],
+  status: 'pending' as const,
+  matchedCustomerId: '',
+  receivedAt: '2026-12-22T12:15:00.000Z',
+  processedAt: '2026-12-22T12:15:05.000Z',
+};
+
+describe('InboundEmailInboxModal', () => {
+  beforeEach(() => {
+    useCrmStore.setState({
+      inboundInboxOpen: true,
+      inboundSyncing: false,
+      user: adminUser,
+      users: [adminUser],
+      customers: [
+        {
+          id: 'cus_existing',
+          companyName: 'WMG Construction',
+          contactName: 'Miroslav Georgiev',
+          phone: '+359888111222',
+          email: 'office@wmg.bg',
+          country: 'Bulgaristan',
+          city: 'Plovdiv',
+          address: '',
+          productGroup: 'light_steel',
+          stage: 'quote_preparing',
+          rejectionReason: '',
+          includesInstallation: false,
+          tags: [],
+          assignedTo: 'usr_admin',
+          driveFolderId: '',
+          driveFolderUrl: '',
+          createdBy: 'usr_admin',
+          createdAt: '2026-12-20T10:00:00.000Z',
+          updatedAt: '2026-12-20T10:00:00.000Z',
+        },
+      ],
+      inboundEmails: [samplePendingEmail],
+    });
+  });
+
+  it('renders pending candidate emails with attachment chips and approves into a new customer', async () => {
+    const approveInboundEmail = vi.fn().mockResolvedValue({
+      inboundEmail: { ...samplePendingEmail, status: 'approved', matchedCustomerId: 'cus_new' },
+      customer: {
+        id: 'cus_new',
+        companyName: 'JK90',
+        contactName: 'Kristine Faberová',
+        phone: '',
+        email: 'kristine@jk90.cz',
+        country: 'Çekya',
+        city: '',
+        address: '',
+        productGroup: 'prefab_materials',
+        stage: 'new_lead',
+        rejectionReason: '',
+        includesInstallation: false,
+        assignedTo: 'usr_admin',
+        driveFolderId: 'fld_1',
+        driveFolderUrl: '',
+        createdBy: 'usr_admin',
+        createdAt: '2026-12-22T12:20:00.000Z',
+        updatedAt: '2026-12-22T12:20:00.000Z',
+      },
+      savedItems: [
+        {
+          id: 'wrk_note',
+          customerId: 'cus_new',
+          bucket: 'note',
+          title: '📩 Gelen E-posta: Pergola & Panel Layout Inquiry',
+          content: 'Hello',
+          color: 'ice',
+          pinned: false,
+          fileName: '',
+          mimeType: '',
+          fileSize: 0,
+          driveFileId: '',
+          driveUrl: '',
+          versionLabel: '',
+          createdBy: 'usr_admin',
+          createdAt: '2026-12-22T12:20:00.000Z',
+          updatedAt: '2026-12-22T12:20:00.000Z',
+        },
+        {
+          id: 'wrk_file',
+          customerId: 'cus_new',
+          bucket: 'client_file',
+          title: 'jk90_layout.pdf',
+          content: '',
+          color: 'ice',
+          pinned: false,
+          fileName: 'jk90_layout.pdf',
+          mimeType: 'application/pdf',
+          fileSize: 245000,
+          driveFileId: 'drv_1',
+          driveUrl: '',
+          versionLabel: '',
+          createdBy: 'usr_admin',
+          createdAt: '2026-12-22T12:20:00.000Z',
+          updatedAt: '2026-12-22T12:20:00.000Z',
+        },
+      ],
+    });
+    const openCustomer = vi.fn();
+    useCrmStore.setState({ approveInboundEmail, openCustomer });
+
+    render(<InboundEmailInboxModal />);
+
+    expect(screen.getByText('Pergola & Panel Layout Inquiry')).toBeInTheDocument();
+    expect(screen.getByText('jk90_layout.pdf')).toBeInTheDocument();
+    expect(screen.getByText('jk90_section.dwg')).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByLabelText('kristine@jk90.cz adresini yeni müşteri olarak ekle'),
+    );
+
+    // Smart TLD + domain guesses pre-populated
+    expect(screen.getByLabelText('Firma veya müşteri adı')).toHaveValue('JK90');
+    expect(screen.getByLabelText('Müşteri ülkesi')).toHaveValue('Çekya');
+
+    fireEvent.click(screen.getByText('Onayla & Müşteri Kartını Aç'));
+
+    await waitFor(() => {
+      expect(approveInboundEmail).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'inb_pending_1',
+          companyName: 'JK90',
+          country: 'Çekya',
+        }),
+      );
+      expect(openCustomer).toHaveBeenCalledWith('cus_new', false, 'client_files');
+    });
+  });
+
+  it('links a pending email and its attachments to an existing customer', async () => {
+    const linkInboundEmail = vi.fn().mockResolvedValue({
+      inboundEmail: {
+        ...samplePendingEmail,
+        status: 'linked',
+        matchedCustomerId: 'cus_existing',
+      },
+      savedItems: [
+        {
+          id: 'wrk_file',
+          customerId: 'cus_existing',
+          bucket: 'client_file',
+          title: 'jk90_layout.pdf',
+          content: '',
+          color: 'ice',
+          pinned: false,
+          fileName: 'jk90_layout.pdf',
+          mimeType: 'application/pdf',
+          fileSize: 245000,
+          driveFileId: 'drv_1',
+          driveUrl: '',
+          versionLabel: '',
+          createdBy: 'usr_admin',
+          createdAt: '2026-12-22T12:20:00.000Z',
+          updatedAt: '2026-12-22T12:20:00.000Z',
+        },
+      ],
+    });
+    const openCustomer = vi.fn();
+    useCrmStore.setState({ linkInboundEmail, openCustomer });
+
+    render(<InboundEmailInboxModal />);
+
+    fireEvent.click(
+      screen.getByLabelText('kristine@jk90.cz e-postasını mevcut bir müşteriye bağla'),
+    );
+    fireEvent.click(screen.getByText('Seçili Müşteriye Aktar'));
+
+    await waitFor(() => {
+      expect(linkInboundEmail).toHaveBeenCalledWith('inb_pending_1', 'cus_existing');
+      expect(openCustomer).toHaveBeenCalledWith('cus_existing', false, 'client_files');
+    });
+  });
+
+  it('hides write controls for VIEWER role', () => {
+    useCrmStore.setState({
+      user: {
+        ...adminUser,
+        role: 'VIEWER',
+        canViewCosts: false,
+      },
+    });
+
+    render(<InboundEmailInboxModal />);
+
+    expect(screen.getByText('Pergola & Panel Layout Inquiry')).toBeInTheDocument();
+    expect(
+      screen.queryByLabelText('kristine@jk90.cz adresini yeni müşteri olarak ekle'),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Gelen e-postaları şimdi tara')).not.toBeInTheDocument();
+  });
+});

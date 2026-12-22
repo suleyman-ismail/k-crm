@@ -13,6 +13,7 @@ import {
   Pin,
   PinOff,
   Plus,
+  RefreshCw,
   Send,
   Trash2,
   Upload,
@@ -52,6 +53,8 @@ export function WorkspaceBoard({
   const deleteWorkspaceItem = useCrmStore((s) => s.deleteWorkspaceItem);
   const addItemComment = useCrmStore((s) => s.addItemComment);
   const deleteItemComment = useCrmStore((s) => s.deleteItemComment);
+  const inboundSyncing = useCrmStore((s) => s.inboundSyncing);
+  const syncInboundEmailsNow = useCrmStore((s) => s.syncInboundEmailsNow);
   const pushToast = useCrmStore((s) => s.pushToast);
 
   const writable = canWrite(user);
@@ -500,6 +503,22 @@ export function WorkspaceBoard({
 
         {writable && (
           <div className="flex flex-wrap items-center gap-2">
+            {(bucket === 'note' || bucket === 'client_file') && Boolean(customer.email.trim()) && (
+              <button
+                type="button"
+                disabled={inboundSyncing}
+                onClick={() =>
+                  void syncInboundEmailsNow().catch((err) =>
+                    pushToast('error', err instanceof Error ? err.message : 'E-postalar taranamadı.'),
+                  )
+                }
+                aria-label={`${customer.companyName} için gelen e-postaları ve ekleri kontrol et`}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 text-sky-600 ${inboundSyncing ? 'animate-spin' : ''}`} />
+                <span>{inboundSyncing ? 'Taranıyor...' : 'Gelen E-postaları Kontrol Et'}</span>
+              </button>
+            )}
             {bucket !== 'note' && (
               <label className="kcrm-orange-btn inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs">
                 <Upload className="h-4 w-4" />

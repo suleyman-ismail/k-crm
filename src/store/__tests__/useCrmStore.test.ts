@@ -454,7 +454,7 @@ describe('useCrmStore v1.3.3 safety & sync invariants', () => {
     ) as { version: string };
     const swSrc = fs.readFileSync(path.join(rootDir, 'public/sw.js'), 'utf8');
 
-    expect(APP_VERSION).toBe('1.3.15');
+    expect(APP_VERSION).toBe('1.3.16');
     expect(pkg.version).toBe(APP_VERSION);
     expect(versionJson.version).toBe(APP_VERSION);
     expect(swSrc).toContain(`const CACHE_NAME = 'k-crm-v${APP_VERSION}'`);
@@ -463,6 +463,7 @@ describe('useCrmStore v1.3.3 safety & sync invariants', () => {
     expect(swSrc).toContain("cache: 'no-store'");
 
     const versions = CHANGELOG_RELEASES.map((r) => r.version);
+    expect(versions).toContain('1.3.16');
     expect(versions).toContain('1.3.15');
     expect(versions).toContain('1.3.14');
     expect(versions).toContain('1.3.13');
