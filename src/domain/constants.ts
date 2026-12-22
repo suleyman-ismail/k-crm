@@ -12,7 +12,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.3.21';
+export const APP_VERSION = '1.3.22';
 export const GENERAL_CHAT_ID = '__team_general__';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
@@ -266,6 +266,16 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.3.22',
+    releasedAt: '2026-12-22',
+    title: 'K CRM v1.3.22 — Kompakt Notlar, E-posta Baloncukları & Mobil Cila',
+    highlights: [
+      'Müşteri Notları artık kapalıyken tek satır başlık ve kısa özet olarak listelenir; dokununca tam metin, renk seçici, yorum baloncukları ve düzenleme açılır',
+      'E-postalar sekmesindeki her iletiye ekip içi yorum baloncuğu (Not Bırak) eklenebilir; müşteriye gönderilmez ve satır üzerinde yorum sayısı görünür',
+      'Mobil ve klavye cilası: dar mobilde e-posta tarihi kapalı satırda görünür, süreç ilerleme noktalarının dokunma alanı büyüdü ve Escape yalnızca açık süreç menüsünü kapatır',
+    ],
+  },
   {
     version: '1.3.21',
     releasedAt: '2026-12-22',

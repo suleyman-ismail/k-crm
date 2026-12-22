@@ -228,7 +228,7 @@ describe('CustomerMailboxPanel', () => {
     expect(outCards[0]).toHaveAttribute('data-testid', 'customer-email-card-2');
 
     // Expand #2 by clicking its title row to reveal body, attachments & Reply
-    fireEvent.click(screen.getByRole('button', { name: '#2 Re: Plovdiv Steel Hangar Inquiry' }));
+    fireEvent.click(screen.getByRole('button', { name: /#2.*Re: Plovdiv Steel Hangar Inquiry/i }));
     expect(screen.getByText('Dear Miroslav, please find our initial offer attached.')).toBeInTheDocument();
 
     // Open linked outbound attachment in Teklif Belgeleri
@@ -239,7 +239,7 @@ describe('CustomerMailboxPanel', () => {
 
     // Switch back to All, expand #3, and click Reply on #3
     fireEvent.click(screen.getByRole('button', { name: /Tümü \(3\)/i }));
-    fireEvent.click(screen.getByRole('button', { name: '#3 Re: Plovdiv Steel Hangar Inquiry' }));
+    fireEvent.click(screen.getByRole('button', { name: /#3.*Re: Plovdiv Steel Hangar Inquiry/i }));
     fireEvent.click(screen.getByLabelText('#3 numaralı e-postayı yanıtla'));
     expect(onReply).toHaveBeenCalledTimes(1);
     expect(onReply.mock.calls[0][0].sequenceNumber).toBe(3);
@@ -276,5 +276,33 @@ describe('CustomerMailboxPanel', () => {
       screen.queryByLabelText('WMG Construction müşterisine yeni e-posta gönder'),
     ).not.toBeInTheDocument();
     expect(screen.queryByLabelText('#3 numaralı e-postayı yanıtla')).not.toBeInTheDocument();
+  });
+
+  it('opens email comment bubble modal and displays existing internal comment count', () => {
+    useCrmStore.setState({
+      itemComments: [
+        {
+          id: 'cmt_eml_1',
+          itemId: 'eml_3',
+          customerId: 'cus_a',
+          authorId: 'usr_admin',
+          body: 'Çatı eğimini teknik ekip kontrol etsin.',
+          createdAt: '2026-12-22T12:00:00.000Z',
+        },
+      ],
+    });
+
+    render(<CustomerMailboxPanel customer={customerA} />);
+
+    // Expand #3 and open its comment bubble modal
+    const rowBtn = screen.getByRole('button', { name: /#3.*Re: Plovdiv Steel Hangar Inquiry/i });
+    expect(rowBtn).toHaveAttribute('aria-controls', 'email-panel-eml_3');
+    fireEvent.click(rowBtn);
+
+    fireEvent.click(screen.getByLabelText('#3 numaralı e-posta için yorum baloncukları (1)'));
+    expect(screen.getByText('Çatı eğimini teknik ekip kontrol etsin.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Bu e-postaya ekip içi baloncuk notları bırakın (müşteriye gönderilmez).'),
+    ).toBeInTheDocument();
   });
 });

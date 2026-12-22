@@ -82,6 +82,34 @@ describe('StagePipelineBar', () => {
     expect(onSelectStage).toHaveBeenCalledWith('new_lead');
   });
 
+  it('closes dropdown on Escape without propagating to parent modal listener', () => {
+    const parentEscape = vi.fn();
+    document.addEventListener('keydown', parentEscape);
+    try {
+      render(
+        <StagePipelineBar
+          customer={sampleCustomer({ stage: 'quote_preparing' })}
+          writable
+          showFollowUpPrompt={false}
+          onSelectStage={vi.fn()}
+          onOpenLossModal={vi.fn()}
+          onToggleInstallation={vi.fn()}
+          onAddFollowUpTask={vi.fn()}
+          onDismissFollowUpPrompt={vi.fn()}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /Evre değiştir:/i }));
+      expect(screen.getAllByRole('menuitem')).toHaveLength(7);
+
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByRole('menuitem')).not.toBeInTheDocument();
+      expect(parentEscape).not.toHaveBeenCalled();
+    } finally {
+      document.removeEventListener('keydown', parentEscape);
+    }
+  });
+
   it('shows loss banner with reason and reopen button for lost_quote customers', () => {
     const onSelectStage = vi.fn();
     render(

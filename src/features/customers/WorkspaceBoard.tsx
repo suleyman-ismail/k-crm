@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   BookOpen,
+  ChevronDown,
+  ChevronUp,
   ExternalLink,
   Eye,
   FileCode2,
@@ -83,6 +85,12 @@ export function WorkspaceBoard({
   // Comment Bubble Modal
   const [bubbleItemId, setBubbleItemId] = useState<string | null>(null);
   const [commentText, setCommentText] = useState('');
+
+  // Compact expandable note rows (default collapsed)
+  const [expandedNotes, setExpandedNotes] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    setExpandedNotes({});
+  }, [customer.id, bucket]);
 
   // File & CAD preview modal
   const [previewItem, setPreviewItem] = useState<WorkspaceItem | null>(null);
@@ -323,6 +331,145 @@ export function WorkspaceBoard({
     const isFile = Boolean(item.fileName || item.driveUrl);
     const isCad = isCadFileName(item.fileName || item.title);
     const canPreview = isCad || Boolean(item.previewDataUrl) || Boolean(item.fileName);
+
+    // Compact collapsible row layout for plain note cards
+    if (bucket === 'note' && !isFile) {
+      const isOpen = Boolean(expandedNotes[item.id]);
+      const snippet = (item.content || '').replace(/\s+/g, ' ').trim();
+      const notePanelId = `note-panel-${item.id}`;
+      return (
+        <article
+          key={item.id}
+          className={`transition ${colorMeta.bgClass} ${colorMeta.borderClass} border-s-4`}
+        >
+          <button
+            type="button"
+            aria-expanded={isOpen}
+            aria-controls={notePanelId}
+            onClick={() =>
+              setExpandedNotes((prev) => ({
+                ...prev,
+                [item.id]: !isOpen,
+              }))
+            }
+            className="flex w-full items-center gap-2 px-3 py-2.5 text-start transition hover:bg-black/[0.02] focus-visible:outline-2 focus-visible:outline-[#F39211] sm:px-4 dark:hover:bg-white/[0.03]"
+          >
+            {item.pinned && (
+              <Pin className="h-3.5 w-3.5 shrink-0 text-[#F39211]" aria-hidden="true" />
+            )}
+            <span className="shrink-0 text-xs font-bold text-zinc-900 sm:text-[13px] dark:text-white">
+              {item.title}
+            </span>
+            {snippet && !isOpen && (
+              <span className="min-w-0 flex-1 truncate text-xs text-zinc-500 dark:text-zinc-400">
+                — {snippet}
+              </span>
+            )}
+            {(!snippet || isOpen) && <span className="flex-1" />}
+            {author && (
+              <span className="hidden shrink-0 text-[11px] font-medium text-zinc-500 sm:inline dark:text-zinc-400">
+                {author.fullName.split(' ')[0]}
+              </span>
+            )}
+            {commentsCount > 0 && (
+              <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-[#1D1D1D] px-1.5 py-0.5 text-[10px] font-bold text-[#F39211]">
+                <MessageSquarePlus className="h-3 w-3" aria-hidden="true" />
+                <span>{commentsCount}</span>
+              </span>
+            )}
+            <span className="shrink-0 text-zinc-400 dark:text-zinc-500">
+              {isOpen ? (
+                <ChevronUp className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="h-4 w-4" aria-hidden="true" />
+              )}
+            </span>
+          </button>
+
+          {isOpen && (
+            <div
+              id={notePanelId}
+              className="space-y-3 border-t border-black/5 px-3 pt-2.5 pb-3 sm:px-4 dark:border-white/10"
+            >
+              {item.content && (
+                <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-zinc-800 dark:text-zinc-200">
+                  {item.content}
+                </p>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                {writable ? (
+                  <ColorPicker
+                    size="sm"
+                    value={item.color}
+                    onChange={(c) => void handleQuickColor(item, c)}
+                  />
+                ) : (
+                  <span />
+                )}
+
+                <div className="flex flex-wrap items-center gap-1">
+                  {writable && (
+                    <button
+                      type="button"
+                      onClick={() => void handleQuickTogglePin(item)}
+                      aria-label={item.pinned ? 'Başa tutturmayı kaldır' : 'Başa tuttur'}
+                      className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold transition ${
+                        item.pinned
+                          ? 'bg-[#F39211] text-[#1D1D1D]'
+                          : 'text-zinc-600 hover:bg-black/5 dark:text-zinc-300 dark:hover:bg-white/10'
+                      }`}
+                    >
+                      {item.pinned ? (
+                        <PinOff className="h-3.5 w-3.5" />
+                      ) : (
+                        <Pin className="h-3.5 w-3.5" />
+                      )}
+                      <span>{item.pinned ? 'Çöz' : 'Sabitle'}</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setBubbleItemId(item.id)}
+                    aria-label={`${item.title} için yorum baloncukları (${commentsCount})`}
+                    className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold transition ${
+                      commentsCount > 0
+                        ? 'bg-[#1D1D1D] text-[#F39211]'
+                        : 'text-zinc-600 hover:bg-black/5 dark:text-zinc-300 dark:hover:bg-white/10'
+                    }`}
+                  >
+                    <MessageSquarePlus className="h-3.5 w-3.5" />
+                    <span>{commentsCount > 0 ? commentsCount : 'Not Bırak'}</span>
+                  </button>
+
+                  {writable && (
+                    <button
+                      type="button"
+                      onClick={() => openEditCard(item)}
+                      className="rounded-lg px-2 py-1 text-[11px] font-semibold text-zinc-600 hover:bg-black/5 dark:text-zinc-300 dark:hover:bg-white/10"
+                    >
+                      Düzenle
+                    </button>
+                  )}
+
+                  {writable && (
+                    <button
+                      type="button"
+                      onClick={() => void deleteWorkspaceItem(item.id)}
+                      aria-label={`${item.title} kartını sil`}
+                      className="rounded-lg p-1.5 text-zinc-500 hover:bg-rose-100 hover:text-rose-700 dark:hover:bg-rose-950/60 dark:hover:text-rose-300"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+        </article>
+      );
+    }
 
     return (
       <article
@@ -620,9 +767,15 @@ export function WorkspaceBoard({
           <p className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-zinc-500">
             <Pin className="h-3.5 w-3.5 text-[#F39211]" /> Başa Tutturulanlar
           </p>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {pinnedItems.map(renderCard)}
-          </div>
+          {bucket === 'note' ? (
+            <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-xs divide-y divide-zinc-200/80 dark:border-zinc-800 dark:bg-zinc-900 dark:divide-zinc-800">
+              {pinnedItems.map(renderCard)}
+            </div>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {pinnedItems.map(renderCard)}
+            </div>
+          )}
         </section>
       )}
 
@@ -634,9 +787,15 @@ export function WorkspaceBoard({
               Diğerleri
             </p>
           )}
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {regularItems.map(renderCard)}
-          </div>
+          {bucket === 'note' ? (
+            <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-xs divide-y divide-zinc-200/80 dark:border-zinc-800 dark:bg-zinc-900 dark:divide-zinc-800">
+              {regularItems.map(renderCard)}
+            </div>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {regularItems.map(renderCard)}
+            </div>
+          )}
         </section>
       ) : (
         pinnedItems.length === 0 && (

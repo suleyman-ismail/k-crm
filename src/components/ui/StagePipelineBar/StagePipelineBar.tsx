@@ -59,14 +59,15 @@ export function StagePipelineBar({
     }
     function handleKey(e: KeyboardEvent) {
       if (e.key === 'Escape') {
+        e.stopPropagation();
         setMenuOpen(false);
       }
     }
     document.addEventListener('pointerdown', handleOutside);
-    document.addEventListener('keydown', handleKey);
+    document.addEventListener('keydown', handleKey, true);
     return () => {
       document.removeEventListener('pointerdown', handleOutside);
-      document.removeEventListener('keydown', handleKey);
+      document.removeEventListener('keydown', handleKey, true);
     };
   }, [menuOpen]);
 
@@ -185,7 +186,7 @@ export function StagePipelineBar({
                       }`}
                       title={`${idx + 1}. ${st.label}`}
                       onClick={() => onSelectStage(st.id)}
-                      className="group flex items-center justify-center rounded-full p-0.5 focus-visible:outline-2 focus-visible:outline-[#F39211] disabled:cursor-default"
+                      className="group flex items-center justify-center rounded-full p-1.5 sm:p-1 focus-visible:outline-2 focus-visible:outline-[#F39211] disabled:cursor-default"
                     >
                       <span
                         className={`block h-2.5 rounded-full transition-all ${

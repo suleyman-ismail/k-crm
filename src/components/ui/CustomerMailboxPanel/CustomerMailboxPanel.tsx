@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   ArrowDownLeft,
   ArrowUpDown,
@@ -8,11 +8,13 @@ import {
   ExternalLink,
   FolderOpen,
   Mail,
+  MessageSquarePlus,
   Paperclip,
   RefreshCw,
   Reply,
   Search,
   Send,
+  Trash2,
 } from 'lucide-react';
 import {
   filterAndSortCustomerEmails,
@@ -24,6 +26,7 @@ import {
 } from '@/domain/customerEmails';
 import { canWrite } from '@/domain/permissions';
 import { formatFileSize } from '@/domain/pricing';
+import { Modal } from '@/components/ui/Modal/Modal';
 import { useCrmStore } from '@/store/useCrmStore';
 import type {
   Customer,
@@ -49,6 +52,9 @@ export function CustomerMailboxPanel({
   const users = useCrmStore((s) => s.users);
   const customerEmails = useCrmStore((s) => s.customerEmails);
   const workspaceItems = useCrmStore((s) => s.workspaceItems);
+  const itemComments = useCrmStore((s) => s.itemComments);
+  const addItemComment = useCrmStore((s) => s.addItemComment);
+  const deleteItemComment = useCrmStore((s) => s.deleteItemComment);
   const inboundSyncing = useCrmStore((s) => s.inboundSyncing);
   const syncInboundEmailsNow = useCrmStore((s) => s.syncInboundEmailsNow);
   const pushToast = useCrmStore((s) => s.pushToast);
@@ -59,12 +65,16 @@ export function CustomerMailboxPanel({
   const [order, setOrder] = useState<CustomerEmailOrder>('newest');
   const [query, setQuery] = useState('');
   const [expandedMap, setExpandedMap] = useState<Record<string, boolean>>({});
+  const [bubbleEmailId, setBubbleEmailId] = useState<string | null>(null);
+  const [commentText, setCommentText] = useState('');
 
   useEffect(() => {
     setFilter('all');
     setOrder('newest');
     setQuery('');
     setExpandedMap({});
+    setBubbleEmailId(null);
+    setCommentText('');
   }, [customer.id]);
 
   // Strictly isolated to this customer profile; assigns permanent #1..#N sequence numbers
@@ -101,6 +111,35 @@ export function CustomerMailboxPanel({
     }
     return map;
   }, [users]);
+
+  const emailCommentsMap = useMemo(() => {
+    const map = new Map<string, typeof itemComments>();
+    for (const c of itemComments) {
+      if (c.customerId !== customer.id) continue;
+      const list = map.get(c.itemId);
+      if (list) list.push(c);
+      else map.set(c.itemId, [c]);
+    }
+    return map;
+  }, [itemComments, customer.id]);
+
+  const activeBubbleEmail = useMemo(
+    () => (bubbleEmailId ? sequenced.find((e) => e.id === bubbleEmailId) ?? null : null),
+    [bubbleEmailId, sequenced],
+  );
+
+  const activeBubbleComments = useMemo(() => {
+    if (!activeBubbleEmail) return [];
+    const list = emailCommentsMap.get(activeBubbleEmail.id) ?? [];
+    return [...list].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }, [activeBubbleEmail, emailCommentsMap]);
+
+  const handleAddEmailComment = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!activeBubbleEmail || !commentText.trim() || !writable) return;
+    await addItemComment(activeBubbleEmail.id, customer.id, commentText.trim());
+    setCommentText('');
+  };
 
   const resolveLinkedWorkspaceItem = (
     att: CustomerEmailAttachmentRef,
@@ -314,6 +353,8 @@ export function CustomerMailboxPanel({
             const isOpen = Boolean(expandedMap[email.id]);
             const sentByName = email.sentByUserId ? usersById.get(email.sentByUserId) : undefined;
             const attachments = email.attachments ?? [];
+            const commentsCount = (emailCommentsMap.get(email.id) ?? []).length;
+            const panelId = `email-panel-${email.id}`;
 
             return (
               <article
@@ -329,12 +370,11 @@ export function CustomerMailboxPanel({
                 <button
                   type="button"
                   aria-expanded={isOpen}
-                  aria-label={`#${email.sequenceNumber} ${email.subject || '(Konusuz E-posta)'}`}
+                  aria-controls={panelId}
                   onClick={() => toggleExpanded(email.id, isOpen)}
-                  className="flex w-full items-center gap-2 px-3 py-2.5 text-start transition hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-[#F39211] sm:gap-2.5 sm:px-4 dark:hover:bg-zinc-800/60"
+                  className="flex w-full items-center gap-1.5 px-3 py-2.5 text-start transition hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-[#F39211] sm:gap-2.5 sm:px-4 dark:hover:bg-zinc-800/60"
                 >
                   <span
-                    aria-label={`Sıra numarası ${email.sequenceNumber}`}
                     className="inline-flex shrink-0 items-center rounded-md bg-[#1D1D1D] px-1.5 py-0.5 text-[11px] font-extrabold text-[#F39211] dark:bg-zinc-800"
                   >
                     #{email.sequenceNumber}
@@ -349,45 +389,61 @@ export function CustomerMailboxPanel({
                     }`}
                   >
                     {isInbound ? (
-                      <ArrowDownLeft className="h-3 w-3" />
+                      <ArrowDownLeft className="h-3 w-3" aria-hidden="true" />
                     ) : (
-                      <ArrowUpRight className="h-3 w-3" />
+                      <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
                     )}
+                    <span className="sr-only">
+                      {isInbound ? 'Müşteriden Gelen' : 'Bizden Gönderilen'}
+                    </span>
                   </span>
 
                   <span className="min-w-0 flex-1 truncate text-xs font-bold text-zinc-900 sm:text-[13px] dark:text-white">
                     {email.subject || '(Konusuz E-posta)'}
                   </span>
 
+                  {commentsCount > 0 && (
+                    <span
+                      title={`${commentsCount} ekip yorumu`}
+                      className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-[#1D1D1D] px-1.5 py-0.5 text-[10px] font-bold text-[#F39211]"
+                    >
+                      <MessageSquarePlus className="h-3 w-3" aria-hidden="true" />
+                      <span>{commentsCount}</span>
+                    </span>
+                  )}
+
                   {attachments.length > 0 && (
                     <span
                       title={`${attachments.length} ek dosya`}
                       className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-800 dark:bg-sky-950/60 dark:text-sky-200"
                     >
-                      <Paperclip className="h-3 w-3" />
+                      <Paperclip className="h-3 w-3" aria-hidden="true" />
                       <span>{attachments.length}</span>
                     </span>
                   )}
 
                   <time
                     dateTime={email.occurredAt}
-                    className="hidden shrink-0 whitespace-nowrap text-[11px] font-medium text-zinc-500 sm:inline dark:text-zinc-400"
+                    className="shrink-0 whitespace-nowrap text-[10px] font-medium text-zinc-500 sm:text-[11px] dark:text-zinc-400"
                   >
                     {formatEmailDateTime(email.occurredAt)}
                   </time>
 
                   <span className="shrink-0 text-zinc-400 dark:text-zinc-500">
                     {isOpen ? (
-                      <ChevronUp className="h-4 w-4" />
+                      <ChevronUp className="h-4 w-4" aria-hidden="true" />
                     ) : (
-                      <ChevronDown className="h-4 w-4" />
+                      <ChevronDown className="h-4 w-4" aria-hidden="true" />
                     )}
                   </span>
                 </button>
 
                 {/* Full Email Details (visible only when expanded) */}
                 {isOpen && (
-                  <div className="space-y-3 border-t border-zinc-200/75 px-3 pt-3 pb-3.5 sm:px-4 dark:border-zinc-800">
+                  <div
+                    id={panelId}
+                    className="space-y-3 border-t border-zinc-200/75 px-3 pt-3 pb-3.5 sm:px-4 dark:border-zinc-800"
+                  >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1.5">
                         {isInbound ? (
@@ -419,17 +475,34 @@ export function CustomerMailboxPanel({
                         )}
                       </div>
 
-                      {writable && onReply && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {/* E-posta İçi Yorum Baloncuğu */}
                         <button
                           type="button"
-                          onClick={() => onReply(email)}
-                          aria-label={`#${email.sequenceNumber} numaralı e-postayı yanıtla`}
-                          className="inline-flex items-center gap-1 rounded-xl border border-zinc-300 bg-white px-2.5 py-1 text-xs font-bold text-zinc-800 transition hover:border-[#F39211] hover:bg-orange-50/60 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                          onClick={() => setBubbleEmailId(email.id)}
+                          aria-label={`#${email.sequenceNumber} numaralı e-posta için yorum baloncukları (${commentsCount})`}
+                          className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-bold transition ${
+                            commentsCount > 0
+                              ? 'bg-[#1D1D1D] text-[#F39211]'
+                              : 'border border-zinc-300 bg-white text-zinc-700 hover:border-[#F39211] dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200'
+                          }`}
                         >
-                          <Reply className="h-3.5 w-3.5 text-[#F39211]" />
-                          <span>Yanıtla</span>
+                          <MessageSquarePlus className="h-3.5 w-3.5" />
+                          <span>{commentsCount > 0 ? commentsCount : 'Not Bırak'}</span>
                         </button>
-                      )}
+
+                        {writable && onReply && (
+                          <button
+                            type="button"
+                            onClick={() => onReply(email)}
+                            aria-label={`#${email.sequenceNumber} numaralı e-postayı yanıtla`}
+                            className="inline-flex items-center gap-1 rounded-xl border border-zinc-300 bg-white px-2.5 py-1 text-xs font-bold text-zinc-800 transition hover:border-[#F39211] hover:bg-orange-50/60 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                          >
+                            <Reply className="h-3.5 w-3.5 text-[#F39211]" />
+                            <span>Yanıtla</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     <div className="min-w-0 space-y-1">
@@ -537,6 +610,83 @@ export function CustomerMailboxPanel({
           })}
         </div>
       )}
+
+      {/* Email Comment Bubble Modal (Ekip içi gizli yorum baloncukları — müşteriye gitmez) */}
+      <Modal
+        open={Boolean(activeBubbleEmail)}
+        onClose={() => setBubbleEmailId(null)}
+        title={
+          activeBubbleEmail
+            ? `Yorum Baloncukları — #${activeBubbleEmail.sequenceNumber} ${activeBubbleEmail.subject || '(Konusuz E-posta)'}`
+            : 'Yorum Baloncukları'
+        }
+        subtitle="Bu e-postaya ekip içi baloncuk notları bırakın (müşteriye gönderilmez)."
+        maxWidthClass="max-w-lg"
+      >
+        <div className="space-y-4">
+          <div className="max-h-72 space-y-2.5 overflow-y-auto pe-1">
+            {activeBubbleComments.length === 0 ? (
+              <p className="py-8 text-center text-xs text-zinc-500">
+                Bu e-postaya henüz yorum baloncuğu bırakılmadı.
+              </p>
+            ) : (
+              activeBubbleComments.map((c) => {
+                const authorName = usersById.get(c.authorId) ?? 'Ekip';
+                return (
+                  <div
+                    key={c.id}
+                    className="rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-900"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-zinc-900 dark:text-white">
+                        {authorName}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] text-zinc-500">
+                          {formatEmailDateTime(c.createdAt)}
+                        </span>
+                        {writable && (
+                          <button
+                            type="button"
+                            onClick={() => void deleteItemComment(c.id)}
+                            aria-label="Yorumu sil"
+                            className="text-zinc-400 hover:text-rose-600"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <p className="mt-1 whitespace-pre-wrap text-xs text-zinc-800 dark:text-zinc-200">
+                      {c.body}
+                    </p>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {writable && (
+            <form onSubmit={(e) => void handleAddEmailComment(e)} className="flex items-center gap-2">
+              <input
+                type="text"
+                required
+                value={commentText}
+                onChange={(e) => setCommentText(e.target.value)}
+                placeholder="Bu e-posta hakkında ekip içi not yazın..."
+                className="flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs text-zinc-900 focus:border-[#F39211] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
+              />
+              <button
+                type="submit"
+                aria-label="E-posta yorum baloncuğunu gönder"
+                className="kcrm-orange-btn inline-flex h-9 w-9 items-center justify-center rounded-xl"
+              >
+                <Send className="h-4 w-4" />
+              </button>
+            </form>
+          )}
+        </div>
+      </Modal>
     </section>
   );
 }
