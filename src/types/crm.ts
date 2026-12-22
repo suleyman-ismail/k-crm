@@ -339,6 +339,7 @@ export interface BootstrapPayload {
   customerTags?: CustomerTag[];
   quoteTemplates?: QuoteTemplate[];
   customerProjects?: CustomerProject[];
+  inboundEmails?: InboundEmailItem[];
   workspaceItems: WorkspaceItem[];
   itemComments: ItemComment[];
   pricingItems: PricingItem[];
@@ -410,4 +411,58 @@ export interface SendCustomerEmailResult {
   remainingQuota: number;
   activityLog?: ActivityLog;
   savedItems?: WorkspaceItem[];
+}
+
+export type InboundEmailStatus = 'pending' | 'matched' | 'approved' | 'linked' | 'dismissed';
+
+export interface InboundEmailAttachmentMeta {
+  index: number;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  supported: boolean;
+}
+
+export interface InboundEmailItem {
+  id: string;
+  gmailMessageId: string;
+  threadId: string;
+  fromName: string;
+  fromEmail: string;
+  toEmail: string;
+  subject: string;
+  snippet: string;
+  attachments: InboundEmailAttachmentMeta[];
+  status: InboundEmailStatus;
+  matchedCustomerId: string;
+  receivedAt: string;
+  processedAt: string;
+}
+
+export interface ApproveInboundEmailInput {
+  id: string;
+  companyName: string;
+  contactName?: string;
+  phone?: string;
+  country: string;
+  city?: string;
+  productGroup: ProductGroup;
+  assignedTo?: string;
+}
+
+export interface InboundEmailSyncResult {
+  scannedMessages: number;
+  matchedCount: number;
+  candidateCount: number;
+  attachmentsSaved: number;
+  gmailAvailable: boolean;
+  warning?: string;
+  inboundEmails?: InboundEmailItem[];
+}
+
+export interface InboundEmailResolutionResult {
+  inboundEmail: InboundEmailItem;
+  customer?: Customer;
+  savedItems: WorkspaceItem[];
+  activityLog?: ActivityLog;
 }

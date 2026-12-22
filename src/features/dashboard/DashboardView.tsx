@@ -8,7 +8,9 @@ import {
   FileSpreadsheet,
   FileX2,
   Globe2,
+  Inbox,
   MessageCircle,
+  Paperclip,
   Phone,
   Plus,
   TrendingUp,
@@ -27,6 +29,7 @@ import {
   isWonStage,
 } from '@/domain/stages';
 import { findStaleQuoteCustomers, STALE_QUOTE_DAYS } from '@/domain/staleQuotes';
+import { countPendingInboundEmails } from '@/domain/inboundEmail';
 import { buildWhatsAppUrl, calculatePricingSummary, formatMoney } from '@/domain/pricing';
 import { canViewCosts, canWrite } from '@/domain/permissions';
 import { useCrmStore } from '@/store/useCrmStore';
@@ -47,6 +50,8 @@ export function DashboardView({ onOpenExcelImport }: DashboardViewProps) {
   const tasks = useCrmStore((s) => s.tasks);
   const calendarEvents = useCrmStore((s) => s.calendarEvents);
   const managementJournal = useCrmStore((s) => s.managementJournal);
+  const inboundEmails = useCrmStore((s) => s.inboundEmails);
+  const setInboundInboxOpen = useCrmStore((s) => s.setInboundInboxOpen);
   const openCustomer = useCrmStore((s) => s.openCustomer);
   const updateCustomerTags = useCrmStore((s) => s.updateCustomerTags);
   const createCustomerTag = useCrmStore((s) => s.createCustomerTag);
@@ -160,6 +165,19 @@ export function DashboardView({ onOpenExcelImport }: DashboardViewProps) {
     [customers, activityLogs, customerMessages, workspaceItems],
   );
 
+  const pendingInboundCount = useMemo(
+    () => countPendingInboundEmails(inboundEmails),
+    [inboundEmails],
+  );
+  const pendingInboundPreview = useMemo(
+    () =>
+      [...inboundEmails]
+        .filter((item) => item.status === 'pending')
+        .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))
+        .slice(0, 4),
+    [inboundEmails],
+  );
+
   return (
     <div className="space-y-5">
       {/* Compact Welcome & Quick Actions */}
@@ -174,6 +192,20 @@ export function DashboardView({ onOpenExcelImport }: DashboardViewProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setInboundInboxOpen(true)}
+            aria-label={`Gelen E-postalar ve Aday Kutusu (${pendingInboundCount} onay bekleyen)`}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 shadow-xs hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+          >
+            <Inbox className="h-4 w-4 text-[#F39211]" />
+            <span>Aday Kutusu</span>
+            {pendingInboundCount > 0 && (
+              <span className="rounded-full bg-[#F39211] px-1.5 py-0.2 text-[10px] font-extrabold text-[#1D1D1D]">
+                {pendingInboundCount}
+              </span>
+            )}
+          </button>
           <button
             type="button"
             onClick={onOpenExcelImport}
@@ -251,6 +283,66 @@ export function DashboardView({ onOpenExcelImport }: DashboardViewProps) {
           </p>
         </div>
       </div>
+
+      {/* Pending Inbound Emails Alert Card */}
+      {pendingInboundPreview.length > 0 && (
+        <section
+          aria-label="Onay bekleyen gelen e-postalar"
+          className="rounded-2xl border-2 border-sky-300 bg-sky-50/70 p-4 shadow-xs dark:border-sky-800/70 dark:bg-sky-950/25 sm:p-5"
+        >
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-sky-600 text-white">
+                <Inbox className="h-4 w-4 stroke-[2.25]" />
+              </span>
+              <div>
+                <h2 className="text-sm font-extrabold text-zinc-900 dark:text-white">
+                  Onay Bekleyen Gelen E-postalar ({pendingInboundCount})
+                </h2>
+                <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
+                  Yeni e-posta taleplerini tek tıkla müşteri yapın; metin Notlar&apos;a, ekler Müşteri
+                  Dosyaları&apos;na düşsün
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setInboundInboxOpen(true)}
+              className="kcrm-orange-btn inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs"
+            >
+              <span>Aday Kutusunu Aç</span>
+            </button>
+          </div>
+
+          <div className="divide-y divide-sky-200/80 overflow-hidden rounded-xl border border-sky-200 bg-white dark:divide-sky-900/50 dark:border-sky-900/60 dark:bg-zinc-900">
+            {pendingInboundPreview.map((mail) => (
+              <button
+                key={mail.id}
+                type="button"
+                onClick={() => setInboundInboxOpen(true)}
+                className="flex w-full flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-start transition hover:bg-sky-50/60 dark:hover:bg-sky-950/30 sm:px-4"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-xs font-bold text-zinc-900 dark:text-white sm:text-sm">
+                    {mail.subject || '(Konusuz E-posta)'}
+                  </p>
+                  <p className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+                    {mail.fromName ? `${mail.fromName} · ` : ''}
+                    {mail.fromEmail}
+                  </p>
+                </div>
+                {mail.attachments.length > 0 && (
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-sky-100 px-2 py-0.5 text-[11px] font-bold text-sky-900 dark:bg-sky-950 dark:text-sky-200">
+                    <Paperclip className="h-3 w-3" />
+                    {mail.attachments.length} ek
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Stale Quotes Alert Card (3+ days without activity in quote_sent) */}
       {staleQuotes.length > 0 && (

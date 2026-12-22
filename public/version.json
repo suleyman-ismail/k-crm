@@ -1,10 +1,10 @@
 {
-  "version": "1.3.14",
+  "version": "1.3.16",
   "releasedAt": "2026-12-22",
-  "title": "K CRM v1.3.14 — Dosya Ekli E-posta & 3 Günlük Sessiz Teklif Uyarısı",
+  "title": "K CRM v1.3.16 — Gelen E-posta, Otomatik Ek Dosya & Aday Kutusu",
   "highlights": [
-    "Müşteri kartı, önizleme balonu ve dosya kartlarından tek tıkla @kadnargroup.com hesabıyla 15 MB'a kadar dosya ekli e-posta gönderimi",
-    "Hazır TR/EN B2B şablonları ve gönderimlerin otomatik olarak müşteri notları ile temas geçmişine işlenmesi",
-    "Teklif Gönderildi aşamasında 3+ gündür hareket görmeyen müşterileri Pano'da öne çıkarma ve telefona otomatik takip bildirimi"
+    "Kayıtlı müşterilerden gelen e-postaların otomatik olarak Müşteri Notları'na, PDF/DWG/görsel eklerinin ise Müşteri Dosyaları'na (Drive) kaydedilmesi",
+    "Yeni adreslerden gelen e-posta talepleri için spam korumalı Aday Kutusu: tek tıkla yeni müşteri açma veya mevcut müşteriye bağlama",
+    "10 dakikada bir otomatik arka plan taraması ve uygulama içinden tek tıkla E-postaları Şimdi Tara kontrolü"
   ]
 }

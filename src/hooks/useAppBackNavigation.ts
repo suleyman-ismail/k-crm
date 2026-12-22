@@ -151,6 +151,13 @@ export function useAppBackNavigation(options: UseAppBackNavigationOptions): void
         return;
       }
 
+      if (store.inboundInboxOpen) {
+        lastRootBackAtRef.current = 0;
+        store.setInboundInboxOpen(false);
+        rearmGuard();
+        return;
+      }
+
       if (store.newCustomerModalOpen) {
         lastRootBackAtRef.current = 0;
         store.setNewCustomerModalOpen(false);

@@ -17,7 +17,7 @@
  *  4. Çıkan Web App URL'sini ve Logger'da görünen VAPID Public Key'i K CRM Ayarları veya GitHub Pages değişkenine girin.
  */
 
-const KCRM_VERSION = '1.3.14';
+const KCRM_VERSION = '1.3.16';
 const ROOT_FOLDER_NAME = 'Kadnar Group';
 const APP_FOLDER_NAME = 'K CRM';
 const DB_SPREADSHEET_NAME = 'K_CRM_Database';
@@ -42,6 +42,7 @@ const DATA_DOMAINS = [
   'customerTags',
   'quoteTemplates',
   'customerProjects',
+  'inboundEmails',
   'workspaceItems',
   'itemComments',
   'pricingItems',
@@ -69,6 +70,7 @@ const ACTION_AFFECTED_DOMAINS = {
   deleteCustomer: [
     'customers',
     'customerProjects',
+    'inboundEmails',
     'workspaceItems',
     'itemComments',
     'pricingItems',
@@ -104,6 +106,10 @@ const ACTION_AFFECTED_DOMAINS = {
   importCustomersBatch: ['customers'],
   triggerBackupNow: ['backupStatus'],
   sendCustomerEmail: ['activityLogs', 'workspaceItems'],
+  syncInboundEmailsNow: ['inboundEmails', 'customers', 'workspaceItems', 'activityLogs', 'notifications'],
+  approveInboundEmail: ['inboundEmails', 'customers', 'workspaceItems', 'activityLogs', 'notifications'],
+  linkInboundEmail: ['inboundEmails', 'customers', 'workspaceItems', 'activityLogs'],
+  dismissInboundEmail: ['inboundEmails'],
   webhookCreateLead: ['customers', 'workspaceItems', 'activityLogs', 'notifications'],
 };
 const VALID_ROLES = ['SUPER_ADMIN', 'ADMIN', 'SALES', 'VIEWER'];
@@ -162,6 +168,7 @@ const SHEET_SCHEMAS = {
   customers: ['id', 'companyName', 'contactName', 'phone', 'email', 'country', 'city', 'address', 'productGroup', 'stage', 'rejectionReason', 'includesInstallation', 'assignedTo', 'driveFolderId', 'driveFolderUrl', 'createdBy', 'createdAt', 'updatedAt', 'tagsJson'],
   quote_templates: ['id', 'name', 'productGroup', 'modelName', 'language', 'headerTitle', 'introText', 'technicalSpecs', 'paymentTerms', 'deliveryTerms', 'validityDays', 'footerNote', 'letterheadDataUrl', 'letterheadFileName', 'letterheadDriveFileId', 'letterheadUrl', 'createdBy', 'createdAt', 'updatedAt'],
   customer_projects: ['id', 'customerId', 'projectName', 'productGroup', 'modelName', 'country', 'city', 'deliveryAddress', 'stage', 'estimatedValueEur', 'includesInstallation', 'notes', 'createdBy', 'createdAt', 'updatedAt'],
+  inbound_emails: ['id', 'gmailMessageId', 'threadId', 'fromName', 'fromEmail', 'toEmail', 'subject', 'snippet', 'attachmentsJson', 'status', 'matchedCustomerId', 'receivedAt', 'processedAt'],
   workspace_items: ['id', 'customerId', 'bucket', 'title', 'content', 'color', 'pinned', 'fileName', 'mimeType', 'fileSize', 'driveFileId', 'driveUrl', 'versionLabel', 'createdBy', 'createdAt', 'updatedAt'],
   item_comments: ['id', 'itemId', 'customerId', 'authorId', 'body', 'createdAt'],
   pricing_items: ['id', 'customerId', 'itemName', 'unit', 'quantity', 'supplierName', 'costPrice', 'costCurrency', 'sellPrice', 'sellCurrency', 'fxUsdToEur', 'fxTryToEur', 'notes', 'updatedAt'],
@@ -579,6 +586,14 @@ function dispatchMutation_(ss, actor, action, payload, token) {
       return handleSendCustomerMessage_(ss, actor, payload);
     case 'sendCustomerEmail':
       return handleSendCustomerEmail_(ss, actor, payload);
+    case 'syncInboundEmailsNow':
+      return handleSyncInboundEmailsNow_(ss, actor);
+    case 'approveInboundEmail':
+      return handleApproveInboundEmail_(ss, actor, payload);
+    case 'linkInboundEmail':
+      return handleLinkInboundEmail_(ss, actor, payload);
+    case 'dismissInboundEmail':
+      return handleDismissInboundEmail_(ss, actor, payload);
     case 'markCustomerMessagesRead':
       return handleMarkMessagesRead_(ss, actor, payload);
     case 'saveTask':
@@ -1031,6 +1046,10 @@ function handleBootstrap_(ss, actor, payload) {
     });
   }
 
+  if (shouldLoad('inboundEmails')) {
+    out.inboundEmails = readInboundEmailsForBootstrap_(ss);
+  }
+
   if (shouldLoad('workspaceItems')) {
     out.workspaceItems = readTable_(ss, 'workspace_items').map(function (w) {
       return Object.assign({}, w, {
@@ -1406,6 +1425,55 @@ function handleWebhookCreateLead_(ss, payload) {
   if (productLine) noteLines.push('Ürün / Kategori: ' + productLine);
   if (projectQuantity) noteLines.push('Miktar / Kapsam: ' + projectQuantity);
   if (subject) noteLines.push('Konu: ' + subject);
+  const webhookSavedFiles = [];
+  if (Array.isArray(payload.attachments) && payload.attachments.length > 0 && folder.id) {
+    try {
+      const parentFolder = DriveApp.getFolderById(folder.id);
+      const incomingFolder = getOrCreateChildFolder_(parentFolder, '01_Gelen_Dosyalar');
+      let whBytesTotal = 0;
+      const maxWhBytes = 15 * 1024 * 1024;
+      const whAtts = payload.attachments.slice(0, 5);
+      for (let wi = 0; wi < whAtts.length; wi++) {
+        const wa = whAtts[wi] || {};
+        const waName = String(wa.fileName || '').replace(/[\\/:*?"<>|]/g, '_').trim();
+        const waB64 = String(wa.base64Data || '');
+        if (!waName || !waB64) continue;
+        const safeMime = normalizeSafeAttachmentMime_(waName, wa.mimeType);
+        if (!safeMime) continue;
+        const waBytes = Utilities.base64Decode(waB64);
+        if (waBytes.length <= 0 || waBytes.length > MAX_UPLOAD_BYTES || whBytesTotal + waBytes.length > maxWhBytes) {
+          continue;
+        }
+        whBytesTotal += waBytes.length;
+        const waBlob = Utilities.newBlob(waBytes, safeMime, waName);
+        const waDrive = incomingFolder.createFile(waBlob);
+        appendRow_(ss, 'workspace_items', {
+          id: 'wrk_' + Utilities.getUuid().slice(0, 8),
+          customerId: id,
+          bucket: 'client_file',
+          title: waName,
+          content: 'Web sitesi form eki' + (formTitle ? ' (' + formTitle + ')' : ''),
+          color: 'ice',
+          pinned: false,
+          fileName: waName,
+          mimeType: safeMime,
+          fileSize: waBytes.length,
+          driveFileId: waDrive.getId(),
+          driveUrl: waDrive.getUrl(),
+          versionLabel: '',
+          createdBy: 'website_form',
+          createdAt: now,
+          updatedAt: now,
+        });
+        webhookSavedFiles.push(waName);
+      }
+    } catch (whAttErr) {
+      // Never lose a website lead due to attachment upload failure
+    }
+  }
+  if (webhookSavedFiles.length > 0) {
+    noteLines.push('Ek Dosyalar: ' + webhookSavedFiles.join(', '));
+  }
   if (message) {
     if (noteLines.length > 0) noteLines.push('');
     noteLines.push('Mesaj:');
@@ -1643,6 +1711,12 @@ function handleDeleteCustomer_(ss, actor, payload) {
   ];
   for (let i = 0; i < childTables.length; i++) {
     deleteRowByField_(ss, childTables[i], 'customerId', customerId);
+  }
+  const inboundRows = readTable_(ss, 'inbound_emails');
+  for (let j = 0; j < inboundRows.length; j++) {
+    if (String(inboundRows[j].matchedCustomerId || '') === customerId) {
+      updateRowById_(ss, 'inbound_emails', inboundRows[j].id, { matchedCustomerId: '' });
+    }
   }
   deleteNotificationsForCustomer_(ss, customerId);
   return { deleted: true, id: customerId };
@@ -2268,6 +2342,931 @@ function handleSendCustomerEmail_(ss, actor, payload) {
     remainingQuota: remainingQuota,
     activityLog: activityLog,
     savedItems: savedItems,
+  };
+}
+
+/* =========================================================================
+ * 5B. INBOUND EMAIL & ATTACHMENT SYNC + CANDIDATE INBOX
+ * ========================================================================= */
+
+const MAX_INBOUND_ATTACHMENTS = 10;
+const MAX_INBOUND_TOTAL_BYTES = 25 * 1024 * 1024;
+const EXTENSION_CANONICAL_MIMES = {
+  pdf: 'application/pdf',
+  dwg: 'application/octet-stream',
+  dxf: 'application/octet-stream',
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  xls: 'application/vnd.ms-excel',
+  csv: 'text/csv',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  zip: 'application/zip',
+};
+
+function normalizeSafeAttachmentMime_(fileName, rawMime) {
+  const cleanName = String(fileName || '').trim();
+  const parts = cleanName.toLowerCase().split('.');
+  const ext = parts.length > 1 ? parts[parts.length - 1] : '';
+  if (!ext || ALLOWED_UPLOAD_EXTENSIONS.indexOf(ext) === -1) {
+    return null;
+  }
+  const normalized = String(rawMime || '').toLowerCase().split(';')[0].trim();
+  if (normalized && BLOCKED_UPLOAD_MIME_TYPES.indexOf(normalized) !== -1) {
+    return null;
+  }
+  const resolved =
+    normalized && ALLOWED_UPLOAD_MIME_TYPES.indexOf(normalized) !== -1
+      ? normalized
+      : (EXTENSION_CANONICAL_MIMES[ext] || 'application/octet-stream');
+  try {
+    validateUploadType_(cleanName, resolved);
+    return resolved;
+  } catch (e) {
+    return null;
+  }
+}
+
+function serializeInboundEmailRow_(row) {
+  return {
+    id: String(row.id || ''),
+    gmailMessageId: String(row.gmailMessageId || ''),
+    threadId: String(row.threadId || ''),
+    fromName: String(row.fromName || ''),
+    fromEmail: String(row.fromEmail || ''),
+    toEmail: String(row.toEmail || ''),
+    subject: String(row.subject || ''),
+    snippet: String(row.snippet || ''),
+    attachments: parseJson_(row.attachmentsJson, []),
+    status: String(row.status || 'pending'),
+    matchedCustomerId: String(row.matchedCustomerId || ''),
+    receivedAt: String(row.receivedAt || ''),
+    processedAt: String(row.processedAt || ''),
+  };
+}
+
+function readInboundEmailsForBootstrap_(ss) {
+  const all = readTable_(ss, 'inbound_emails').map(serializeInboundEmailRow_);
+  all.sort(function (a, b) {
+    return String(b.receivedAt || '').localeCompare(String(a.receivedAt || ''));
+  });
+  const pending = [];
+  const settled = [];
+  for (let i = 0; i < all.length; i++) {
+    if (all[i].status === 'pending') {
+      pending.push(all[i]);
+    } else if (settled.length < 40) {
+      settled.push(all[i]);
+    }
+  }
+  return pending.slice(0, 120).concat(settled);
+}
+
+function extractSenderInfo_(rawHeader) {
+  const str = String(rawHeader || '').trim();
+  if (!str) return { name: '', email: '' };
+  const angleMatch = str.match(/^(.*?)<\s*([^\s<>@]+@[^\s<>@]+\.[^\s<>@]{2,})\s*>/);
+  if (angleMatch) {
+    const cleanName = String(angleMatch[1] || '')
+      .replace(/^["'\s]+|["'\s]+$/g, '')
+      .trim()
+      .slice(0, 120);
+    const cleanEmail = String(angleMatch[2] || '').trim().toLowerCase().slice(0, 160);
+    return {
+      name: cleanName || cleanEmail.split('@')[0],
+      email: cleanEmail,
+    };
+  }
+  const bareMatch = str.match(/([^\s<>@,"']+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/);
+  if (bareMatch) {
+    const bareEmail = String(bareMatch[1] || '').trim().toLowerCase().slice(0, 160);
+    return {
+      name: bareEmail.split('@')[0],
+      email: bareEmail,
+    };
+  }
+  return { name: '', email: '' };
+}
+
+function isAutomatedOrInternalSender_(email, ownEmailSet) {
+  const addr = String(email || '').trim().toLowerCase();
+  if (!addr || addr.indexOf('@') === -1) return true;
+  if (ownEmailSet[addr]) return true;
+  const local = addr.split('@')[0];
+  const domain = addr.split('@')[1] || '';
+  if (domain === 'kadnargroup.com') return true;
+  if (
+    local === 'noreply' ||
+    local === 'no-reply' ||
+    local === 'donotreply' ||
+    local === 'do-not-reply' ||
+    local === 'mailer-daemon' ||
+    local === 'postmaster' ||
+    local === 'bounce' ||
+    local === 'notifications' ||
+    local.indexOf('noreply+') === 0 ||
+    local.indexOf('no-reply+') === 0
+  ) {
+    return true;
+  }
+  if (
+    domain === 'accounts.google.com' ||
+    domain === 'google.com' ||
+    domain === 'facebookmail.com' ||
+    domain === 'github.com' ||
+    domain === 'linkedin.com'
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function cleanEmailPlainBody_(gmailMsg, fallbackText) {
+  let text = '';
+  if (gmailMsg) {
+    try {
+      text = String(gmailMsg.getPlainBody() || '');
+    } catch (e) {}
+    if (!text.trim()) {
+      try {
+        const html = String(gmailMsg.getBody() || '');
+        text = html
+          .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+          .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+          .replace(/<br\s*\/?>/gi, '\n')
+          .replace(/<\/p>/gi, '\n\n')
+          .replace(/<[^>]+>/g, ' ')
+          .replace(/&nbsp;/gi, ' ')
+          .replace(/&amp;/gi, '&')
+          .replace(/&lt;/gi, '<')
+          .replace(/&gt;/gi, '>');
+      } catch (e2) {}
+    }
+  }
+  if (!text.trim() && fallbackText) {
+    text = String(fallbackText || '');
+  }
+  return text
+    .replace(/\r\n/g, '\n')
+    .replace(/\u0000/g, '')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function inspectMessageAttachmentMeta_(gmailMsg) {
+  if (!gmailMsg) return [];
+  let atts = [];
+  try {
+    atts = gmailMsg.getAttachments({ includeInlineImages: false, includeAttachments: true }) || [];
+  } catch (e) {
+    return [];
+  }
+  const out = [];
+  for (let i = 0; i < atts.length && out.length < MAX_INBOUND_ATTACHMENTS; i++) {
+    const att = atts[i];
+    if (!att) continue;
+    const fileName = String(att.getName() || ('ek_' + (i + 1))).replace(/[\\/:*?"<>|]/g, '_').trim();
+    const rawMime = String(att.getContentType() || 'application/octet-stream').toLowerCase().split(';')[0].trim();
+    let size = 0;
+    try {
+      size = typeof att.getSize === 'function' ? Number(att.getSize() || 0) : att.getBytes().length;
+    } catch (e2) {}
+    const safeMime = normalizeSafeAttachmentMime_(fileName, rawMime);
+    out.push({
+      index: i,
+      fileName: fileName.slice(0, 220),
+      mimeType: safeMime || rawMime.slice(0, 120),
+      fileSize: Math.max(0, size),
+      supported: Boolean(safeMime && size > 0 && size <= MAX_UPLOAD_BYTES),
+    });
+  }
+  return out;
+}
+
+function ensureCustomerIncomingSubfolder_(ss, customer) {
+  let folderId = String(customer.driveFolderId || '').trim();
+  let folderUrl = String(customer.driveFolderUrl || '').trim();
+  let parentFolder = null;
+  if (folderId) {
+    try {
+      parentFolder = DriveApp.getFolderById(folderId);
+    } catch (e) {
+      parentFolder = null;
+    }
+  }
+  if (!parentFolder) {
+    const ensured = ensureCustomerDriveFolder_(customer.companyName || customer.id);
+    folderId = ensured.id;
+    folderUrl = ensured.url;
+    parentFolder = DriveApp.getFolderById(folderId);
+    updateRowById_(ss, 'customers', customer.id, {
+      driveFolderId: folderId,
+      driveFolderUrl: folderUrl,
+    });
+    customer.driveFolderId = folderId;
+    customer.driveFolderUrl = folderUrl;
+  }
+  return getOrCreateChildFolder_(parentFolder, '01_Gelen_Dosyalar');
+}
+
+function extractSupportedAttachmentsToDrive_(ss, customer, gmailMsg, subject, actorLabel, nowIso) {
+  const savedItems = [];
+  const savedNames = [];
+  const skippedNames = [];
+  if (!gmailMsg) {
+    return { savedItems: savedItems, savedNames: savedNames, skippedNames: skippedNames };
+  }
+  let atts = [];
+  try {
+    atts = gmailMsg.getAttachments({ includeInlineImages: false, includeAttachments: true }) || [];
+  } catch (e) {
+    return { savedItems: savedItems, savedNames: savedNames, skippedNames: skippedNames };
+  }
+  if (atts.length === 0) {
+    return { savedItems: savedItems, savedNames: savedNames, skippedNames: skippedNames };
+  }
+
+  let subFolder = null;
+  let totalBytes = 0;
+
+  for (let i = 0; i < atts.length && i < MAX_INBOUND_ATTACHMENTS; i++) {
+    const att = atts[i];
+    if (!att) continue;
+    const fileName = String(att.getName() || ('ek_' + (i + 1))).replace(/[\\/:*?"<>|]/g, '_').trim();
+    const rawMime = String(att.getContentType() || 'application/octet-stream');
+    const safeMime = normalizeSafeAttachmentMime_(fileName, rawMime);
+    if (!safeMime) {
+      if (fileName) skippedNames.push(fileName);
+      continue;
+    }
+    let bytes = null;
+    try {
+      bytes = att.getBytes();
+    } catch (e2) {
+      skippedNames.push(fileName);
+      continue;
+    }
+    if (!bytes || bytes.length <= 0 || bytes.length > MAX_UPLOAD_BYTES || totalBytes + bytes.length > MAX_INBOUND_TOTAL_BYTES) {
+      skippedNames.push(fileName);
+      continue;
+    }
+    try {
+      if (!subFolder) {
+        subFolder = ensureCustomerIncomingSubfolder_(ss, customer);
+      }
+      const blob = Utilities.newBlob(bytes, safeMime, fileName);
+      const driveFile = subFolder.createFile(blob);
+      totalBytes += bytes.length;
+      const item = {
+        id: 'wrk_' + Utilities.getUuid().slice(0, 8),
+        customerId: customer.id,
+        bucket: 'client_file',
+        title: fileName.slice(0, 200),
+        content: 'Gelen e-posta eki' + (subject ? ' — Konu: ' + subject.slice(0, 140) : ''),
+        color: 'ice',
+        pinned: false,
+        fileName: fileName.slice(0, 240),
+        mimeType: safeMime,
+        fileSize: bytes.length,
+        driveFileId: driveFile.getId(),
+        driveUrl: driveFile.getUrl(),
+        versionLabel: '',
+        createdBy: actorLabel,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      appendRow_(ss, 'workspace_items', item);
+      savedItems.push(item);
+      savedNames.push(fileName);
+    } catch (e3) {
+      skippedNames.push(fileName);
+    }
+  }
+
+  return {
+    savedItems: savedItems,
+    savedNames: savedNames,
+    skippedNames: skippedNames,
+  };
+}
+
+function appendInboundEmailNote_(ss, customerId, meta, savedNames, skippedNames, actorLabel, nowIso) {
+  const cleanSubject = String(meta.subject || '(Konusuz E-posta)').trim();
+  const headerLines = [
+    'Gönderen: ' + (meta.fromName ? meta.fromName + ' <' + meta.fromEmail + '>' : meta.fromEmail),
+  ];
+  if (meta.toEmail) {
+    headerLines.push('Alıcı: ' + meta.toEmail);
+  }
+  if (meta.receivedAt) {
+    headerLines.push('Tarih: ' + String(meta.receivedAt).replace('T', ' ').slice(0, 16));
+  }
+  if (savedNames.length > 0) {
+    headerLines.push('Müşteri Dosyaları\'na Kaydedilen Ekler (' + savedNames.length + '): ' + savedNames.join(', '));
+  }
+  if (skippedNames.length > 0) {
+    headerLines.push('Atlanan Ekler (desteklenmeyen uzantı/boyut): ' + skippedNames.join(', '));
+  }
+  const cleanBody = String(meta.bodyText || '').slice(0, 8000);
+  if (cleanBody) {
+    headerLines.push('');
+    headerLines.push(cleanBody);
+  }
+  const noteItem = {
+    id: 'wrk_' + Utilities.getUuid().slice(0, 8),
+    customerId: customerId,
+    bucket: 'note',
+    title: ('📩 Gelen E-posta: ' + cleanSubject).slice(0, 190),
+    content: headerLines.join('\n').slice(0, 9800),
+    color: 'ice',
+    pinned: false,
+    fileName: '',
+    mimeType: '',
+    fileSize: 0,
+    driveFileId: '',
+    driveUrl: '',
+    versionLabel: '',
+    createdBy: actorLabel,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+  appendRow_(ss, 'workspace_items', noteItem);
+  return noteItem;
+}
+
+function syncInboundEmailsInternal_(ss, opts) {
+  const options = opts || {};
+  const maxThreads = Number(options.maxThreads || 20);
+  const throwOnPermError = Boolean(options.throwOnPermError);
+
+  if (typeof GmailApp === 'undefined' || !GmailApp || typeof GmailApp.search !== 'function') {
+    if (throwOnPermError) {
+      throw new Error('Gmail servisi bu Google Apps Script dağıtımında aktif değil.');
+    }
+    return {
+      scannedMessages: 0,
+      matchedCount: 0,
+      candidateCount: 0,
+      attachmentsSaved: 0,
+      gmailAvailable: false,
+      warning: 'Gmail servisi aktif değil.',
+    };
+  }
+
+  let threads = [];
+  try {
+    const query = '(to:kadnargroup.com OR deliveredto:kadnargroup.com OR label:"Kadnar Group" OR label:"Kadnar Prefab") newer_than:14d -in:chats';
+    threads = GmailApp.search(query, 0, maxThreads) || [];
+  } catch (err) {
+    const msg = String(err && err.message ? err.message : err);
+    if (throwOnPermError) {
+      throw new Error('Gmail okuma izni eksik. Google Apps Script düzenleyicisinde 1 kez yetkilendirme onayı verin. (' + msg + ')');
+    }
+    return {
+      scannedMessages: 0,
+      matchedCount: 0,
+      candidateCount: 0,
+      attachmentsSaved: 0,
+      gmailAvailable: false,
+      warning: 'Gmail okuma izni bekleniyor.',
+    };
+  }
+
+  const ownEmailSet = {};
+  try {
+    const acc = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
+    if (acc) ownEmailSet[acc] = true;
+  } catch (e) {}
+  try {
+    const aliases = GmailApp.getAliases() || [];
+    for (let ai = 0; ai < aliases.length; ai++) {
+      const al = String(aliases[ai] || '').trim().toLowerCase();
+      if (al) ownEmailSet[al] = true;
+    }
+  } catch (e2) {}
+
+  const activeUsers = readTable_(ss, 'users').filter(function (u) { return toBool_(u.active); });
+  const activeUserIdSet = {};
+  const adminIds = [];
+  for (let ui = 0; ui < activeUsers.length; ui++) {
+    const u = activeUsers[ui];
+    activeUserIdSet[u.id] = true;
+    const ue = String(u.email || '').trim().toLowerCase();
+    if (ue) ownEmailSet[ue] = true;
+    if (u.role === 'SUPER_ADMIN' || u.role === 'ADMIN') {
+      adminIds.push(u.id);
+    }
+  }
+
+  const customers = readTable_(ss, 'customers');
+  const customerByEmail = {};
+  for (let ci = 0; ci < customers.length; ci++) {
+    const ce = String(customers[ci].email || '').trim().toLowerCase();
+    if (ce && !customerByEmail[ce]) {
+      customerByEmail[ce] = customers[ci];
+    }
+  }
+
+  const existingInbound = readTable_(ss, 'inbound_emails');
+  const processedSet = {};
+  for (let ii = 0; ii < existingInbound.length; ii++) {
+    const gid = String(existingInbound[ii].gmailMessageId || '').trim();
+    if (gid) processedSet[gid] = true;
+  }
+  const metaRows = readTable_(ss, 'app_meta');
+  const procMetaRow = metaRows.find(function (r) { return r.key === 'processedGmailIdsJson'; });
+  const processedHistory = procMetaRow ? parseJson_(procMetaRow.value, []) : [];
+  for (let pi = 0; pi < processedHistory.length; pi++) {
+    const pid = String(processedHistory[pi] || '').trim();
+    if (pid) processedSet[pid] = true;
+  }
+
+  let historyDirty = false;
+  const recordProcessedId = function (gid) {
+    if (!gid || processedSet[gid]) return;
+    processedSet[gid] = true;
+    processedHistory.push(gid);
+    historyDirty = true;
+  };
+
+  let scannedMessages = 0;
+  let matchedCount = 0;
+  let candidateCount = 0;
+  let attachmentsSaved = 0;
+  const nowIso = new Date().toISOString();
+
+  for (let ti = 0; ti < threads.length; ti++) {
+    const thread = threads[ti];
+    if (!thread) continue;
+    let threadId = '';
+    let hasKadnarLabel = false;
+    try {
+      threadId = String(thread.getId() || '');
+      const labels = thread.getLabels() || [];
+      for (let li = 0; li < labels.length; li++) {
+        const lname = String(labels[li].getName() || '').trim().toLowerCase();
+        if (lname === 'kadnar group' || lname === 'kadnar prefab' || lname.indexOf('kadnar') !== -1) {
+          hasKadnarLabel = true;
+          break;
+        }
+      }
+    } catch (e3) {}
+
+    let msgs = [];
+    try {
+      msgs = thread.getMessages() || [];
+    } catch (e4) {
+      continue;
+    }
+
+    for (let mi = 0; mi < msgs.length; mi++) {
+      const msg = msgs[mi];
+      if (!msg) continue;
+      let msgId = '';
+      try {
+        msgId = String(msg.getId() || '');
+      } catch (e5) {
+        continue;
+      }
+      if (!msgId || processedSet[msgId]) continue;
+
+      try {
+        if (typeof msg.isDraft === 'function' && msg.isDraft()) continue;
+      } catch (e6) {}
+
+      scannedMessages++;
+      let rawFrom = '';
+      let rawTo = '';
+      let rawCc = '';
+      let rawSubject = '';
+      let msgDateIso = nowIso;
+      try {
+        rawFrom = String(msg.getFrom() || '');
+        rawTo = String(msg.getTo() || '');
+        rawCc = String(msg.getCc() || '');
+        rawSubject = String(msg.getSubject() || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 200);
+        const dt = msg.getDate();
+        if (dt && typeof dt.toISOString === 'function') {
+          msgDateIso = dt.toISOString();
+        }
+      } catch (e7) {}
+
+      const sender = extractSenderInfo_(rawFrom);
+      if (isAutomatedOrInternalSender_(sender.email, ownEmailSet)) {
+        recordProcessedId(msgId);
+        continue;
+      }
+
+      const recipientBlob = (rawTo + ' ' + rawCc).toLowerCase();
+      const addressedToKadnar = recipientBlob.indexOf('kadnargroup.com') !== -1;
+      const matchedCustomer = customerByEmail[sender.email] || null;
+
+      if (!addressedToKadnar && !hasKadnarLabel && !matchedCustomer) {
+        recordProcessedId(msgId);
+        continue;
+      }
+
+      const toParsed = extractSenderInfo_(rawTo);
+      const cleanToEmail = toParsed.email || rawTo.slice(0, 160);
+      const bodyText = cleanEmailPlainBody_(msg, '');
+      const attMeta = inspectMessageAttachmentMeta_(msg);
+
+      if (matchedCustomer) {
+        const extracted = extractSupportedAttachmentsToDrive_(
+          ss,
+          matchedCustomer,
+          msg,
+          rawSubject,
+          'email_sync',
+          nowIso,
+        );
+        attachmentsSaved += extracted.savedItems.length;
+        appendInboundEmailNote_(
+          ss,
+          matchedCustomer.id,
+          {
+            fromName: sender.name,
+            fromEmail: sender.email,
+            toEmail: cleanToEmail,
+            subject: rawSubject,
+            receivedAt: msgDateIso,
+            bodyText: bodyText,
+          },
+          extracted.savedNames,
+          extracted.skippedNames,
+          'email_sync',
+          nowIso,
+        );
+        updateRowById_(ss, 'customers', matchedCustomer.id, { updatedAt: nowIso });
+        const attNote =
+          extracted.savedNames.length > 0
+            ? ' · Ekler (' + extracted.savedNames.length + '): ' + extracted.savedNames.join(', ')
+            : '';
+        logActivity_(
+          ss,
+          matchedCustomer.id,
+          'email_sync',
+          'Gelen E-posta',
+          sender.email + ' adresinden e-posta alındı — Konu: ' + (rawSubject || '(Konusuz)') + attNote,
+        );
+
+        const targetIds = adminIds.slice();
+        if (
+          matchedCustomer.assignedTo &&
+          activeUserIdSet[matchedCustomer.assignedTo] &&
+          targetIds.indexOf(matchedCustomer.assignedTo) === -1
+        ) {
+          targetIds.push(matchedCustomer.assignedTo);
+        }
+        if (targetIds.length > 0) {
+          notifyTeam_(ss, '', targetIds, {
+            type: 'system',
+            title: 'Yeni Müşteri E-postası: ' + matchedCustomer.companyName,
+            body:
+              (rawSubject || 'Yeni mesaj') +
+              (extracted.savedNames.length > 0 ? ' (' + extracted.savedNames.length + ' ek dosya)' : ''),
+            linkPath:
+              '/customer/' +
+              matchedCustomer.id +
+              (extracted.savedNames.length > 0 ? '?tab=client_files' : '?tab=notes'),
+            sendEmail: false,
+          });
+        }
+
+        appendRow_(ss, 'inbound_emails', {
+          id: 'inb_' + Utilities.getUuid().slice(0, 8),
+          gmailMessageId: msgId,
+          threadId: threadId,
+          fromName: sender.name,
+          fromEmail: sender.email,
+          toEmail: cleanToEmail,
+          subject: rawSubject || '(Konusuz E-posta)',
+          snippet: bodyText.slice(0, 4000),
+          attachmentsJson: JSON.stringify(attMeta),
+          status: 'matched',
+          matchedCustomerId: matchedCustomer.id,
+          receivedAt: msgDateIso,
+          processedAt: nowIso,
+        });
+        recordProcessedId(msgId);
+        matchedCount++;
+      } else {
+        appendRow_(ss, 'inbound_emails', {
+          id: 'inb_' + Utilities.getUuid().slice(0, 8),
+          gmailMessageId: msgId,
+          threadId: threadId,
+          fromName: sender.name,
+          fromEmail: sender.email,
+          toEmail: cleanToEmail,
+          subject: rawSubject || '(Konusuz E-posta)',
+          snippet: bodyText.slice(0, 4000),
+          attachmentsJson: JSON.stringify(attMeta),
+          status: 'pending',
+          matchedCustomerId: '',
+          receivedAt: msgDateIso,
+          processedAt: nowIso,
+        });
+        recordProcessedId(msgId);
+        candidateCount++;
+      }
+    }
+  }
+
+  if (historyDirty) {
+    const trimmedHistory = processedHistory.slice(-600);
+    setMeta_(ss, 'processedGmailIdsJson', JSON.stringify(trimmedHistory));
+  }
+
+  return {
+    scannedMessages: scannedMessages,
+    matchedCount: matchedCount,
+    candidateCount: candidateCount,
+    attachmentsSaved: attachmentsSaved,
+    gmailAvailable: true,
+  };
+}
+
+function handleSyncInboundEmailsNow_(ss, actor) {
+  requireWrite_(actor);
+  const res = syncInboundEmailsInternal_(ss, { maxThreads: 25, throwOnPermError: true });
+  return Object.assign({}, res, {
+    inboundEmails: readInboundEmailsForBootstrap_(ss),
+  });
+}
+
+function fetchGmailMessageSafe_(gmailMessageId) {
+  if (!gmailMessageId || typeof GmailApp === 'undefined' || !GmailApp) return null;
+  try {
+    return GmailApp.getMessageById(String(gmailMessageId));
+  } catch (e) {
+    return null;
+  }
+}
+
+function handleApproveInboundEmail_(ss, actor, payload) {
+  requireWrite_(actor);
+  const id = String((payload && payload.id) || '').trim();
+  if (!id) throw new Error('E-posta kaydı kimliği gereklidir.');
+
+  const row = readTable_(ss, 'inbound_emails').find(function (r) { return r.id === id; });
+  if (!row) throw new Error('Aday e-posta kaydı bulunamadı.');
+  if (String(row.status || '') !== 'pending') {
+    throw new Error('Bu aday e-posta zaten işlenmiş.');
+  }
+
+  const companyName = String(payload.companyName || row.fromName || row.fromEmail || '').trim().slice(0, 160);
+  if (companyName.length < 2) {
+    throw new Error('Firma veya müşteri adı en az 2 karakter olmalıdır.');
+  }
+  const contactName = String(payload.contactName !== undefined ? payload.contactName : (row.fromName || ''))
+    .trim()
+    .slice(0, 120);
+  const phone = String(payload.phone || '').trim().slice(0, 40);
+  if (phone && phone.length < 5) {
+    throw new Error('Telefon numarası girilecekse en az 5 karakter olmalıdır.');
+  }
+  const country = String(payload.country || 'Belirtilmedi').trim().slice(0, 80);
+  if (country.length < 2) {
+    throw new Error('Ülke adı en az 2 karakter olmalıdır.');
+  }
+  const city = String(payload.city || '').trim().slice(0, 80);
+  const rawGroup = String(payload.productGroup || 'prefab_materials').trim();
+  const productGroup = VALID_PRODUCT_GROUPS.indexOf(rawGroup) !== -1 ? rawGroup : 'prefab_materials';
+  const assignedTo = String(payload.assignedTo || actor.id).trim().slice(0, 64);
+
+  const nowIso = new Date().toISOString();
+  const cleanEmail = String(row.fromEmail || '').trim().toLowerCase();
+  let customer = cleanEmail
+    ? readTable_(ss, 'customers').find(function (c) {
+        return String(c.email || '').trim().toLowerCase() === cleanEmail;
+      })
+    : null;
+
+  let createdNew = false;
+  if (!customer) {
+    createdNew = true;
+    const cusId = 'cus_' + Utilities.getUuid().slice(0, 8);
+    let folder = { id: '', url: '' };
+    try {
+      folder = ensureCustomerDriveFolder_(companyName || cusId);
+    } catch (e) {}
+    customer = {
+      id: cusId,
+      companyName: companyName,
+      contactName: contactName,
+      phone: phone,
+      email: cleanEmail,
+      country: country,
+      city: city,
+      address: '',
+      productGroup: productGroup,
+      stage: 'new_lead',
+      rejectionReason: '',
+      includesInstallation: false,
+      assignedTo: assignedTo,
+      driveFolderId: folder.id,
+      driveFolderUrl: folder.url,
+      createdBy: actor.id,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      tagsJson: '[]',
+    };
+    appendRow_(ss, 'customers', customer);
+  } else {
+    updateRowById_(ss, 'customers', customer.id, { updatedAt: nowIso });
+  }
+
+  const gmailMsg = fetchGmailMessageSafe_(row.gmailMessageId);
+  const bodyText = cleanEmailPlainBody_(gmailMsg, String(row.snippet || ''));
+  const extracted = extractSupportedAttachmentsToDrive_(
+    ss,
+    customer,
+    gmailMsg,
+    String(row.subject || ''),
+    actor.id,
+    nowIso,
+  );
+  const noteItem = appendInboundEmailNote_(
+    ss,
+    customer.id,
+    {
+      fromName: String(row.fromName || ''),
+      fromEmail: cleanEmail,
+      toEmail: String(row.toEmail || ''),
+      subject: String(row.subject || ''),
+      receivedAt: String(row.receivedAt || nowIso),
+      bodyText: bodyText,
+    },
+    extracted.savedNames,
+    extracted.skippedNames,
+    actor.id,
+    nowIso,
+  );
+
+  updateRowById_(ss, 'inbound_emails', id, {
+    status: 'approved',
+    matchedCustomerId: customer.id,
+    processedAt: nowIso,
+  });
+
+  const detail =
+    actor.fullName +
+    ' aday e-postayı müşteri olarak onayladı (' +
+    cleanEmail +
+    ')' +
+    (extracted.savedNames.length > 0 ? ' · ' + extracted.savedNames.length + ' ek dosya kaydedildi' : '');
+  const activityLog = {
+    id: 'act_' + Utilities.getUuid().slice(0, 8),
+    customerId: customer.id,
+    actorId: actor.id,
+    action: createdNew ? 'E-postadan Müşteri Eklendi' : 'Gelen E-posta Eklendi',
+    detail: detail,
+    createdAt: nowIso,
+  };
+  appendRow_(ss, 'activity_logs', activityLog);
+
+  if (createdNew) {
+    notifyTeam_(ss, actor.id, null, {
+      type: 'new_customer',
+      title: 'Yeni E-posta Müşterisi: ' + customer.companyName,
+      body: actor.fullName + ' aday kutusundan onayladı (' + customer.country + ')',
+      linkPath: '/customer/' + customer.id,
+    });
+  }
+
+  const updatedRow = Object.assign({}, row, {
+    status: 'approved',
+    matchedCustomerId: customer.id,
+    processedAt: nowIso,
+  });
+
+  return {
+    inboundEmail: serializeInboundEmailRow_(updatedRow),
+    customer: {
+      id: customer.id,
+      companyName: customer.companyName,
+      contactName: customer.contactName || '',
+      phone: customer.phone || '',
+      email: customer.email || '',
+      country: customer.country || 'Belirtilmedi',
+      city: customer.city || '',
+      address: customer.address || '',
+      productGroup: customer.productGroup || 'prefab_materials',
+      stage: customer.stage || 'new_lead',
+      rejectionReason: customer.rejectionReason || '',
+      includesInstallation: toBool_(customer.includesInstallation),
+      tags: parseJson_(customer.tagsJson, []),
+      assignedTo: customer.assignedTo || '',
+      driveFolderId: customer.driveFolderId || '',
+      driveFolderUrl: customer.driveFolderUrl || '',
+      createdBy: customer.createdBy || actor.id,
+      createdAt: customer.createdAt || nowIso,
+      updatedAt: nowIso,
+    },
+    savedItems: [noteItem].concat(extracted.savedItems),
+    activityLog: activityLog,
+  };
+}
+
+function handleLinkInboundEmail_(ss, actor, payload) {
+  requireWrite_(actor);
+  const id = String((payload && payload.id) || '').trim();
+  const customerId = String((payload && payload.customerId) || '').trim();
+  if (!id || !customerId) {
+    throw new Error('Aday e-posta kimliği ve bağlanacak müşteri gereklidir.');
+  }
+
+  const row = readTable_(ss, 'inbound_emails').find(function (r) { return r.id === id; });
+  if (!row) throw new Error('Aday e-posta kaydı bulunamadı.');
+  if (String(row.status || '') !== 'pending') {
+    throw new Error('Bu aday e-posta zaten işlenmiş.');
+  }
+
+  const customer = readTable_(ss, 'customers').find(function (c) { return c.id === customerId; });
+  if (!customer) throw new Error('Seçilen müşteri bulunamadı.');
+
+  const nowIso = new Date().toISOString();
+  const gmailMsg = fetchGmailMessageSafe_(row.gmailMessageId);
+  const bodyText = cleanEmailPlainBody_(gmailMsg, String(row.snippet || ''));
+  const extracted = extractSupportedAttachmentsToDrive_(
+    ss,
+    customer,
+    gmailMsg,
+    String(row.subject || ''),
+    actor.id,
+    nowIso,
+  );
+  const noteItem = appendInboundEmailNote_(
+    ss,
+    customer.id,
+    {
+      fromName: String(row.fromName || ''),
+      fromEmail: String(row.fromEmail || ''),
+      toEmail: String(row.toEmail || ''),
+      subject: String(row.subject || ''),
+      receivedAt: String(row.receivedAt || nowIso),
+      bodyText: bodyText,
+    },
+    extracted.savedNames,
+    extracted.skippedNames,
+    actor.id,
+    nowIso,
+  );
+
+  updateRowById_(ss, 'customers', customer.id, { updatedAt: nowIso });
+  updateRowById_(ss, 'inbound_emails', id, {
+    status: 'linked',
+    matchedCustomerId: customer.id,
+    processedAt: nowIso,
+  });
+
+  const activityLog = {
+    id: 'act_' + Utilities.getUuid().slice(0, 8),
+    customerId: customer.id,
+    actorId: actor.id,
+    action: 'Gelen E-posta Bağlandı',
+    detail:
+      actor.fullName +
+      ' ' +
+      String(row.fromEmail || '') +
+      ' e-postasını müşteriye bağladı' +
+      (extracted.savedNames.length > 0 ? ' · ' + extracted.savedNames.length + ' ek dosya kaydedildi' : ''),
+    createdAt: nowIso,
+  };
+  appendRow_(ss, 'activity_logs', activityLog);
+
+  const updatedRow = Object.assign({}, row, {
+    status: 'linked',
+    matchedCustomerId: customer.id,
+    processedAt: nowIso,
+  });
+
+  return {
+    inboundEmail: serializeInboundEmailRow_(updatedRow),
+    savedItems: [noteItem].concat(extracted.savedItems),
+    activityLog: activityLog,
+  };
+}
+
+function handleDismissInboundEmail_(ss, actor, payload) {
+  requireWrite_(actor);
+  const id = String((payload && payload.id) || '').trim();
+  if (!id) throw new Error('E-posta kaydı kimliği gereklidir.');
+  const row = readTable_(ss, 'inbound_emails').find(function (r) { return r.id === id; });
+  if (!row) throw new Error('Aday e-posta kaydı bulunamadı.');
+  const nowIso = new Date().toISOString();
+  updateRowById_(ss, 'inbound_emails', id, {
+    status: 'dismissed',
+    processedAt: nowIso,
+  });
+  return {
+    inboundEmail: serializeInboundEmailRow_(
+      Object.assign({}, row, { status: 'dismissed', processedAt: nowIso }),
+    ),
   };
 }
 
@@ -2901,11 +3900,35 @@ function runReminderDispatcher(nowOverride) {
       }
     }
 
-    if (calendarSent > 0 || tasksSent > 0 || staleQuotesSent > 0) {
-      bumpDomainVersions_(['tasks', 'calendarEvents', 'notifications']);
+    let inboundSyncRes = { matchedCount: 0, candidateCount: 0, attachmentsSaved: 0 };
+    try {
+      inboundSyncRes = syncInboundEmailsInternal_(ss, {
+        maxThreads: 15,
+        throwOnPermError: false,
+      });
+    } catch (inbErr) {
+      // Never block calendar/task/stale-quote reminders if Gmail sync hits a transient error
     }
 
-    return { calendarSent: calendarSent, tasksSent: tasksSent, staleQuotesSent: staleQuotesSent };
+    const bumped = [];
+    if (calendarSent > 0 || tasksSent > 0 || staleQuotesSent > 0) {
+      bumped.push('tasks', 'calendarEvents', 'notifications');
+    }
+    if (inboundSyncRes.matchedCount > 0 || inboundSyncRes.candidateCount > 0) {
+      bumped.push('inboundEmails', 'customers', 'workspaceItems', 'activityLogs');
+      if (bumped.indexOf('notifications') === -1) bumped.push('notifications');
+    }
+    if (bumped.length > 0) {
+      bumpDomainVersions_(bumped);
+    }
+
+    return {
+      calendarSent: calendarSent,
+      tasksSent: tasksSent,
+      staleQuotesSent: staleQuotesSent,
+      inboundMatched: inboundSyncRes.matchedCount,
+      inboundCandidates: inboundSyncRes.candidateCount,
+    };
   } finally {
     lock.releaseLock();
   }

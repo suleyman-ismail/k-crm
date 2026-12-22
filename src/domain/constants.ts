@@ -11,7 +11,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.3.14';
+export const APP_VERSION = '1.3.16';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
   { value: 'm²', label: 'm²' },
@@ -148,6 +148,16 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.3.16',
+    releasedAt: '2026-12-22',
+    title: 'K CRM v1.3.16 — Gelen E-posta, Otomatik Ek Dosya & Aday Kutusu',
+    highlights: [
+      'Kayıtlı müşterilerden gelen e-postaların metni Müşteri Notları\'na, PDF/DWG/görsel ekleri ise Müşteri Dosyaları\'na (Google Drive) otomatik kaydedilir',
+      'Kayıtlı olmayan yeni adreslerden gelen e-postalar spam karışmaması için Aday Kutusu\'na düşer; tek tıkla yeni müşteri açılır veya mevcut müşteriye bağlanır',
+      '10 dakikada bir otomatik arka plan taraması ve uygulama içinden tek tıkla E-postaları Şimdi Tara kontrolü',
+    ],
+  },
   {
     version: '1.3.14',
     releasedAt: '2026-12-22',

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent, type TouchEvent 
 import {
   ChevronRight,
   FileSpreadsheet,
+  Inbox,
   Kanban,
   List,
   MapPin,
@@ -24,6 +25,7 @@ import {
   getStageDef,
 } from '@/domain/constants';
 import { isLostStage } from '@/domain/stages';
+import { countPendingInboundEmails } from '@/domain/inboundEmail';
 import { buildWhatsAppUrl } from '@/domain/pricing';
 import { canWrite, getUnreadCustomerChatCount } from '@/domain/permissions';
 import { useCrmStore } from '@/store/useCrmStore';
@@ -52,6 +54,8 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
   const currentUser = useCrmStore((s) => s.user);
   const customerMessages = useCrmStore((s) => s.customerMessages);
   const tasks = useCrmStore((s) => s.tasks);
+  const inboundEmails = useCrmStore((s) => s.inboundEmails);
+  const setInboundInboxOpen = useCrmStore((s) => s.setInboundInboxOpen);
   const openCustomer = useCrmStore((s) => s.openCustomer);
   const updateCustomerStage = useCrmStore((s) => s.updateCustomerStage);
   const updateCustomerTags = useCrmStore((s) => s.updateCustomerTags);
@@ -89,6 +93,10 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
   useEffect(() => cancelLongPress, []);
 
   const writable = canWrite(currentUser);
+  const pendingInboundCount = useMemo(
+    () => countPendingInboundEmails(inboundEmails),
+    [inboundEmails],
+  );
 
   const openTagContextMenu = (customerId: string, anchor: { x: number; y: number }) => {
     if (!writable) return;
@@ -274,6 +282,20 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
             </button>
           </div>
 
+          <button
+            type="button"
+            onClick={() => setInboundInboxOpen(true)}
+            aria-label={`Gelen E-postalar ve Aday Kutusu (${pendingInboundCount} onay bekleyen)`}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+          >
+            <Inbox className="h-4 w-4 text-[#F39211]" />
+            <span>Aday Kutusu</span>
+            {pendingInboundCount > 0 && (
+              <span className="rounded-full bg-[#F39211] px-1.5 py-0.2 text-[10px] font-extrabold text-[#1D1D1D]">
+                {pendingInboundCount}
+              </span>
+            )}
+          </button>
           <button
             type="button"
             onClick={onOpenExcelImport}
