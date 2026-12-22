@@ -23,7 +23,12 @@ interface GasHarness {
   sheets: Map<string, MockSheet>;
   props: Map<string, string>;
   cache: Map<string, string>;
-  pushFetchCalls: Array<{ url: string; headers: Record<string, string> }>;
+  pushFetchCalls: Array<{
+    url: string;
+    headers: Record<string, string>;
+    contentType?: string;
+    payload?: unknown;
+  }>;
   gmailSendCalls: Array<{ to: string; subject: string; body: string; opts: Record<string, unknown> }>;
   setPushResponseCode(code: number): void;
   source: string;
@@ -36,7 +41,12 @@ function createGasHarness(): GasHarness {
   const sheets = new Map<string, MockSheet>();
   const props = new Map<string, string>();
   const cache = new Map<string, string>();
-  const pushFetchCalls: Array<{ url: string; headers: Record<string, string> }> = [];
+  const pushFetchCalls: Array<{
+    url: string;
+    headers: Record<string, string>;
+    contentType?: string;
+    payload?: unknown;
+  }> = [];
   const gmailSendCalls: Array<{ to: string; subject: string; body: string; opts: Record<string, unknown> }> = [];
   let pushResponseCode = 201;
 
@@ -248,8 +258,16 @@ function createGasHarness(): GasHarness {
       }),
     },
     UrlFetchApp: {
-      fetch: (url: string, opts: { headers?: Record<string, string> }) => {
-        pushFetchCalls.push({ url, headers: opts?.headers ?? {} });
+      fetch: (
+        url: string,
+        opts: { headers?: Record<string, string>; contentType?: string; payload?: unknown },
+      ) => {
+        pushFetchCalls.push({
+          url,
+          headers: opts?.headers ?? {},
+          contentType: opts?.contentType,
+          payload: opts?.payload,
+        });
         return { getResponseCode: () => pushResponseCode };
       },
     },
@@ -803,7 +821,7 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
     const pingRes = callDoPost(ctx, { action: 'ping' });
     expect(pingRes.ok).toBe(true);
     expect((pingRes.data as { pong: boolean; version: string }).pong).toBe(true);
-    expect((pingRes.data as { version: string }).version).toBe('1.3.16');
+    expect((pingRes.data as { version: string }).version).toBe('1.3.17');
 
     // Warmup trigger handler works cleanly
     const warmup = (ctx.warmupKCRM as () => { ok: boolean; rev: number })();
@@ -2162,5 +2180,252 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
     expect(wmgEmailsAfter).toHaveLength(3); // 1 inbound + 1 external gmail outbound + 1 kcrm_send (not 4!)
     const backfilled = wmgEmailsAfter.find((e) => e.id === sentRecord.id)!;
     expect(backfilled.gmailMessageId).toBe('msg_kcrm_sent_echo');
+  });
+
+  it('delivers RFC 8291 (aes128gcm) encrypted Web Push for General Chat, Customer Chat & Item Comments, isolates shared endpoints, and supports sendTestPush', () => {
+    const { ctx, sheets, pushFetchCalls, setPushResponseCode } = createGasHarness();
+    (ctx.setupKCRM as (...a: string[]) => unknown)(
+      'suleyman',
+      'SuperPass#2026!',
+      'Süleyman İsmail',
+      'export@kadnargroup.com',
+    );
+    const adminToken = (
+      callDoPost(ctx, {
+        action: 'login',
+        payload: { username: 'suleyman', password: 'SuperPass#2026!' },
+      }).data as { token: string }
+    ).token;
+
+    // Create two teammates (Sales + Viewer)
+    callDoPost(ctx, {
+      action: 'createUser',
+      token: adminToken,
+      payload: {
+        username: 'busra',
+        password: 'SalesPass#2026!',
+        fullName: 'Büşra Kaya',
+        email: 'busra@kadnargroup.com',
+        role: 'SALES',
+        canViewCosts: false,
+      },
+    });
+    callDoPost(ctx, {
+      action: 'createUser',
+      token: adminToken,
+      payload: {
+        username: 'ethem',
+        password: 'AdminPass#2026!',
+        fullName: 'Ethem Narin',
+        email: 'ethem@kadnargroup.com',
+        role: 'ADMIN',
+        canViewCosts: true,
+      },
+    });
+
+    const busraToken = (
+      callDoPost(ctx, {
+        action: 'login',
+        payload: { username: 'busra', password: 'SalesPass#2026!' },
+      }).data as { token: string }
+    ).token;
+    const ethemToken = (
+      callDoPost(ctx, {
+        action: 'login',
+        payload: { username: 'ethem', password: 'AdminPass#2026!' },
+      }).data as { token: string }
+    ).token;
+
+    // Generate REAL P-256 subscription keys for Büşra (iPhone) and Ethem (Android)
+    const busraEcdh = crypto.createECDH('prime256v1');
+    busraEcdh.generateKeys();
+    const busraPub = busraEcdh.getPublicKey();
+    const busraAuth = crypto.randomBytes(16);
+
+    const ethemEcdh = crypto.createECDH('prime256v1');
+    ethemEcdh.generateKeys();
+    const ethemPub = ethemEcdh.getPublicKey();
+    const ethemAuth = crypto.randomBytes(16);
+
+    const decryptAes128Gcm = (
+      signedPayload: unknown,
+      ecdh: crypto.ECDH,
+      uaPub: Buffer,
+      authSecret: Buffer,
+    ) => {
+      const body = Buffer.from((signedPayload as number[]).map((b) => b & 0xff));
+      const salt = body.subarray(0, 16);
+      const idlen = body[20];
+      const asPub = body.subarray(21, 21 + idlen);
+      const cipherAndTag = body.subarray(21 + idlen);
+      const cipher = cipherAndTag.subarray(0, cipherAndTag.length - 16);
+      const tag = cipherAndTag.subarray(cipherAndTag.length - 16);
+      const shared = ecdh.computeSecret(asPub);
+      const keyInfo = Buffer.concat([Buffer.from('WebPush: info\x00'), uaPub, asPub]);
+      const ikm = Buffer.from(crypto.hkdfSync('sha256', shared, authSecret, keyInfo, 32));
+      const cek = Buffer.from(
+        crypto.hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: aes128gcm\x00'), 16),
+      );
+      const nonce = Buffer.from(
+        crypto.hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: nonce\x00'), 12),
+      );
+      const decipher = crypto.createDecipheriv('aes-128-gcm', cek, nonce);
+      decipher.setAuthTag(tag);
+      const plainRecord = Buffer.concat([decipher.update(cipher), decipher.final()]);
+      expect(plainRecord[plainRecord.length - 1]).toBe(2);
+      return JSON.parse(plainRecord.subarray(0, plainRecord.length - 1).toString('utf8')) as {
+        id: string;
+        type: string;
+        title: string;
+        body: string;
+        linkPath: string;
+      };
+    };
+
+    // Register subscriptions (including verifying shared-device reassignment!)
+    callDoPost(ctx, {
+      action: 'savePushSubscription',
+      token: adminToken,
+      payload: {
+        endpoint: 'https://web.push.apple.com/shared-iphone-device',
+        p256dh: busraPub.toString('base64url'),
+        auth: busraAuth.toString('base64url'),
+      },
+    });
+    // Now Büşra logs in on the same shared iPhone -> old Süleyman binding must be replaced
+    callDoPost(ctx, {
+      action: 'savePushSubscription',
+      token: busraToken,
+      payload: {
+        endpoint: 'https://web.push.apple.com/shared-iphone-device',
+        p256dh: busraPub.toString('base64url'),
+        auth: busraAuth.toString('base64url'),
+      },
+    });
+    callDoPost(ctx, {
+      action: 'savePushSubscription',
+      token: ethemToken,
+      payload: {
+        endpoint: 'https://fcm.googleapis.com/wp/ethem-android-device',
+        p256dh: ethemPub.toString('base64url'),
+        auth: ethemAuth.toString('base64url'),
+      },
+    });
+    expect(sheets.get('push_subscriptions')!.rows.length).toBe(3); // header + Büşra + Ethem (no duplicate for Süleyman!)
+
+    // 1. General Team Chat message by Süleyman -> encrypted RFC 8291 push to BOTH Büşra and Ethem, NOT Süleyman
+    pushFetchCalls.length = 0;
+    const genMsgRes = callDoPost(ctx, {
+      action: 'sendCustomerMessage',
+      token: adminToken,
+      payload: {
+        customerId: '__team_general__',
+        body: 'Yarın 09:00 sevkiyat toplantısı 🚀',
+        mentions: [],
+      },
+    });
+    expect(genMsgRes.ok).toBe(true);
+    expect(pushFetchCalls).toHaveLength(2);
+
+    const busraPush = pushFetchCalls.find((c) => c.url.includes('web.push.apple.com'))!;
+    expect(busraPush.headers['Content-Encoding']).toBe('aes128gcm');
+    expect(busraPush.contentType).toBe('application/octet-stream');
+    const busraPlain = decryptAes128Gcm(busraPush.payload, busraEcdh, busraPub, busraAuth);
+    expect(busraPlain.type).toBe('chat_message');
+    expect(busraPlain.title).toBe('Genel Ekip Sohbeti');
+    expect(busraPlain.body).toContain('Süleyman İsmail: Yarın 09:00 sevkiyat toplantısı 🚀');
+    expect(busraPlain.linkPath).toBe('/general-chat');
+
+    const ethemPush = pushFetchCalls.find((c) => c.url.includes('fcm.googleapis.com'))!;
+    const ethemPlain = decryptAes128Gcm(ethemPush.payload, ethemEcdh, ethemPub, ethemAuth);
+    expect(ethemPlain.linkPath).toBe('/general-chat');
+
+    // 2. Customer Chat + Item Comment notifications carry exact customer name & deep-link tab
+    const createdCus = callDoPost(ctx, {
+      action: 'createCustomer',
+      token: adminToken,
+      payload: {
+        companyName: 'Alpine Prefab GmbH',
+        contactName: 'Lukas',
+        phone: '+491701234567',
+        email: 'lukas@alpine.de',
+        country: 'Almanya',
+        productGroup: 'light_steel',
+      },
+    }).data as { id: string };
+
+    const fileItem = callDoPost(ctx, {
+      action: 'saveWorkspaceItem',
+      token: adminToken,
+      payload: {
+        customerId: createdCus.id,
+        bucket: 'client_file',
+        title: 'Kat_Plani_v2.dwg',
+        content: 'Müşteri çizimi',
+        color: 'ice',
+        pinned: false,
+      },
+    }).data as { id: string };
+
+    pushFetchCalls.length = 0;
+    callDoPost(ctx, {
+      action: 'addItemComment',
+      token: adminToken,
+      payload: {
+        itemId: fileItem.id,
+        customerId: createdCus.id,
+        body: 'Çatı eğimi 25 derece olarak güncellendi',
+      },
+    });
+    const commentPush = pushFetchCalls.find((c) => c.url.includes('web.push.apple.com'))!;
+    const commentPlain = decryptAes128Gcm(commentPush.payload, busraEcdh, busraPub, busraAuth);
+    expect(commentPlain.type).toBe('item_comment');
+    expect(commentPlain.title).toBe('Alpine Prefab GmbH — Belge / Not Yorumu');
+    expect(commentPlain.body).toContain('Kat_Plani_v2.dwg');
+    expect(commentPlain.linkPath).toBe(`/customer/${createdCus.id}?tab=client_files`);
+
+    // 3. Per-device fallback getPendingPushNotifications does not starve second device
+    const dev1Pending = callDoPost(ctx, {
+      action: 'getPendingPushNotifications',
+      token: busraToken,
+      payload: { endpoint: 'https://laptop-device/sub-1' },
+    }).data as Array<{ id: string }>;
+    const dev2Pending = callDoPost(ctx, {
+      action: 'getPendingPushNotifications',
+      token: busraToken,
+      payload: { endpoint: 'https://web.push.apple.com/shared-iphone-device' },
+    }).data as Array<{ id: string }>;
+    expect(dev1Pending.length).toBeGreaterThanOrEqual(1);
+    expect(dev2Pending.length).toBeGreaterThanOrEqual(1);
+
+    // 4. sendTestPush delivers encrypted test push to actor and reports encryptedCount=1
+    pushFetchCalls.length = 0;
+    const testPushRes = callDoPost(ctx, {
+      action: 'sendTestPush',
+      token: busraToken,
+      payload: {},
+    });
+    expect(testPushRes.ok).toBe(true);
+    expect(testPushRes.data).toMatchObject({
+      subscriptionCount: 1,
+      sentCount: 1,
+      failedCount: 0,
+      encryptedCount: 1,
+    });
+    const testPlain = decryptAes128Gcm(pushFetchCalls[0].payload, busraEcdh, busraPub, busraAuth);
+    expect(testPlain.title).toBe('K CRM Test Bildirimi');
+    expect(testPlain.linkPath).toBe('/general-chat');
+
+    // 5. sendTestPush prunes 410 Gone endpoint cleanly
+    setPushResponseCode(410);
+    const staleTestRes = callDoPost(ctx, {
+      action: 'sendTestPush',
+      token: busraToken,
+      payload: {},
+    }).data as { sentCount: number; failedCount: number };
+    expect(staleTestRes.sentCount).toBe(0);
+    expect(staleTestRes.failedCount).toBe(1);
+    // Only Ethem's active subscription remains (+ header row = 2)
+    expect(sheets.get('push_subscriptions')!.rows.length).toBe(2);
   });
 });

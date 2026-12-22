@@ -12,7 +12,8 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.3.16';
+export const APP_VERSION = '1.3.17';
+export const GENERAL_CHAT_ID = '__team_general__';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
   { value: 'm²', label: 'm²' },
@@ -265,6 +266,16 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.3.17',
+    releasedAt: '2026-12-22',
+    title: 'K CRM v1.3.17 — Genel Ekip Sohbeti & Anlık Telefon Bildirimleri',
+    highlights: [
+      'Üst çubuğa tüm ekibin müşteriden bağımsız yazışabileceği Genel Ekip Sohbeti eklendi (emoji, tepki, @etiketleme ve başa tutturma destekli)',
+      'Genel Ekip Sohbeti, müşteri kartı sohbetleri ve belge/not yorumlarında mesajı yazan hariç tüm aktif ekibin telefonuna şifreli Web Push bildirimi gönderilir',
+      'Sohbet ve Bildirimler içine tek dokunuşla Telefon Bildirimlerini Aç şeridi, Ayarlar\'a Test Bildirimi Gönder butonu ve bildirime dokununca doğrudan ilgili sohbete açılma eklendi',
+    ],
+  },
   {
     version: '1.3.16',
     releasedAt: '2026-12-22',

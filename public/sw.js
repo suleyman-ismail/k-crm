@@ -1,6 +1,6 @@
-// K CRM (Kadnar Group) Service Worker v1.3.16
-// Cache-first for immutable Vite hashed assets + network-first (no-cache) HTML navigation (offline fallback) + SWR icons/manifest + payloadless VAPID Web Push receiver
-const CACHE_NAME = 'k-crm-v1.3.16';
+// K CRM (Kadnar Group) Service Worker v1.3.17
+// Cache-first for immutable Vite hashed assets & versioned icons/manifest + network-first (no-cache) HTML navigation + RFC 8291 encrypted & tickle fallback VAPID Web Push receiver
+const CACHE_NAME = 'k-crm-v1.3.17';
 const CORE_SHELL = [
   './',
   'index.html',
@@ -169,40 +169,93 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     (async () => {
       let notifications = [];
-      try {
-        const [apiUrl, token] = await Promise.all([readKv('apiUrl'), readKv('sessionToken')]);
-        const sub = await self.registration.pushManager.getSubscription();
-        if (apiUrl && token) {
-          const res = await fetch(apiUrl, {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify({
-              action: 'getPendingPushNotifications',
-              token,
-              payload: { endpoint: sub ? sub.endpoint : '' },
-            }),
-          });
-          const data = await res.json();
-          if (data && data.ok && Array.isArray(data.data)) {
-            notifications = data.data;
+
+      // 1. Direct RFC 8291 (aes128gcm) encrypted JSON payload (0 ms, works reliably on iOS locked screens & multi-device)
+      if (event.data) {
+        try {
+          const parsed = event.data.json();
+          if (parsed && typeof parsed === 'object' && (parsed.title || parsed.body)) {
+            notifications = [
+              {
+                id: parsed.id || `push-${Date.now()}`,
+                type: parsed.type || 'system',
+                title: parsed.title || 'K CRM',
+                body: parsed.body || '',
+                linkPath: parsed.linkPath || '/',
+              },
+            ];
+          }
+        } catch {
+          try {
+            const txt = event.data.text();
+            if (txt && txt.trim()) {
+              notifications = [
+                {
+                  id: `push-${Date.now()}`,
+                  type: 'system',
+                  title: 'K CRM — Kadnar Group',
+                  body: txt.trim(),
+                  linkPath: '/',
+                },
+              ];
+            }
+          } catch {
+            // Fall through to legacy server fetch below
           }
         }
+      }
+
+      // 2. Legacy payloadless tickle fallback: fetch pending unread notifications from Apps Script
+      if (notifications.length === 0) {
+        try {
+          const [apiUrl, token] = await Promise.all([readKv('apiUrl'), readKv('sessionToken')]);
+          const sub = await self.registration.pushManager.getSubscription();
+          if (apiUrl && token) {
+            const res = await fetch(apiUrl, {
+              method: 'POST',
+              headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+              body: JSON.stringify({
+                action: 'getPendingPushNotifications',
+                token,
+                payload: { endpoint: sub ? sub.endpoint : '' },
+              }),
+            });
+            const data = await res.json();
+            if (data && data.ok && Array.isArray(data.data)) {
+              notifications = data.data;
+            }
+          }
+        } catch {
+          // Fallback generic notification below when offline or transient failure
+        }
+      }
+
+      // Notify any active K CRM windows so chat/notifications refresh immediately and avoid duplicate alerts
+      try {
+        const clientList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        for (const client of clientList) {
+          client.postMessage({
+            type: 'PUSH_RECEIVED',
+            ids: notifications.map((n) => n.id).filter(Boolean),
+          });
+        }
       } catch {
-        // Fallback generic notification below when offline or transient failure
+        // Ignore client broadcast errors
       }
 
       const baseOpts = {
         icon: 'icon-192.png',
         badge: 'icon-192.png',
-        vibrate: [120, 60, 120],
+        vibrate: [140, 60, 140],
+        renotify: true,
       };
 
       if (notifications.length === 0) {
         await self.registration.showNotification('K CRM — Kadnar Group', {
           ...baseOpts,
-          body: 'Yeni bir müşteri, mesaj veya takvim bildiriminiz var.',
+          body: 'Yeni bir ekip mesajı, müşteri veya takvim bildiriminiz var.',
           tag: 'k-crm-general',
-          data: { route: '/' },
+          data: { route: '/general-chat' },
         });
         return;
       }

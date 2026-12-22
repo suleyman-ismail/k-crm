@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { APP_VERSION, CHANGELOG_RELEASES } from '@/domain/constants';
-import { crmApi } from '@/data/apiClient';
+import { crmApi, getConfiguredApiUrl, syncSwAuthMeta } from '@/data/apiClient';
 import { base64UrlDecode } from '@/domain/vapidCrypto';
 import type { ChangelogRelease } from '@/types/crm';
 
@@ -86,7 +86,28 @@ export interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
 
-export function usePwaUpdates(vapidPublicKey: string) {
+function arraysEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+function detectPushSupport(): 'unsupported' | 'default' | 'granted' | 'denied' {
+  if (
+    typeof Notification === 'undefined' ||
+    typeof navigator === 'undefined' ||
+    !('serviceWorker' in navigator) ||
+    typeof window === 'undefined' ||
+    !('PushManager' in window)
+  ) {
+    return 'unsupported';
+  }
+  return Notification.permission;
+}
+
+export function usePwaUpdates(vapidPublicKey: string, userId?: string | null) {
   const [whatsNewRelease, setWhatsNewRelease] = useState<ChangelogRelease | null>(null);
   const [updateReady, setUpdateReady] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
@@ -97,10 +118,11 @@ export function usePwaUpdates(vapidPublicKey: string) {
   const isIos = detectIos();
   const isMobile = detectMobile();
   const [pushState, setPushState] = useState<'unsupported' | 'default' | 'granted' | 'denied'>(
-    typeof Notification === 'undefined' ? 'unsupported' : Notification.permission,
+    () => detectPushSupport(),
   );
   const remoteVersionRef = useRef<string | null>(null);
   const lastRemoteCheckRef = useRef<number>(0);
+  const syncedPushKeyRef = useRef<string>('');
 
   useEffect(() => {
     cleanUpdateQueryParams();
@@ -175,6 +197,7 @@ export function usePwaUpdates(vapidPublicKey: string) {
     };
 
     const onFocus = () => {
+      setPushState(detectPushSupport());
       void checkRemoteVersion(false);
     };
     void checkRemoteVersion(true);
@@ -186,6 +209,73 @@ export function usePwaUpdates(vapidPublicKey: string) {
       window.removeEventListener('focus', onFocus);
     };
   }, []);
+
+  const ensureDevicePushSubscribed = useCallback(async (): Promise<{
+    endpoint: string;
+    p256dh: string;
+    auth: string;
+  } | null> => {
+    if (!vapidPublicKey || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+      return null;
+    }
+    syncSwAuthMeta();
+    const reg = await navigator.serviceWorker.ready;
+    const expectedKey = base64UrlDecode(vapidPublicKey);
+    let sub = await reg.pushManager.getSubscription();
+    if (sub) {
+      const existingKeyBuf = sub.options?.applicationServerKey;
+      if (existingKeyBuf) {
+        const existingBytes = new Uint8Array(existingKeyBuf);
+        if (!arraysEqual(existingBytes, expectedKey)) {
+          await sub.unsubscribe().catch(() => false);
+          sub = null;
+        }
+      }
+    }
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: expectedKey.buffer as ArrayBuffer,
+      });
+    }
+    const json = sub.toJSON();
+    const record = {
+      endpoint: sub.endpoint,
+      p256dh: json.keys?.p256dh ?? '',
+      auth: json.keys?.auth ?? '',
+    };
+    await crmApi.savePushSubscription(record);
+    return record;
+  }, [vapidPublicKey]);
+
+  // Automatically keep device Web Push subscription synced to the signed-in user once permission is granted
+  useEffect(() => {
+    if (!userId) {
+      syncedPushKeyRef.current = '';
+      return;
+    }
+    syncSwAuthMeta();
+    if (pushState !== 'granted' || !vapidPublicKey || !getConfiguredApiUrl()) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+        const reg = await navigator.serviceWorker.ready;
+        const existing = await reg.pushManager.getSubscription();
+        const candidateKey = `${userId}:${existing?.endpoint ?? 'new'}:${vapidPublicKey.slice(0, 12)}`;
+        if (existing && syncedPushKeyRef.current === candidateKey) return;
+        const saved = await ensureDevicePushSubscribed();
+        if (!cancelled && saved) {
+          syncedPushKeyRef.current = `${userId}:${saved.endpoint}:${vapidPublicKey.slice(0, 12)}`;
+        }
+      } catch {
+        // Silent retry on next login/focus or manual tap
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, vapidPublicKey, pushState, ensureDevicePushSubscribed]);
 
   const dismissInstallBanner = useCallback(() => {
     writeStorage(LS_INSTALL_BANNER_DISMISSED, '1');
@@ -253,16 +343,28 @@ export function usePwaUpdates(vapidPublicKey: string) {
   }, [installPrompt]);
 
   const enablePushNotifications = useCallback(async (): Promise<{ ok: boolean; message: string }> => {
-    if (typeof Notification === 'undefined' || !('serviceWorker' in navigator)) {
+    if (
+      typeof Notification === 'undefined' ||
+      !('serviceWorker' in navigator) ||
+      !('PushManager' in window)
+    ) {
       return {
         ok: false,
-        message: 'Bu tarayıcı Push bildirimlerini desteklemiyor. iPhone için uygulamayı Ana Ekrana Ekleyin.',
+        message: isIos
+          ? 'iPhone’da telefon bildirimi için Safari’de Paylaş → "Ana Ekrana Ekle" yapıp uygulamayı ana ekrandan açın.'
+          : 'Bu tarayıcı Push bildirimlerini desteklemiyor.',
       };
     }
     const permission = await Notification.requestPermission();
     setPushState(permission);
     if (permission !== 'granted') {
-      return { ok: false, message: 'Bildirim izni verilmedi.' };
+      return {
+        ok: false,
+        message:
+          permission === 'denied'
+            ? 'Bildirim izni tarayıcıda engellenmiş. Telefon/tarayıcı ayarlarından K CRM bildirimlerine izin verin.'
+            : 'Bildirim izni verilmedi.',
+      };
     }
 
     if (!vapidPublicKey) {
@@ -273,26 +375,77 @@ export function usePwaUpdates(vapidPublicKey: string) {
     }
 
     try {
-      const reg = await navigator.serviceWorker.ready;
-      const appServerKey = base64UrlDecode(vapidPublicKey);
-      const sub = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: appServerKey.buffer as ArrayBuffer,
-      });
-      const json = sub.toJSON();
-      await crmApi.savePushSubscription({
-        endpoint: sub.endpoint,
-        p256dh: json.keys?.p256dh ?? '',
-        auth: json.keys?.auth ?? '',
-      });
-      return { ok: true, message: 'Kapalı ekran telefon Push bildirimleri etkinleştirildi.' };
+      const saved = await ensureDevicePushSubscribed();
+      if (saved && userId) {
+        syncedPushKeyRef.current = `${userId}:${saved.endpoint}:${vapidPublicKey.slice(0, 12)}`;
+      }
+      return { ok: true, message: 'Telefon bildirimleri açıldı! Ekip mesajları anında ekranınıza düşecek.' };
     } catch (err) {
       return {
         ok: false,
         message: err instanceof Error ? err.message : 'Push aboneliği oluşturulamadı.',
       };
     }
-  }, [vapidPublicKey]);
+  }, [vapidPublicKey, isIos, ensureDevicePushSubscribed, userId]);
+
+  const sendTestPushNotification = useCallback(async (): Promise<{
+    ok: boolean;
+    message: string;
+  }> => {
+    if (pushState !== 'granted') {
+      const enabled = await enablePushNotifications();
+      if (!enabled.ok) return enabled;
+    } else if (vapidPublicKey && getConfiguredApiUrl()) {
+      await ensureDevicePushSubscribed().catch(() => null);
+    }
+
+    if (!getConfiguredApiUrl()) {
+      try {
+        if ('serviceWorker' in navigator) {
+          const reg = await navigator.serviceWorker.ready;
+          await reg.showNotification('K CRM Test Bildirimi', {
+            body: 'Ekip mesajları ve yorumlar bu cihazda anında bildirim verecek.',
+            icon: 'icon-192.png',
+            badge: 'icon-192.png',
+            tag: `kcrm-test-${Date.now()}`,
+            data: { route: '/general-chat' },
+          });
+        }
+        await crmApi.sendTestPush();
+        return { ok: true, message: 'Test bildirimi bu cihaza gönderildi.' };
+      } catch (err) {
+        return {
+          ok: false,
+          message: err instanceof Error ? err.message : 'Test bildirimi gösterilemedi.',
+        };
+      }
+    }
+
+    try {
+      const res = await crmApi.sendTestPush();
+      if (res.subscriptionCount === 0) {
+        return {
+          ok: false,
+          message: 'Kayıtlı cihaz aboneliği bulunamadı. Önce "Telefon Bildirimlerini Aç" butonuna basın.',
+        };
+      }
+      if (res.sentCount > 0) {
+        return {
+          ok: true,
+          message: `Test bildirimi ${res.sentCount} cihazınıza gönderildi! Birkaç saniye içinde ekranınıza düşecek.`,
+        };
+      }
+      return {
+        ok: false,
+        message: `Push sunucusu teslim edemedi (kod: ${res.statuses.join(', ') || '0'}). "Bildirimler Aktif (Yenile)" ile aboneliği yenileyip tekrar deneyin.`,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        message: err instanceof Error ? err.message : 'Test bildirimi gönderilemedi.',
+      };
+    }
+  }, [pushState, enablePushNotifications, vapidPublicKey, ensureDevicePushSubscribed]);
 
   const canShowInstallBanner =
     !isStandalone && !installBannerDismissed && (Boolean(installPrompt) || isIos || isMobile);
@@ -311,5 +464,6 @@ export function usePwaUpdates(vapidPublicKey: string) {
     applyUpdateNow,
     triggerInstallPrompt,
     enablePushNotifications,
+    sendTestPushNotification,
   };
 }

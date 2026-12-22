@@ -22,6 +22,7 @@ describe('useAppBackNavigation', () => {
       selectedCustomerId: null,
       customerViewMode: 'modal',
       chatDrawerOpen: false,
+      generalChatOpen: false,
       newCustomerModalOpen: false,
       notificationsDrawerOpen: false,
       quickSearchOpen: false,
@@ -62,6 +63,7 @@ describe('useAppBackNavigation', () => {
       selectedCustomerId: 'cust_1',
       customerViewMode: 'modal',
       chatDrawerOpen: true,
+      generalChatOpen: true,
       quickSearchOpen: true,
     });
 
@@ -80,8 +82,16 @@ describe('useAppBackNavigation', () => {
       window.dispatchEvent(new PopStateEvent('popstate'));
     });
     expect(useCrmStore.getState().quickSearchOpen).toBe(false);
+    expect(useCrmStore.getState().generalChatOpen).toBe(true);
     expect(useCrmStore.getState().chatDrawerOpen).toBe(true);
     expect(useCrmStore.getState().selectedCustomerId).toBe('cust_1');
+
+    // 1b. Back closes General Team Chat drawer next
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(useCrmStore.getState().generalChatOpen).toBe(false);
+    expect(useCrmStore.getState().chatDrawerOpen).toBe(true);
 
     // 2. Back closes ChatDrawer next
     act(() => {

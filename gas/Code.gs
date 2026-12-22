@@ -17,7 +17,8 @@
  *  4. Çıkan Web App URL'sini ve Logger'da görünen VAPID Public Key'i K CRM Ayarları veya GitHub Pages değişkenine girin.
  */
 
-const KCRM_VERSION = '1.3.16';
+const KCRM_VERSION = '1.3.17';
+const GENERAL_CHAT_ID = '__team_general__';
 const ROOT_FOLDER_NAME = 'Kadnar Group';
 const APP_FOLDER_NAME = 'K CRM';
 const DB_SPREADSHEET_NAME = 'K_CRM_Database';
@@ -108,6 +109,7 @@ const ACTION_AFFECTED_DOMAINS = {
   saveJournalEntry: ['managementJournal'],
   deleteJournalEntry: ['managementJournal'],
   markNotificationsRead: ['notifications'],
+  sendTestPush: ['notifications'],
   importCustomersBatch: ['customers'],
   triggerBackupNow: ['backupStatus'],
   sendCustomerEmail: ['customerEmails', 'customers', 'activityLogs', 'workspaceItems'],
@@ -506,7 +508,7 @@ function doPost(e) {
     }
 
     if (action === 'getPendingPushNotifications') {
-      return jsonOut_({ ok: true, data: handleGetPendingPush_(ss, actor) });
+      return jsonOut_({ ok: true, data: handleGetPendingPush_(ss, actor, payload) });
     }
 
     if (action === 'bootstrap') {
@@ -560,6 +562,8 @@ function dispatchMutation_(ss, actor, action, payload, token) {
       return handleSavePushSub_(ss, actor, payload);
     case 'removePushSubscription':
       return handleRemovePushSub_(ss, actor, payload);
+    case 'sendTestPush':
+      return handleSendTestPush_(ss, actor);
     case 'createCustomer':
       return handleCreateCustomer_(ss, actor, payload);
     case 'updateCustomer':
@@ -3786,20 +3790,31 @@ function handleDismissInboundEmail_(ss, actor, payload) {
 
 function handleAddItemComment_(ss, actor, payload) {
   requireWrite_(actor);
+  const bodyText = String(payload.body || '').trim();
+  if (!bodyText) throw new Error('Yorum metni boş olamaz.');
   const comment = {
     id: 'cmt_' + Utilities.getUuid().slice(0, 8),
     itemId: String(payload.itemId),
     customerId: String(payload.customerId),
     authorId: actor.id,
-    body: String(payload.body || '').trim(),
+    body: bodyText,
     createdAt: new Date().toISOString(),
   };
   appendRow_(ss, 'item_comments', comment);
+  const customer = readTable_(ss, 'customers').find(function (c) { return c.id === comment.customerId; });
+  const item = readTable_(ss, 'workspace_items').find(function (w) { return w.id === comment.itemId; });
+  const tabQuery = item && item.bucket === 'client_file'
+    ? '?tab=client_files'
+    : item && item.bucket === 'our_doc'
+      ? '?tab=our_docs'
+      : '?tab=notes';
+  const titlePrefix = customer ? customer.companyName + ' — ' : '';
+  const itemHint = item && item.title ? ' (' + String(item.title).slice(0, 32) + ')' : '';
   notifyTeam_(ss, actor.id, null, {
     type: 'item_comment',
-    title: 'Belge / Not Baloncuğu',
-    body: actor.fullName + ': ' + comment.body.slice(0, 90),
-    linkPath: '/customer/' + comment.customerId,
+    title: titlePrefix + 'Belge / Not Yorumu',
+    body: actor.fullName + itemHint + ': ' + comment.body.slice(0, 100),
+    linkPath: '/customer/' + comment.customerId + tabQuery,
   });
   return comment;
 }
@@ -3931,12 +3946,16 @@ function sanitizeMessageReactions_(raw) {
 
 function handleSendCustomerMessage_(ss, actor, payload) {
   requireWrite_(actor);
+  const bodyText = String(payload.body || '').trim();
+  if (!bodyText) throw new Error('Mesaj metni boş olamaz.');
+  const customerId = String(payload.customerId || '').trim();
+  if (!customerId) throw new Error('Sohbet hedefi eksik.');
   const now = new Date().toISOString();
   const msg = {
     id: 'msg_' + Utilities.getUuid().slice(0, 8),
-    customerId: String(payload.customerId),
+    customerId: customerId,
     authorId: actor.id,
-    body: String(payload.body || '').trim(),
+    body: bodyText,
     mentionsJson: JSON.stringify(payload.mentions || []),
     readByJson: JSON.stringify([actor.id]),
     createdAt: now,
@@ -3946,12 +3965,17 @@ function handleSendCustomerMessage_(ss, actor, payload) {
     reactionsJson: '{}',
   };
   appendRow_(ss, 'customer_messages', msg);
-  const customer = readTable_(ss, 'customers').find(function (c) { return c.id === msg.customerId; });
+  const isGeneralChat = customerId === GENERAL_CHAT_ID;
+  const customer = isGeneralChat
+    ? null
+    : readTable_(ss, 'customers').find(function (c) { return c.id === msg.customerId; });
   notifyTeam_(ss, actor.id, null, {
     type: 'chat_message',
-    title: (customer ? customer.companyName : 'Müşteri') + ' — Ekip Mesajı',
-    body: actor.fullName + ': ' + msg.body.slice(0, 100),
-    linkPath: '/customer/' + msg.customerId + '?chat=1',
+    title: isGeneralChat
+      ? 'Genel Ekip Sohbeti'
+      : (customer ? customer.companyName : 'Müşteri') + ' — Ekip Mesajı',
+    body: actor.fullName + ': ' + msg.body.slice(0, 120),
+    linkPath: isGeneralChat ? '/general-chat' : '/customer/' + msg.customerId + '?chat=1',
   });
   return {
     id: msg.id,
@@ -4324,26 +4348,36 @@ function handleImportCustomersBatch_(ss, actor, payload) {
  * ========================================================================= */
 
 function handleSavePushSub_(ss, actor, payload) {
-  const endpoint = String(payload.endpoint || '');
-  if (!endpoint) throw new Error('Push endpoint eksik.');
-  const existing = readTable_(ss, 'push_subscriptions').find(function (s) {
-    return s.endpoint === endpoint && s.userId === actor.id;
+  const endpoint = String(payload.endpoint || '').trim();
+  if (!endpoint || !/^https:\/\/[^/\s]+/.test(endpoint)) {
+    throw new Error('Geçersiz Push endpoint adresi.');
+  }
+  const allSubs = readTable_(ss, 'push_subscriptions');
+  let existingOwn = null;
+  allSubs.forEach(function (s) {
+    if (s.endpoint !== endpoint) return;
+    if (s.userId === actor.id && !existingOwn) {
+      existingOwn = s;
+    } else {
+      // Ensure one browser device endpoint is bound exclusively to the current signed-in user
+      deleteRowByField_(ss, 'push_subscriptions', 'id', s.id);
+    }
   });
   const now = new Date().toISOString();
   const row = {
-    id: existing ? existing.id : 'sub_' + Utilities.getUuid().slice(0, 8),
+    id: existingOwn ? existingOwn.id : 'sub_' + Utilities.getUuid().slice(0, 8),
     userId: actor.id,
     endpoint: endpoint,
-    p256dh: String(payload.p256dh || ''),
-    auth: String(payload.auth || ''),
+    p256dh: String(payload.p256dh || '').trim(),
+    auth: String(payload.auth || '').trim(),
     updatedAt: now,
   };
   upsertRowById_(ss, 'push_subscriptions', row.id, row);
-  return { subscribed: true };
+  return { subscribed: true, id: row.id };
 }
 
 function handleRemovePushSub_(ss, actor, payload) {
-  const endpoint = String(payload.endpoint || '');
+  const endpoint = String((payload && payload.endpoint) || '').trim();
   const subs = readTable_(ss, 'push_subscriptions');
   subs.forEach(function (s) {
     if (s.userId === actor.id && (!endpoint || s.endpoint === endpoint)) {
@@ -4353,8 +4387,106 @@ function handleRemovePushSub_(ss, actor, payload) {
   return { unsubscribed: true };
 }
 
-function handleGetPendingPush_(ss, actor) {
+function handleSendTestPush_(ss, actor) {
+  const now = new Date().toISOString();
+  const notifId = 'ntf_' + Utilities.getUuid().slice(0, 8);
+  const notifPayload = {
+    id: notifId,
+    type: 'system',
+    title: 'K CRM Test Bildirimi',
+    body: 'Telefon bildirimleri aktif! Ekip mesajları anında bu ekrana düşecek.',
+    linkPath: '/general-chat',
+    createdAt: now,
+  };
+  appendRow_(ss, 'notifications', {
+    id: notifId,
+    recipientUserId: actor.id,
+    type: notifPayload.type,
+    title: notifPayload.title,
+    body: notifPayload.body,
+    linkPath: notifPayload.linkPath,
+    read: false,
+    pushDelivered: false,
+    createdAt: now,
+  });
+
+  const userSubs = readTable_(ss, 'push_subscriptions').filter(function (s) {
+    return s.userId === actor.id;
+  });
+  let sentCount = 0;
+  let failedCount = 0;
+  let encryptedCount = 0;
+  const statuses = [];
+  const staleSubIds = [];
+
+  userSubs.forEach(function (s) {
+    try {
+      const res = sendWebPushMessage_(s, notifPayload);
+      statuses.push(res.status || 0);
+      if (res.ok) {
+        sentCount++;
+        if (res.encrypted) encryptedCount++;
+      } else {
+        failedCount++;
+      }
+      if (res.stale) {
+        staleSubIds.push(s.id);
+      }
+    } catch (e) {
+      failedCount++;
+      statuses.push(0);
+    }
+  });
+
+  staleSubIds.forEach(function (subId) {
+    deleteRowByField_(ss, 'push_subscriptions', 'id', subId);
+  });
+
+  return {
+    subscriptionCount: userSubs.length,
+    sentCount: sentCount,
+    failedCount: failedCount,
+    encryptedCount: encryptedCount,
+    statuses: statuses,
+  };
+}
+
+function handleGetPendingPush_(ss, actor, payload) {
   const rows = readTable_(ss, 'notifications');
+  const endpoint = String((payload && payload.endpoint) || '').trim();
+  if (endpoint) {
+    // Per-device tracking prevents laptop + phone from stealing each other's fallback notifications
+    const cache = CacheService.getScriptCache();
+    const cacheKey = 'kcrm_push_seen_' + actor.id + '_' + sha256Hex_(endpoint).slice(0, 12);
+    const seenIds = parseJson_(cache.get(cacheKey), []);
+    const seenMap = {};
+    seenIds.forEach(function (sid) { seenMap[sid] = true; });
+    const recentCutoffMs = Date.now() - 10 * 60 * 1000;
+    const pendingForDevice = rows.filter(function (n) {
+      if (n.recipientUserId !== actor.id) return false;
+      if (seenMap[n.id]) return false;
+      if (!toBool_(n.pushDelivered)) return true;
+      if (toBool_(n.read)) return false;
+      const ts = Date.parse(String(n.createdAt || '')) || 0;
+      return ts >= recentCutoffMs;
+    });
+    const deliveredBatch = pendingForDevice.slice(-5);
+    deliveredBatch.forEach(function (n) {
+      seenIds.push(n.id);
+      if (!toBool_(n.pushDelivered)) {
+        updateRowById_(ss, 'notifications', n.id, { pushDelivered: true });
+      }
+    });
+    if (deliveredBatch.length > 0) {
+      try {
+        cache.put(cacheKey, JSON.stringify(seenIds.slice(-40)), 21600);
+      } catch (e) {}
+    }
+    return deliveredBatch.map(function (n) {
+      return { id: n.id, type: n.type || 'system', title: n.title, body: n.body, linkPath: n.linkPath };
+    });
+  }
+
   const pending = rows.filter(function (n) {
     return n.recipientUserId === actor.id && !toBool_(n.pushDelivered);
   });
@@ -4362,7 +4494,7 @@ function handleGetPendingPush_(ss, actor) {
     updateRowById_(ss, 'notifications', n.id, { pushDelivered: true });
   });
   return pending.slice(-5).map(function (n) {
-    return { id: n.id, title: n.title, body: n.body, linkPath: n.linkPath };
+    return { id: n.id, type: n.type || 'system', title: n.title, body: n.body, linkPath: n.linkPath };
   });
 }
 
@@ -4584,7 +4716,7 @@ function runNightlyBackup() {
 }
 
 /* =========================================================================
- * 7. PURE-JS P-256 ECDSA VAPID WEB PUSH (PAYLOADLESS TICKLE, RFC 8292)
+ * 7. PURE-JS P-256 ECDSA VAPID + RFC 8291 (aes128gcm) WEB PUSH
  * ========================================================================= */
 
 function notifyTeam_(ss, excludeUserId, targetUserIds, opts) {
@@ -4600,8 +4732,9 @@ function notifyTeam_(ss, excludeUserId, targetUserIds, opts) {
   const staleSubIds = [];
 
   recipients.forEach(function (u) {
-    appendRow_(ss, 'notifications', {
-      id: 'ntf_' + Utilities.getUuid().slice(0, 8),
+    const notifId = 'ntf_' + Utilities.getUuid().slice(0, 8);
+    const notifRow = {
+      id: notifId,
       recipientUserId: u.id,
       type: opts.type || 'system',
       title: opts.title || 'K CRM',
@@ -4610,12 +4743,22 @@ function notifyTeam_(ss, excludeUserId, targetUserIds, opts) {
       read: false,
       pushDelivered: false,
       createdAt: now,
-    });
+    };
+    appendRow_(ss, 'notifications', notifRow);
+
+    const pushPayload = {
+      id: notifId,
+      type: notifRow.type,
+      title: String(notifRow.title).slice(0, 120),
+      body: String(notifRow.body).slice(0, 240),
+      linkPath: notifRow.linkPath,
+      createdAt: now,
+    };
 
     const userSubs = subs.filter(function (s) { return s.userId === u.id; });
     userSubs.forEach(function (s) {
       try {
-        const res = sendWebPushTickle_(s.endpoint);
+        const res = sendWebPushMessage_(s, pushPayload);
         if (res && res.stale) {
           staleSubIds.push(s.id);
         }
@@ -4640,34 +4783,69 @@ function notifyTeam_(ss, excludeUserId, targetUserIds, opts) {
   });
 }
 
-function sendWebPushTickle_(endpoint) {
+function sendWebPushMessage_(sub, payloadObj) {
+  const endpoint = String((sub && sub.endpoint) || '').trim();
   const props = PropertiesService.getScriptProperties();
   const pubKey = props.getProperty('VAPID_PUBLIC_KEY');
   const privKey = props.getProperty('VAPID_PRIVATE_KEY');
   const subject = props.getProperty('VAPID_SUBJECT') || 'mailto:export@kadnargroup.com';
-  if (!pubKey || !privKey || !endpoint) return { ok: false, status: 0, stale: false };
+  if (!pubKey || !privKey || !endpoint) return { ok: false, status: 0, stale: false, encrypted: false };
 
-  const match = String(endpoint).match(/^(https:\/\/[^/]+)/);
-  if (!match) return { ok: false, status: 0, stale: false };
+  const match = endpoint.match(/^(https:\/\/[^/\s]+)/);
+  if (!match) return { ok: false, status: 0, stale: false, encrypted: false };
   const aud = match[1];
   const exp = Math.floor(Date.now() / 1000) + 12 * 3600;
   const jwt = signVapidJwt_(aud, exp, subject, privKey);
 
-  const res = UrlFetchApp.fetch(endpoint, {
-    method: 'post',
-    muteHttpExceptions: true,
-    headers: {
-      TTL: '86400',
-      Urgency: 'high',
-      Authorization: 'vapid t=' + jwt + ', k=' + pubKey,
-    },
-  });
+  const p256dh = String((sub && sub.p256dh) || '').trim();
+  const auth = String((sub && sub.auth) || '').trim();
+  let encryptedSignedBytes = null;
+  if (p256dh && auth && payloadObj) {
+    try {
+      encryptedSignedBytes = encryptWebPushPayload_(p256dh, auth, JSON.stringify(payloadObj));
+    } catch (e) {
+      encryptedSignedBytes = null;
+    }
+  }
+
+  let res;
+  if (encryptedSignedBytes) {
+    res = UrlFetchApp.fetch(endpoint, {
+      method: 'post',
+      contentType: 'application/octet-stream',
+      payload: encryptedSignedBytes,
+      muteHttpExceptions: true,
+      headers: {
+        'Content-Encoding': 'aes128gcm',
+        TTL: '86400',
+        Urgency: 'high',
+        Authorization: 'vapid t=' + jwt + ', k=' + pubKey,
+      },
+    });
+  } else {
+    res = UrlFetchApp.fetch(endpoint, {
+      method: 'post',
+      payload: '',
+      muteHttpExceptions: true,
+      headers: {
+        TTL: '86400',
+        Urgency: 'high',
+        Authorization: 'vapid t=' + jwt + ', k=' + pubKey,
+      },
+    });
+  }
+
   const code = res.getResponseCode();
   return {
     ok: code >= 200 && code < 300,
     status: code,
     stale: code === 404 || code === 410,
+    encrypted: Boolean(encryptedSignedBytes),
   };
+}
+
+function sendWebPushTickle_(endpoint) {
+  return sendWebPushMessage_({ endpoint: endpoint, p256dh: '', auth: '' }, null);
 }
 
 // NIST P-256 constants (use BigInt() constructor — Apps Script upload parser rejects `0n` literals)
@@ -4679,9 +4857,323 @@ const BI_8 = BigInt(8);
 const BI_FF = BigInt(255);
 const P256_P = BigInt('0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff');
 const P256_A = P256_P - BI_3;
+const P256_B = BigInt('0x5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b');
 const P256_N = BigInt('0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551');
 const P256_GX = BigInt('0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296');
 const P256_GY = BigInt('0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5');
+
+// Pure-JS SHA-256 + HMAC-SHA256 + AES-128-GCM for RFC 8291 (aes128gcm) Web Push encryption
+const SHA256_K = [
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+];
+
+function sha256Bytes_(inputBytes) {
+  const msg = inputBytes.slice();
+  const bitLenHi = Math.floor((msg.length * 8) / 0x100000000);
+  const bitLenLo = (msg.length * 8) >>> 0;
+  msg.push(0x80);
+  while (msg.length % 64 !== 56) msg.push(0);
+  msg.push(
+    (bitLenHi >>> 24) & 0xff, (bitLenHi >>> 16) & 0xff, (bitLenHi >>> 8) & 0xff, bitLenHi & 0xff,
+    (bitLenLo >>> 24) & 0xff, (bitLenLo >>> 16) & 0xff, (bitLenLo >>> 8) & 0xff, bitLenLo & 0xff
+  );
+
+  let h0 = 0x6a09e667, h1 = 0xbb67ae85, h2 = 0x3c6ef372, h3 = 0xa54ff53a;
+  let h4 = 0x510e527f, h5 = 0x9b05688c, h6 = 0x1f83d9ab, h7 = 0x5be0cd19;
+  const w = new Array(64);
+
+  for (let off = 0; off < msg.length; off += 64) {
+    for (let i = 0; i < 16; i++) {
+      w[i] = ((msg[off + i * 4] << 24) | (msg[off + i * 4 + 1] << 16) | (msg[off + i * 4 + 2] << 8) | msg[off + i * 4 + 3]) >>> 0;
+    }
+    for (let i = 16; i < 64; i++) {
+      const s0 = (((w[i - 15] >>> 7) | (w[i - 15] << 25)) ^ ((w[i - 15] >>> 18) | (w[i - 15] << 14)) ^ (w[i - 15] >>> 3)) >>> 0;
+      const s1 = (((w[i - 2] >>> 17) | (w[i - 2] << 15)) ^ ((w[i - 2] >>> 19) | (w[i - 2] << 13)) ^ (w[i - 2] >>> 10)) >>> 0;
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7;
+    for (let i = 0; i < 64; i++) {
+      const S1 = (((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7))) >>> 0;
+      const ch = ((e & f) ^ ((~e) & g)) >>> 0;
+      const temp1 = (h + S1 + ch + SHA256_K[i] + w[i]) >>> 0;
+      const S0 = (((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10))) >>> 0;
+      const maj = ((a & b) ^ (a & c) ^ (b & c)) >>> 0;
+      const temp2 = (S0 + maj) >>> 0;
+      h = g; g = f; f = e; e = (d + temp1) >>> 0;
+      d = c; c = b; b = a; a = (temp1 + temp2) >>> 0;
+    }
+    h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0;
+    h4 = (h4 + e) >>> 0; h5 = (h5 + f) >>> 0; h6 = (h6 + g) >>> 0; h7 = (h7 + h) >>> 0;
+  }
+
+  const words = [h0, h1, h2, h3, h4, h5, h6, h7];
+  const out = [];
+  for (let i = 0; i < 8; i++) {
+    out.push((words[i] >>> 24) & 0xff, (words[i] >>> 16) & 0xff, (words[i] >>> 8) & 0xff, words[i] & 0xff);
+  }
+  return out;
+}
+
+function hmacSha256Bytes_(keyBytes, dataBytes) {
+  let k = keyBytes.slice();
+  if (k.length > 64) k = sha256Bytes_(k);
+  while (k.length < 64) k.push(0);
+  const ipad = new Array(64);
+  const opad = new Array(64);
+  for (let i = 0; i < 64; i++) {
+    ipad[i] = k[i] ^ 0x36;
+    opad[i] = k[i] ^ 0x5c;
+  }
+  return sha256Bytes_(opad.concat(sha256Bytes_(ipad.concat(dataBytes))));
+}
+
+const AES_SBOX = [
+  0x63,0x7c,0x77,0x7b,0xf2,0x6b,0x6f,0xc5,0x30,0x01,0x67,0x2b,0xfe,0xd7,0xab,0x76,
+  0xca,0x82,0xc9,0x7d,0xfa,0x59,0x47,0xf0,0xad,0xd4,0xa2,0xaf,0x9c,0xa4,0x72,0xc0,
+  0xb7,0xfd,0x93,0x26,0x36,0x3f,0xf7,0xcc,0x34,0xa5,0xe5,0xf1,0x71,0xd8,0x31,0x15,
+  0x04,0xc7,0x23,0xc3,0x18,0x96,0x05,0x9a,0x07,0x12,0x80,0xe2,0xeb,0x27,0xb2,0x75,
+  0x09,0x83,0x2c,0x1a,0x1b,0x6e,0x5a,0xa0,0x52,0x3b,0xd6,0xb3,0x29,0xe3,0x2f,0x84,
+  0x53,0xd1,0x00,0xed,0x20,0xfc,0xb1,0x5b,0x6a,0xcb,0xbe,0x39,0x4a,0x4c,0x58,0xcf,
+  0xd0,0xef,0xaa,0xfb,0x43,0x4d,0x33,0x85,0x45,0xf9,0x02,0x7f,0x50,0x3c,0x9f,0xa8,
+  0x51,0xa3,0x40,0x8f,0x92,0x9d,0x38,0xf5,0xbc,0xb6,0xda,0x21,0x10,0xff,0xf3,0xd2,
+  0xcd,0x0c,0x13,0xec,0x5f,0x97,0x44,0x17,0xc4,0xa7,0x7e,0x3d,0x64,0x5d,0x19,0x73,
+  0x60,0x81,0x4f,0xdc,0x22,0x2a,0x90,0x88,0x46,0xee,0xb8,0x14,0xde,0x5e,0x0b,0xdb,
+  0xe0,0x32,0x3a,0x0a,0x49,0x06,0x24,0x5c,0xc2,0xd3,0xac,0x62,0x91,0x95,0xe4,0x79,
+  0xe7,0xc8,0x37,0x6d,0x8d,0xd5,0x4e,0xa9,0x6c,0x56,0xf4,0xea,0x65,0x7a,0xae,0x08,
+  0xba,0x78,0x25,0x2e,0x1c,0xa6,0xb4,0xc6,0xe8,0xdd,0x74,0x1f,0x4b,0xbd,0x8b,0x8a,
+  0x70,0x3e,0xb5,0x66,0x48,0x03,0xf6,0x0e,0x61,0x35,0x57,0xb9,0x86,0xc1,0x1d,0x9e,
+  0xe1,0xf8,0x98,0x11,0x69,0xd9,0x8e,0x94,0x9b,0x1e,0x87,0xe9,0xce,0x55,0x28,0xdf,
+  0x8c,0xa1,0x89,0x0d,0xbf,0xe6,0x42,0x68,0x41,0x99,0x2d,0x0f,0xb0,0x54,0xbb,0x16,
+];
+const AES_RCON = [0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x1b, 0x36];
+
+function aesXtime_(a) {
+  return ((a << 1) ^ ((a & 0x80) ? 0x1b : 0)) & 0xff;
+}
+
+function aes128ExpandKey_(keyBytes) {
+  const rk = keyBytes.slice(0, 16);
+  for (let i = 4; i < 44; i++) {
+    let t0 = rk[(i - 1) * 4];
+    let t1 = rk[(i - 1) * 4 + 1];
+    let t2 = rk[(i - 1) * 4 + 2];
+    let t3 = rk[(i - 1) * 4 + 3];
+    if (i % 4 === 0) {
+      const tmp = t0;
+      t0 = AES_SBOX[t1] ^ AES_RCON[(i / 4) - 1];
+      t1 = AES_SBOX[t2];
+      t2 = AES_SBOX[t3];
+      t3 = AES_SBOX[tmp];
+    }
+    rk.push(
+      rk[(i - 4) * 4] ^ t0,
+      rk[(i - 4) * 4 + 1] ^ t1,
+      rk[(i - 4) * 4 + 2] ^ t2,
+      rk[(i - 4) * 4 + 3] ^ t3
+    );
+  }
+  return rk;
+}
+
+function aes128EncryptBlock_(rk, input16) {
+  const s = new Array(16);
+  for (let i = 0; i < 16; i++) s[i] = (input16[i] ^ rk[i]) & 0xff;
+
+  for (let r = 1; r <= 10; r++) {
+    // SubBytes
+    for (let i = 0; i < 16; i++) s[i] = AES_SBOX[s[i]];
+    // ShiftRows (column-major state)
+    let tmp = s[1]; s[1] = s[5]; s[5] = s[9]; s[9] = s[13]; s[13] = tmp;
+    tmp = s[2]; s[2] = s[10]; s[10] = tmp; tmp = s[6]; s[6] = s[14]; s[14] = tmp;
+    tmp = s[15]; s[15] = s[11]; s[11] = s[7]; s[7] = s[3]; s[3] = tmp;
+    // MixColumns (rounds 1..9)
+    if (r < 10) {
+      for (let c = 0; c < 4; c++) {
+        const i = c * 4;
+        const a0 = s[i], a1 = s[i + 1], a2 = s[i + 2], a3 = s[i + 3];
+        const t = a0 ^ a1 ^ a2 ^ a3;
+        s[i] = a0 ^ t ^ aesXtime_(a0 ^ a1);
+        s[i + 1] = a1 ^ t ^ aesXtime_(a1 ^ a2);
+        s[i + 2] = a2 ^ t ^ aesXtime_(a2 ^ a3);
+        s[i + 3] = a3 ^ t ^ aesXtime_(a3 ^ a0);
+      }
+    }
+    // AddRoundKey
+    const off = r * 16;
+    for (let i = 0; i < 16; i++) s[i] = (s[i] ^ rk[off + i]) & 0xff;
+  }
+  return s;
+}
+
+function gcmMul_(x, y) {
+  const z = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  const v = y.slice();
+  for (let i = 0; i < 16; i++) {
+    const xi = x[i];
+    for (let bit = 7; bit >= 0; bit--) {
+      if ((xi >> bit) & 1) {
+        for (let j = 0; j < 16; j++) z[j] ^= v[j];
+      }
+      const lsb = v[15] & 1;
+      for (let j = 15; j > 0; j--) {
+        v[j] = ((v[j] >> 1) | ((v[j - 1] & 1) << 7)) & 0xff;
+      }
+      v[0] = (v[0] >> 1) & 0xff;
+      if (lsb) v[0] ^= 0xe1;
+    }
+  }
+  return z;
+}
+
+function aes128GcmEncrypt_(key16, nonce12, plaintextBytes) {
+  const rk = aes128ExpandKey_(key16);
+  const H = aes128EncryptBlock_(rk, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  const j0 = nonce12.slice(0, 12).concat([0, 0, 0, 1]);
+  const cipher = new Array(plaintextBytes.length);
+
+  for (let off = 0, ctr = 2; off < plaintextBytes.length; off += 16, ctr++) {
+    const cb = nonce12.slice(0, 12).concat([
+      (ctr >>> 24) & 0xff, (ctr >>> 16) & 0xff, (ctr >>> 8) & 0xff, ctr & 0xff,
+    ]);
+    const ks = aes128EncryptBlock_(rk, cb);
+    const len = Math.min(16, plaintextBytes.length - off);
+    for (let i = 0; i < len; i++) {
+      cipher[off + i] = (plaintextBytes[off + i] ^ ks[i]) & 0xff;
+    }
+  }
+
+  let y = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  for (let off = 0; off < cipher.length; off += 16) {
+    const blk = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    const len = Math.min(16, cipher.length - off);
+    for (let i = 0; i < len; i++) blk[i] = cipher[off + i];
+    for (let i = 0; i < 16; i++) y[i] ^= blk[i];
+    y = gcmMul_(y, H);
+  }
+  const cBits = cipher.length * 8;
+  const cBitsHi = Math.floor(cBits / 0x100000000);
+  const cBitsLo = cBits >>> 0;
+  const lenBlk = [
+    0, 0, 0, 0, 0, 0, 0, 0,
+    (cBitsHi >>> 24) & 0xff, (cBitsHi >>> 16) & 0xff, (cBitsHi >>> 8) & 0xff, cBitsHi & 0xff,
+    (cBitsLo >>> 24) & 0xff, (cBitsLo >>> 16) & 0xff, (cBitsLo >>> 8) & 0xff, cBitsLo & 0xff,
+  ];
+  for (let i = 0; i < 16; i++) y[i] ^= lenBlk[i];
+  y = gcmMul_(y, H);
+
+  const s0 = aes128EncryptBlock_(rk, j0);
+  const tag = new Array(16);
+  for (let i = 0; i < 16; i++) tag[i] = (y[i] ^ s0[i]) & 0xff;
+  return cipher.concat(tag);
+}
+
+function utf8ToUnsignedBytes_(str) {
+  const out = [];
+  const s = String(str || '');
+  for (let i = 0; i < s.length; i++) {
+    let cp = s.charCodeAt(i);
+    if (cp >= 0xd800 && cp <= 0xdbff && i + 1 < s.length) {
+      const next = s.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        cp = 0x10000 + ((cp - 0xd800) << 10) + (next - 0xdc00);
+        i++;
+      }
+    }
+    if (cp < 0x80) {
+      out.push(cp);
+    } else if (cp < 0x800) {
+      out.push(0xc0 | (cp >> 6), 0x80 | (cp & 0x3f));
+    } else if (cp < 0x10000) {
+      out.push(0xe0 | (cp >> 12), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));
+    } else {
+      out.push(
+        0xf0 | (cp >> 18),
+        0x80 | ((cp >> 12) & 0x3f),
+        0x80 | ((cp >> 6) & 0x3f),
+        0x80 | (cp & 0x3f)
+      );
+    }
+  }
+  return out;
+}
+
+function signedToUnsignedBytes_(signedArr) {
+  const out = new Array(signedArr.length);
+  for (let i = 0; i < signedArr.length; i++) out[i] = signedArr[i] & 0xff;
+  return out;
+}
+
+function unsignedToSignedBytes_(unsignedArr) {
+  const out = new Array(unsignedArr.length);
+  for (let i = 0; i < unsignedArr.length; i++) {
+    out[i] = unsignedArr[i] > 127 ? unsignedArr[i] - 256 : unsignedArr[i];
+  }
+  return out;
+}
+
+function bigTo32Unsigned_(v) {
+  const out = new Array(32);
+  let cur = v;
+  for (let i = 31; i >= 0; i--) {
+    out[i] = Number(cur & BI_FF);
+    cur >>= BI_8;
+  }
+  return out;
+}
+
+function isPointOnP256_(x, y) {
+  if (x < BI_0 || x >= P256_P || y < BI_0 || y >= P256_P) return false;
+  const lhs = p256Mod_(y * y, P256_P);
+  const rhs = p256Mod_(x * x * x + P256_A * x + P256_B, P256_P);
+  return lhs === rhs;
+}
+
+function encryptWebPushPayload_(uaPublicB64Url, authSecretB64Url, plaintextUtf8) {
+  const uaPublicBytes = signedToUnsignedBytes_(Utilities.base64DecodeWebSafe(uaPublicB64Url));
+  const authSecretBytes = signedToUnsignedBytes_(Utilities.base64DecodeWebSafe(authSecretB64Url));
+  if (uaPublicBytes.length !== 65 || uaPublicBytes[0] !== 4 || authSecretBytes.length !== 16) {
+    throw new Error('Geçersiz Web Push abonelik anahtarları.');
+  }
+  const uaX = bytesToBig_(uaPublicBytes.slice(1, 33));
+  const uaY = bytesToBig_(uaPublicBytes.slice(33, 65));
+  if (!isPointOnP256_(uaX, uaY)) {
+    throw new Error('Geçersiz P-256 alıcı noktası.');
+  }
+
+  const asPriv = p256Mod_(bytesToBig_(random32Signed_()), P256_N - BI_1) + BI_1;
+  const asPubPt = p256Mul_(asPriv);
+  if (!asPubPt) throw new Error('Geçici sunucu anahtarı üretilemedi.');
+  const asPubBytes = [4].concat(bigTo32Unsigned_(asPubPt[0]), bigTo32Unsigned_(asPubPt[1]));
+
+  const sharedPt = p256Mul_(asPriv, [uaX, uaY]);
+  if (!sharedPt) throw new Error('ECDH ortak anahtar üretilemedi.');
+  const ecdhSecret = bigTo32Unsigned_(sharedPt[0]);
+
+  const salt = signedToUnsignedBytes_(random32Signed_()).slice(0, 16);
+  const prkKey = hmacSha256Bytes_(authSecretBytes, ecdhSecret);
+  const keyInfo = utf8ToUnsignedBytes_('WebPush: info\x00').concat(uaPublicBytes, asPubBytes, [1]);
+  const ikm = hmacSha256Bytes_(prkKey, keyInfo);
+
+  const prk = hmacSha256Bytes_(salt, ikm);
+  const cek = hmacSha256Bytes_(prk, utf8ToUnsignedBytes_('Content-Encoding: aes128gcm\x00').concat([1])).slice(0, 16);
+  const nonce = hmacSha256Bytes_(prk, utf8ToUnsignedBytes_('Content-Encoding: nonce\x00').concat([1])).slice(0, 12);
+
+  const ptBytes = utf8ToUnsignedBytes_(plaintextUtf8);
+  if (ptBytes.length > 3600) {
+    throw new Error('Push yükü RFC 8291 sınırını aşıyor.');
+  }
+  const recordPlaintext = ptBytes.concat([2]);
+  const cipherAndTag = aes128GcmEncrypt_(cek, nonce, recordPlaintext);
+  const header = salt.concat([0, 0, 16, 0, 65], asPubBytes); // rs = 4096, idlen = 65
+  return unsignedToSignedBytes_(header.concat(cipherAndTag));
+}
 
 function p256Mod_(a, m) { const r = a % m; return r >= BI_0 ? r : r + m; }
 

@@ -1,13 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CustomerQuickModal } from '@/components/ui/CustomerQuickModal/CustomerQuickModal';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary/ErrorBoundary';
 import { InboundEmailInboxModal } from '@/components/ui/InboundEmailInboxModal/InboundEmailInboxModal';
 import { InstallAppBanner } from '@/components/ui/InstallAppBanner/InstallAppBanner';
 import { NotificationsDrawer } from '@/components/ui/NotificationsDrawer/NotificationsDrawer';
 import { QuickSearchModal } from '@/components/ui/QuickSearchModal/QuickSearchModal';
+import { TeamChatDrawer } from '@/components/ui/TeamChatDrawer/TeamChatDrawer';
 import { ToastStack } from '@/components/ui/ToastStack/ToastStack';
 import { WhatsNewModal } from '@/components/ui/WhatsNewModal/WhatsNewModal';
 import { getConfiguredApiUrl } from '@/data/apiClient';
+import { triggerHaptic } from '@/domain/haptics';
 import { LoginScreen } from '@/features/auth/LoginScreen';
 import { CalendarView } from '@/features/calendar/CalendarView';
 import { CustomerDetailView } from '@/features/customers/CustomerDetailView';
@@ -18,6 +20,7 @@ import { DashboardView } from '@/features/dashboard/DashboardView';
 import { JournalView } from '@/features/journal/JournalView';
 import { AppShell } from '@/features/layout/AppShell';
 import { AdminSettingsView } from '@/features/settings/AdminSettingsView';
+import { PushControlsContext } from '@/hooks/PushControlsContext';
 import { useAppBackNavigation } from '@/hooks/useAppBackNavigation';
 import { usePwaUpdates } from '@/hooks/usePwaUpdates';
 import { useCrmStore } from '@/store/useCrmStore';
@@ -31,21 +34,69 @@ export function App() {
   const selectedCustomerId = useCrmStore((s) => s.selectedCustomerId);
   const customerViewMode = useCrmStore((s) => s.customerViewMode);
   const customers = useCrmStore((s) => s.customers);
+  const notifications = useCrmStore((s) => s.notifications);
   const newCustomerModalOpen = useCrmStore((s) => s.newCustomerModalOpen);
   const setNewCustomerModalOpen = useCrmStore((s) => s.setNewCustomerModalOpen);
   const openCustomer = useCrmStore((s) => s.openCustomer);
   const expandCustomerToPage = useCrmStore((s) => s.expandCustomerToPage);
   const closeCustomer = useCrmStore((s) => s.closeCustomer);
   const setActiveTab = useCrmStore((s) => s.setActiveTab);
+  const setGeneralChatOpen = useCrmStore((s) => s.setGeneralChatOpen);
   const setQuickSearchOpen = useCrmStore((s) => s.setQuickSearchOpen);
   const setOnlineStatus = useCrmStore((s) => s.setOnlineStatus);
   const flushPendingQueue = useCrmStore((s) => s.flushPendingQueue);
+  const pushToast = useCrmStore((s) => s.pushToast);
   const vapidPublicKey = useCrmStore((s) => s.vapidPublicKey);
   const hydrate = useCrmStore((s) => s.hydrate);
 
   const [excelImportOpen, setExcelImportOpen] = useState(false);
 
-  const pwa = usePwaUpdates(vapidPublicKey);
+  const pwa = usePwaUpdates(vapidPublicKey, user?.id);
+  const swDeliveredNotifIdsRef = useRef<Set<string>>(new Set());
+  const seenNotifIdsRef = useRef<Set<string> | null>(null);
+  const seenNotifUserRef = useRef<string | null>(null);
+
+  const navigateFromDeepLink = useCallback(
+    (rawRoute: string) => {
+      const route = rawRoute.replace(/^#/, '').trim();
+      if (!route || route === '/') return;
+      if (route === '/general-chat') {
+        setGeneralChatOpen(true);
+      } else if (route.startsWith('/customer/')) {
+        const [p, q] = route.split('?');
+        openCustomer(
+          p.replace('/customer/', ''),
+          q?.includes('chat=1'),
+          q?.includes('tab=tasks')
+            ? 'tasks'
+            : q?.includes('tab=emails')
+              ? 'emails'
+              : q?.includes('tab=client_files')
+                ? 'client_files'
+                : q?.includes('tab=our_docs')
+                  ? 'our_docs'
+                  : 'notes',
+        );
+      } else if (route === '/inbound-inbox') {
+        useCrmStore.getState().setInboundInboxOpen(true);
+      } else if (route === '/tasks') {
+        setActiveTab('tasks');
+      } else if (route === '/calendar') {
+        setActiveTab('calendar');
+      }
+    },
+    [openCustomer, setActiveTab, setGeneralChatOpen],
+  );
+
+  const pushControls = useMemo(
+    () => ({
+      pushState: pwa.pushState,
+      isIos: pwa.isIos,
+      onEnablePush: pwa.enablePushNotifications,
+      onSendTestPush: pwa.sendTestPushNotification,
+    }),
+    [pwa.pushState, pwa.isIos, pwa.enablePushNotifications, pwa.sendTestPushNotification],
+  );
 
   useAppBackNavigation({
     enabled: Boolean(user),
@@ -128,36 +179,111 @@ export function App() {
     };
   }, [user, hydrate, flushPendingQueue]);
 
-  // Handle Service Worker deep-link navigation when user taps a phone Push notification
+  // Handle Service Worker deep-link navigation & real-time push sync signals
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return;
     const onSwMsg = (event: MessageEvent) => {
+      if (event.data?.type === 'PUSH_RECEIVED') {
+        const ids = Array.isArray(event.data?.ids) ? (event.data.ids as string[]) : [];
+        for (const id of ids) {
+          swDeliveredNotifIdsRef.current.add(id);
+        }
+        if (useCrmStore.getState().user) {
+          void hydrate(true);
+        }
+        return;
+      }
       const route = event.data?.route as string | undefined;
       if (event.data?.type !== 'NAVIGATE' || !route) return;
-      if (route.startsWith('/customer/')) {
-        const [p, q] = route.split('?');
-        openCustomer(
-          p.replace('/customer/', ''),
-          q?.includes('chat=1'),
-          q?.includes('tab=tasks')
-            ? 'tasks'
-            : q?.includes('tab=emails')
-              ? 'emails'
-              : q?.includes('tab=client_files')
-                ? 'client_files'
-                : 'notes',
-        );
-      } else if (route === '/inbound-inbox') {
-        useCrmStore.getState().setInboundInboxOpen(true);
-      } else if (route === '/tasks') {
-        setActiveTab('tasks');
-      } else if (route === '/calendar') {
-        setActiveTab('calendar');
-      }
+      navigateFromDeepLink(route);
     };
     navigator.serviceWorker.addEventListener('message', onSwMsg);
     return () => navigator.serviceWorker.removeEventListener('message', onSwMsg);
-  }, [openCustomer, setActiveTab]);
+  }, [navigateFromDeepLink, hydrate]);
+
+  // Handle cold-start hash deep links when user taps a locked-screen Push notification
+  useEffect(() => {
+    if (!user || typeof window === 'undefined') return;
+    const rawHash = window.location.hash;
+    if (!rawHash || !rawHash.startsWith('#/')) return;
+    const targetRoute = rawHash.slice(1);
+    navigateFromDeepLink(targetRoute);
+    try {
+      window.history.replaceState(
+        window.history.state,
+        '',
+        `${window.location.pathname}${window.location.search}`,
+      );
+    } catch {
+      // Ignore history restrictions
+    }
+  }, [user, navigateFromDeepLink]);
+
+  // Live foreground & background-tab alert bridge for newly arrived team chat & comment notifications
+  useEffect(() => {
+    if (!user) {
+      seenNotifIdsRef.current = null;
+      seenNotifUserRef.current = null;
+      return;
+    }
+    if (seenNotifUserRef.current !== user.id || seenNotifIdsRef.current === null) {
+      seenNotifUserRef.current = user.id;
+      seenNotifIdsRef.current = new Set(notifications.map((n) => n.id));
+      return;
+    }
+
+    const seen = seenNotifIdsRef.current;
+    const incoming = notifications.filter(
+      (n) =>
+        !n.read &&
+        !seen.has(n.id) &&
+        (n.type === 'chat_message' || n.type === 'item_comment'),
+    );
+    for (const n of notifications) {
+      seen.add(n.id);
+    }
+    if (incoming.length === 0) return;
+
+    const latest = incoming.sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+    const storeNow = useCrmStore.getState();
+    const isViewingSameChat =
+      (latest.linkPath === '/general-chat' && storeNow.generalChatOpen) ||
+      (latest.linkPath.startsWith('/customer/') &&
+        latest.linkPath.includes('chat=1') &&
+        storeNow.chatDrawerOpen &&
+        storeNow.selectedCustomerId ===
+          latest.linkPath.split('?')[0].replace('/customer/', ''));
+
+    if (isViewingSameChat) return;
+
+    triggerHaptic('medium');
+    pushToast('info', `${latest.title}: ${latest.body}`, {
+      actionLabel: latest.type === 'chat_message' ? 'Sohbeti Aç' : 'Aç',
+      onAction: () => navigateFromDeepLink(latest.linkPath),
+      durationMs: 6500,
+    });
+
+    if (
+      typeof document !== 'undefined' &&
+      document.visibilityState === 'hidden' &&
+      typeof Notification !== 'undefined' &&
+      Notification.permission === 'granted' &&
+      !swDeliveredNotifIdsRef.current.has(latest.id) &&
+      'serviceWorker' in navigator
+    ) {
+      void navigator.serviceWorker.ready
+        .then((reg) =>
+          reg.showNotification(latest.title, {
+            body: latest.body,
+            icon: 'icon-192.png',
+            badge: 'icon-192.png',
+            tag: latest.id,
+            data: { route: latest.linkPath },
+          }),
+        )
+        .catch(() => undefined);
+    }
+  }, [user, notifications, pushToast, navigateFromDeepLink]);
 
   if (!initialized || (loading && !user)) {
     return (
@@ -196,53 +322,57 @@ export function App() {
 
   return (
     <ErrorBoundary>
-      {installBanner}
-      <WhatsNewModal
-        release={pwa.whatsNewRelease}
-        updateReady={pwa.updateReady}
-        onDismiss={pwa.dismissWhatsNew}
-        onDismissBanner={pwa.dismissUpdateBanner}
-        onApplyUpdate={() => void pwa.applyUpdateNow()}
-      />
+      <PushControlsContext.Provider value={pushControls}>
+        {installBanner}
+        <WhatsNewModal
+          release={pwa.whatsNewRelease}
+          updateReady={pwa.updateReady}
+          onDismiss={pwa.dismissWhatsNew}
+          onDismissBanner={pwa.dismissUpdateBanner}
+          onApplyUpdate={() => void pwa.applyUpdateNow()}
+        />
 
-      <AppShell>
-        {activeCustomer && customerViewMode === 'page' ? (
-          <CustomerDetailView customer={activeCustomer} mode="page" />
-        ) : activeTab === 'dashboard' ? (
-          <DashboardView onOpenExcelImport={() => setExcelImportOpen(true)} />
-        ) : activeTab === 'customers' ? (
-          <CustomersListView onOpenExcelImport={() => setExcelImportOpen(true)} />
-        ) : activeTab === 'tasks' ? (
-          <CalendarView initialSection="tasks" />
-        ) : activeTab === 'calendar' ? (
-          <CalendarView initialSection="calendar" />
-        ) : activeTab === 'journal' ? (
-          <JournalView />
-        ) : (
-          <AdminSettingsView
-            pushState={pwa.pushState}
-            canInstallPwa={Boolean(pwa.installPrompt)}
-            onEnablePush={pwa.enablePushNotifications}
-            onInstallPwa={pwa.triggerInstallPrompt}
-          />
-        )}
-      </AppShell>
+        <AppShell>
+          {activeCustomer && customerViewMode === 'page' ? (
+            <CustomerDetailView customer={activeCustomer} mode="page" />
+          ) : activeTab === 'dashboard' ? (
+            <DashboardView onOpenExcelImport={() => setExcelImportOpen(true)} />
+          ) : activeTab === 'customers' ? (
+            <CustomersListView onOpenExcelImport={() => setExcelImportOpen(true)} />
+          ) : activeTab === 'tasks' ? (
+            <CalendarView initialSection="tasks" />
+          ) : activeTab === 'calendar' ? (
+            <CalendarView initialSection="calendar" />
+          ) : activeTab === 'journal' ? (
+            <JournalView />
+          ) : (
+            <AdminSettingsView
+              pushState={pwa.pushState}
+              canInstallPwa={Boolean(pwa.installPrompt)}
+              onEnablePush={pwa.enablePushNotifications}
+              onSendTestPush={pwa.sendTestPushNotification}
+              onInstallPwa={pwa.triggerInstallPrompt}
+            />
+          )}
+        </AppShell>
 
-      <CustomerQuickModal
-        customer={activeCustomer}
-        open={Boolean(activeCustomer && customerViewMode === 'modal')}
-        onClose={closeCustomer}
-        onExpandToPage={expandCustomerToPage}
-      />
-      <NewCustomerModal
-        open={newCustomerModalOpen}
-        onClose={() => setNewCustomerModalOpen(false)}
-      />
-      <ExcelImportModal open={excelImportOpen} onClose={() => setExcelImportOpen(false)} />
-      <InboundEmailInboxModal />
-      <QuickSearchModal />
-      <NotificationsDrawer />
-      <ToastStack />
+        <CustomerQuickModal
+          customer={activeCustomer}
+          open={Boolean(activeCustomer && customerViewMode === 'modal')}
+          onClose={closeCustomer}
+          onExpandToPage={expandCustomerToPage}
+        />
+        <NewCustomerModal
+          open={newCustomerModalOpen}
+          onClose={() => setNewCustomerModalOpen(false)}
+        />
+        <ExcelImportModal open={excelImportOpen} onClose={() => setExcelImportOpen(false)} />
+        <InboundEmailInboxModal />
+        <QuickSearchModal />
+        <TeamChatDrawer />
+        <NotificationsDrawer />
+        <ToastStack />
+      </PushControlsContext.Provider>
     </ErrorBoundary>
   );
 }

@@ -41,6 +41,7 @@ interface AdminSettingsViewProps {
   pushState: 'unsupported' | 'default' | 'granted' | 'denied';
   canInstallPwa: boolean;
   onEnablePush: () => Promise<{ ok: boolean; message: string }>;
+  onSendTestPush: () => Promise<{ ok: boolean; message: string }>;
   onInstallPwa: () => Promise<boolean>;
 }
 
@@ -71,6 +72,7 @@ export function AdminSettingsView({
   pushState,
   canInstallPwa,
   onEnablePush,
+  onSendTestPush,
   onInstallPwa,
 }: AdminSettingsViewProps) {
   const user = useCrmStore((s) => s.user);
@@ -93,6 +95,7 @@ export function AdminSettingsView({
   const [newFullName, setNewFullName] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newPhone, setNewPhone] = useState('');
+  const [testingPush, setTestingPush] = useState(false);
   const [newRole, setNewRole] = useState<UserRole>('SALES');
   const [newCanViewCosts, setNewCanViewCosts] = useState(false);
   const [userFormErr, setUserFormErr] = useState('');
@@ -391,6 +394,16 @@ export function AdminSettingsView({
   const handlePushClick = async () => {
     const res = await onEnablePush();
     pushToast(res.ok ? 'success' : 'error', res.message);
+  };
+
+  const handleTestPushClick = async () => {
+    setTestingPush(true);
+    try {
+      const res = await onSendTestPush();
+      pushToast(res.ok ? 'success' : 'error', res.message);
+    } finally {
+      setTestingPush(false);
+    }
   };
 
   return (
@@ -929,12 +942,36 @@ export function AdminSettingsView({
       {/* Mobile PWA Install & Lock-Screen Push Notifications */}
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
-          <div className="flex items-center gap-2">
-            <Smartphone className="h-5 w-5 text-[#F39211]" />
-            <h2 className="text-sm font-bold text-zinc-900 dark:text-white">
-              Telefon Kurulumu &amp; Push Bildirimleri
-            </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Smartphone className="h-5 w-5 text-[#F39211]" />
+              <h2 className="text-sm font-bold text-zinc-900 dark:text-white">
+                Telefon Kurulumu &amp; Push Bildirimleri
+              </h2>
+            </div>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                pushState === 'granted'
+                  ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950/70 dark:text-emerald-200'
+                  : pushState === 'denied'
+                    ? 'bg-rose-100 text-rose-900 dark:bg-rose-950/70 dark:text-rose-200'
+                    : 'bg-amber-100 text-amber-950 dark:bg-amber-950/70 dark:text-amber-200'
+              }`}
+            >
+              {pushState === 'granted'
+                ? 'Aktif'
+                : pushState === 'denied'
+                  ? 'Engelli'
+                  : pushState === 'unsupported'
+                    ? 'Desteklenmiyor'
+                    : 'Kapalı'}
+            </span>
           </div>
+
+          <p className="text-xs text-zinc-600 dark:text-zinc-400">
+            Genel Ekip Sohbeti, müşteri kartı sohbetleri ve belge/not yorumlarında mesajı yazan hariç
+            tüm aktif ekibin telefonuna anında kilit ekranı bildirimi düşer.
+          </p>
 
           <div className="flex flex-wrap gap-2">
             <button
@@ -944,6 +981,17 @@ export function AdminSettingsView({
             >
               <BellRing className="h-4 w-4" />
               {pushState === 'granted' ? 'Bildirimler Aktif (Yenile)' : 'Telefon Bildirimlerini Aç'}
+            </button>
+
+            <button
+              type="button"
+              disabled={testingPush}
+              onClick={() => void handleTestPushClick()}
+              aria-label="Bu cihaza test bildirimi gönder"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs font-bold text-zinc-800 hover:bg-zinc-50 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            >
+              <BellRing className="h-4 w-4 text-[#F39211]" />
+              {testingPush ? 'Gönderiliyor...' : 'Test Bildirimi Gönder'}
             </button>
 
             {canInstallPwa && (

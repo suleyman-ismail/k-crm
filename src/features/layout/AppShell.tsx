@@ -6,6 +6,7 @@ import {
   CloudOff,
   CloudUpload,
   LayoutDashboard,
+  MessageSquare,
   Moon,
   Plus,
   RefreshCw,
@@ -15,6 +16,8 @@ import {
   Users,
 } from 'lucide-react';
 import { TeamPhonePromptBanner } from '@/components/ui/TeamPhonePromptBanner/TeamPhonePromptBanner';
+import { GENERAL_CHAT_ID } from '@/domain/constants';
+import { getUnreadCustomerChatCount } from '@/domain/permissions';
 import { useMobileKeyboardOpen } from '@/hooks/useMobileKeyboardOpen';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { useCrmStore, type ActiveTab } from '@/store/useCrmStore';
@@ -49,6 +52,8 @@ export function AppShell({ children }: AppShellProps) {
   const activeTab = useCrmStore((s) => s.activeTab);
   const setActiveTab = useCrmStore((s) => s.setActiveTab);
   const setNewCustomerModalOpen = useCrmStore((s) => s.setNewCustomerModalOpen);
+  const setGeneralChatOpen = useCrmStore((s) => s.setGeneralChatOpen);
+  const generalChatOpen = useCrmStore((s) => s.generalChatOpen);
   const setNotificationsDrawerOpen = useCrmStore((s) => s.setNotificationsDrawerOpen);
   const setQuickSearchOpen = useCrmStore((s) => s.setQuickSearchOpen);
   const darkMode = useCrmStore((s) => s.darkMode);
@@ -59,10 +64,12 @@ export function AppShell({ children }: AppShellProps) {
   const hydrate = useCrmStore((s) => s.hydrate);
   const flushPendingQueue = useCrmStore((s) => s.flushPendingQueue);
   const user = useCrmStore((s) => s.user);
+  const customerMessages = useCrmStore((s) => s.customerMessages);
   const notifications = useCrmStore((s) => s.notifications);
   const tasks = useCrmStore((s) => s.tasks);
 
   const unreadNotifs = notifications.filter((n) => !n.read).length;
+  const unreadGeneralChat = getUnreadCustomerChatCount(customerMessages, GENERAL_CHAT_ID, user?.id);
   const myOpenTasks = tasks.filter((t) => !t.completed && t.assignedTo === user?.id).length;
   const keyboardOpen = useMobileKeyboardOpen();
   const pullRefresh = usePullToRefresh({
@@ -112,7 +119,7 @@ export function AppShell({ children }: AppShellProps) {
                   type="button"
                   onClick={() => setActiveTab(item.id)}
                   aria-label={`Masaüstü menü: ${item.label}`}
-                  className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition ${
+                  className={`inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-semibold transition ${
                     isActive
                       ? 'bg-[#F39211] text-[#1D1D1D]'
                       : 'text-zinc-300 hover:bg-zinc-800 hover:text-white'
@@ -136,7 +143,7 @@ export function AppShell({ children }: AppShellProps) {
               type="button"
               onClick={() => setNewCustomerModalOpen(true)}
               aria-label="Masaüstü yeni müşteri ekle"
-              className="ms-2 inline-flex items-center gap-1.5 rounded-xl border border-[#F39211] px-3.5 py-2 text-sm font-semibold text-[#F39211] transition hover:bg-[#F39211] hover:text-[#1D1D1D]"
+              className="ms-1.5 inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#F39211] px-3 py-2 text-sm font-semibold text-[#F39211] transition hover:bg-[#F39211] hover:text-[#1D1D1D]"
             >
               <Plus className="h-4 w-4 stroke-[2.5]" />
               Yeni Müşteri
@@ -209,6 +216,25 @@ export function AppShell({ children }: AppShellProps) {
               className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-300 hover:bg-zinc-800 hover:text-white sm:h-9 sm:w-9"
             >
               {darkMode ? <Sun className="h-4 w-4 text-[#F39211]" /> : <Moon className="h-4 w-4" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setGeneralChatOpen(true)}
+              aria-label={`Genel Ekip Sohbeti (${unreadGeneralChat} okunmamış)`}
+              title="Genel Ekip Sohbeti"
+              className={`relative flex h-8 w-8 items-center justify-center rounded-lg transition sm:h-9 sm:w-9 ${
+                generalChatOpen
+                  ? 'bg-[#F39211] text-[#1D1D1D]'
+                  : 'text-zinc-300 hover:bg-zinc-800 hover:text-white'
+              }`}
+            >
+              <MessageSquare className="h-4 w-4" />
+              {unreadGeneralChat > 0 && (
+                <span className="absolute end-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#F39211] px-1 text-[10px] font-extrabold text-[#1D1D1D] sm:end-1 sm:top-1">
+                  {unreadGeneralChat > 9 ? '9+' : unreadGeneralChat}
+                </span>
+              )}
             </button>
 
             <button

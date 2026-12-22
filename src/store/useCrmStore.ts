@@ -85,6 +85,7 @@ interface CrmStoreState {
   customerViewMode: 'modal' | 'page';
   selectedCustomerTab: CustomerDetailTab;
   chatDrawerOpen: boolean;
+  generalChatOpen: boolean;
   newCustomerModalOpen: boolean;
   notificationsDrawerOpen: boolean;
   quickSearchOpen: boolean;
@@ -131,6 +132,7 @@ interface CrmStoreState {
   expandCustomerToPage: () => void;
   closeCustomer: () => void;
   setChatDrawerOpen: (open: boolean) => void;
+  setGeneralChatOpen: (open: boolean) => void;
   setNewCustomerModalOpen: (open: boolean) => void;
   setNotificationsDrawerOpen: (open: boolean) => void;
   setQuickSearchOpen: (open: boolean) => void;
@@ -626,6 +628,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
     customerViewMode: 'modal',
     selectedCustomerTab: 'notes',
     chatDrawerOpen: false,
+    generalChatOpen: false,
     newCustomerModalOpen: false,
     notificationsDrawerOpen: false,
     quickSearchOpen: false,
@@ -702,6 +705,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
         customerViewMode: 'modal',
         selectedCustomerTab: 'notes',
         chatDrawerOpen: false,
+        generalChatOpen: false,
       }),
 
     openCustomer: (customerId, openChat = false, initialTab = 'notes', viewMode = 'modal') =>
@@ -711,6 +715,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
         customerViewMode: viewMode,
         selectedCustomerTab: initialTab,
         chatDrawerOpen: openChat,
+        generalChatOpen: false,
         notificationsDrawerOpen: false,
         quickSearchOpen: false,
       })),
@@ -730,6 +735,13 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
         chatDrawerOpen: false,
       }),
     setChatDrawerOpen: (open) => set({ chatDrawerOpen: open }),
+    setGeneralChatOpen: (open) =>
+      set((s) => ({
+        generalChatOpen: open,
+        chatDrawerOpen: open ? false : s.chatDrawerOpen,
+        notificationsDrawerOpen: open ? false : s.notificationsDrawerOpen,
+        quickSearchOpen: open ? false : s.quickSearchOpen,
+      })),
     setNewCustomerModalOpen: (open) => set({ newCustomerModalOpen: open }),
     setNotificationsDrawerOpen: (open) => set({ notificationsDrawerOpen: open }),
     setQuickSearchOpen: (open) => set({ quickSearchOpen: open }),
@@ -1077,6 +1089,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
         selectedCustomerId: null,
         customerViewMode: 'modal',
         chatDrawerOpen: false,
+        generalChatOpen: false,
         quickSearchOpen: false,
         inboundInboxOpen: false,
         activeTab: 'dashboard',

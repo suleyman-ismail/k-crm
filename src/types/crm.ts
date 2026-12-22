@@ -298,6 +298,14 @@ export interface BackupStatus {
   autoSchedule: string;
 }
 
+export interface TestPushResult {
+  subscriptionCount: number;
+  sentCount: number;
+  failedCount: number;
+  encryptedCount: number;
+  statuses: number[];
+}
+
 export interface ChangelogRelease {
   version: string;
   releasedAt: string;

@@ -25,12 +25,13 @@ import type {
   SendCustomerEmailInput,
   SendCustomerEmailResult,
   SyncMetadata,
+  TestPushResult,
   UserProfile,
   UserRole,
   WorkspaceItem,
 } from '@/types/crm';
 import { canSeeCalendarEvent, canViewCosts } from '@/domain/permissions';
-import { getStageDef } from '@/domain/constants';
+import { GENERAL_CHAT_ID, getStageDef } from '@/domain/constants';
 import {
   base64ToArrayBuffer,
   clearAllLocalFileBlobs,
@@ -202,6 +203,17 @@ export function setStoredToken(token: string): void {
   }
 }
 
+export function syncSwAuthMeta(): void {
+  const apiUrl = getConfiguredApiUrl();
+  const token = getStoredToken();
+  if (apiUrl) {
+    void writeSwMeta('apiUrl', apiUrl);
+  }
+  if (token) {
+    void writeSwMeta('sessionToken', token);
+  }
+}
+
 export function isLocalFirstRunRequired(): boolean {
   if (getConfiguredApiUrl()) return false;
   return readLocalDb().users.length === 0;
@@ -351,6 +363,13 @@ export const crmApi = {
   async logout(): Promise<void> {
     if (getConfiguredApiUrl() && getStoredToken()) {
       try {
+        if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+          const reg = await navigator.serviceWorker.getRegistration().catch(() => undefined);
+          const sub = await reg?.pushManager?.getSubscription().catch(() => null);
+          if (sub?.endpoint) {
+            await postGas('removePushSubscription', { endpoint: sub.endpoint }).catch(() => undefined);
+          }
+        }
         await postGas('logout', {});
       } catch {
         // Always clear local session even on network failure
@@ -382,6 +401,7 @@ export const crmApi = {
   },
 
   async bootstrap(syncMeta?: SyncMetadata | null): Promise<DeltaBootstrapResponse> {
+    syncSwAuthMeta();
     if (getConfiguredApiUrl()) {
       return postGas<DeltaBootstrapResponse>(
         'bootstrap',
@@ -992,11 +1012,21 @@ export const crmApi = {
       createdAt: new Date().toISOString(),
     };
     db.itemComments.push(comment);
+    const customer = db.customers.find((c) => c.id === customerId);
+    const item = db.workspaceItems.find((w) => w.id === itemId);
+    const tabQuery =
+      item?.bucket === 'client_file'
+        ? '?tab=client_files'
+        : item?.bucket === 'our_doc'
+          ? '?tab=our_docs'
+          : '?tab=notes';
+    const titlePrefix = customer ? `${customer.companyName} — ` : '';
+    const itemHint = item?.title ? ` (${item.title.slice(0, 32)})` : '';
     pushLocalNotif(db, actor.id, null, {
       type: 'item_comment',
-      title: 'Belge / Not Baloncuğu',
-      body: `${actor.fullName}: ${comment.body.slice(0, 90)}`,
-      linkPath: `/customer/${customerId}`,
+      title: `${titlePrefix}Belge / Not Yorumu`,
+      body: `${actor.fullName}${itemHint}: ${comment.body.slice(0, 100)}`,
+      linkPath: `/customer/${customerId}${tabQuery}`,
     });
     writeLocalDb(db);
     return comment;
@@ -1110,12 +1140,15 @@ export const crmApi = {
       createdAt: new Date().toISOString(),
     };
     db.customerMessages.push(msg);
-    const customer = db.customers.find((c) => c.id === customerId);
+    const isGeneral = customerId === GENERAL_CHAT_ID;
+    const customer = isGeneral ? undefined : db.customers.find((c) => c.id === customerId);
     pushLocalNotif(db, actor.id, null, {
       type: 'chat_message',
-      title: `${customer?.companyName ?? 'Müşteri'} — Ekip Mesajı`,
-      body: `${actor.fullName}: ${msg.body.slice(0, 90)}`,
-      linkPath: `/customer/${customerId}?chat=1`,
+      title: isGeneral
+        ? 'Genel Ekip Sohbeti'
+        : `${customer?.companyName ?? 'Müşteri'} — Ekip Mesajı`,
+      body: `${actor.fullName}: ${msg.body.slice(0, 120)}`,
+      linkPath: isGeneral ? '/general-chat' : `/customer/${customerId}?chat=1`,
     });
     writeLocalDb(db);
     return msg;
@@ -1430,6 +1463,38 @@ export const crmApi = {
     if (getConfiguredApiUrl()) {
       await postGas('savePushSubscription', sub);
     }
+  },
+
+  async removePushSubscription(endpoint?: string): Promise<void> {
+    if (getConfiguredApiUrl()) {
+      await postGas('removePushSubscription', { endpoint: endpoint ?? '' });
+    }
+  },
+
+  async sendTestPush(): Promise<TestPushResult> {
+    if (getConfiguredApiUrl()) {
+      return postGas<TestPushResult>('sendTestPush', {});
+    }
+    const db = readLocalDb();
+    const actor = getLocalActor(db);
+    db.notifications.push({
+      id: uid('ntf'),
+      recipientUserId: actor.id,
+      type: 'system',
+      title: 'K CRM Test Bildirimi',
+      body: 'Telefon bildirimleri aktif! Ekip mesajları anında bu ekrana düşecek.',
+      linkPath: '/general-chat',
+      read: false,
+      createdAt: new Date().toISOString(),
+    });
+    writeLocalDb(db);
+    return {
+      subscriptionCount: 1,
+      sentCount: 1,
+      failedCount: 0,
+      encryptedCount: 0,
+      statuses: [201],
+    };
   },
 
   async triggerBackupNow(): Promise<BackupStatus> {

@@ -11,6 +11,7 @@ import {
   SmilePlus,
   X,
 } from 'lucide-react';
+import { PushPermissionStrip } from '@/components/ui/PushPermissionStrip/PushPermissionStrip';
 import { lockBodyScroll } from '@/domain/bodyScrollLock';
 import { QUICK_CHAT_REACTIONS, TEAM_CHAT_EMOJIS } from '@/domain/constants';
 import { canWrite, getUnreadCustomerChatCount } from '@/domain/permissions';
@@ -229,6 +230,8 @@ export function CustomerChatWidget({ customer, inModal = false }: CustomerChatWi
                 <X className="h-5 w-5" />
               </button>
             </div>
+
+            <PushPermissionStrip compact />
 
             {/* Pinned Messages Sticky Header Bar */}
             {latestPinned && (

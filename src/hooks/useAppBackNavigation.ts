@@ -165,6 +165,13 @@ export function useAppBackNavigation(options: UseAppBackNavigationOptions): void
         return;
       }
 
+      if (store.generalChatOpen) {
+        lastRootBackAtRef.current = 0;
+        store.setGeneralChatOpen(false);
+        rearmGuard();
+        return;
+      }
+
       if (store.chatDrawerOpen) {
         lastRootBackAtRef.current = 0;
         store.setChatDrawerOpen(false);

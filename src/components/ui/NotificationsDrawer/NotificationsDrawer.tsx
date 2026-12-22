@@ -1,11 +1,14 @@
 import { useEffect } from 'react';
 import { Bell, Calendar, CheckCheck, CheckSquare, FileText, MessageSquare, UserPlus, X } from 'lucide-react';
+import { PushPermissionStrip } from '@/components/ui/PushPermissionStrip/PushPermissionStrip';
 import { lockBodyScroll } from '@/domain/bodyScrollLock';
 import { useCrmStore } from '@/store/useCrmStore';
 
 export function NotificationsDrawer() {
   const open = useCrmStore((s) => s.notificationsDrawerOpen);
   const setOpen = useCrmStore((s) => s.setNotificationsDrawerOpen);
+  const setGeneralChatOpen = useCrmStore((s) => s.setGeneralChatOpen);
+  const setInboundInboxOpen = useCrmStore((s) => s.setInboundInboxOpen);
   const notifications = useCrmStore((s) => s.notifications);
   const markRead = useCrmStore((s) => s.markNotificationsRead);
   const openCustomer = useCrmStore((s) => s.openCustomer);
@@ -34,10 +37,27 @@ export function NotificationsDrawer() {
 
   const handleOpenLink = async (id: string, linkPath: string) => {
     await markRead([id]);
+    if (linkPath === '/general-chat') {
+      setGeneralChatOpen(true);
+      return;
+    }
+    if (linkPath === '/inbound-inbox') {
+      setInboundInboxOpen(true);
+      setOpen(false);
+      return;
+    }
     if (linkPath.startsWith('/customer/')) {
       const [pathPart, query] = linkPath.split('?');
       const cid = pathPart.replace('/customer/', '');
-      const initialTab = query?.includes('tab=tasks') ? 'tasks' : 'notes';
+      const initialTab = query?.includes('tab=tasks')
+        ? 'tasks'
+        : query?.includes('tab=emails')
+          ? 'emails'
+          : query?.includes('tab=client_files')
+            ? 'client_files'
+            : query?.includes('tab=our_docs')
+              ? 'our_docs'
+              : 'notes';
       openCustomer(cid, query?.includes('chat=1'), initialTab);
       return;
     }
@@ -95,6 +115,8 @@ export function NotificationsDrawer() {
             </button>
           </div>
         </div>
+
+        <PushPermissionStrip />
 
         <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-y-contain p-3 pb-safe">
           {sorted.length === 0 ? (
