@@ -1,9 +1,10 @@
 {
-  "version": "1.3.23",
+  "version": "1.3.25",
   "releasedAt": "2026-12-22",
-  "title": "K CRM v1.3.23 — Satır İçi E-posta Notları & Doğru Bildirim Yönlendirmesi",
+  "title": "K CRM v1.3.25 — Sadece @Etiketlenen Kişiye Bildirim",
   "highlights": [
-    "E-postalara bırakılan ekip içi notlar (ör. Teklif maili, İlk gelen mail) artık kapalı mail satırında başlığın hemen yanında küçük etiket olarak görünür",
-    "E-posta notu bildirimleri arka uçta E-posta Notu başlığıyla oluşturulur ve tıklandığında doğrudan E-postalar sekmesini açar"
+    "Genel ve müşteri sohbetlerinde @isim etiketi kullanıldığında mesaj sohbette kalır ama bildirim yalnızca etiketlenen ekip üyelerine gider",
+    "Yazarken seçilen @isim rozetleri vurgulanır ve bildirimin kimlere gideceği tek satırda gösterilir",
+    "Sınır kontrollü etiket eşleştirme sayesinde benzer kullanıcı adları yanlışlıkla etiketlenmez"
   ]
 }
