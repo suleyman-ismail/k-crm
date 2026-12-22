@@ -1,11 +1,10 @@
-// K CRM (Kadnar Group) Service Worker v1.3.14
-// Cache-first for immutable Vite hashed assets + network-first HTML navigation (offline fallback) + SWR icons/manifest + payloadless VAPID Web Push receiver
-const CACHE_NAME = 'k-crm-v1.3.14';
+// K CRM (Kadnar Group) Service Worker v1.3.16
+// Cache-first for immutable Vite hashed assets + network-first (no-cache) HTML navigation (offline fallback) + SWR icons/manifest + payloadless VAPID Web Push receiver
+const CACHE_NAME = 'k-crm-v1.3.16';
 const CORE_SHELL = [
   './',
   'index.html',
   'manifest.webmanifest',
-  'version.json',
   'icon-180.png',
   'icon-192.png',
   'icon-512.png',
@@ -16,15 +15,26 @@ const CORE_SHELL = [
 ];
 
 self.addEventListener('install', (event) => {
+  self.skipWaiting();
   event.waitUntil(
     caches
       .open(CACHE_NAME)
       .then((cache) =>
-        cache.addAll(CORE_SHELL.map((url) => new Request(url, { cache: 'reload' }))),
+        Promise.allSettled(
+          CORE_SHELL.map((asset) =>
+            fetch(new Request(asset, { cache: 'reload', credentials: 'same-origin' })).then(
+              (res) => {
+                if (res && res.ok) {
+                  return cache.put(asset, res);
+                }
+                return undefined;
+              },
+            ),
+          ),
+        ),
       )
       .catch(() => undefined),
   );
-  self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
@@ -73,19 +83,25 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Keep HTML navigation and version.json network-first so new deploys never load stale HTML referencing deleted chunks
+  // Always fetch version.json directly from network (never cached) so version checks stay accurate
+  if (url.pathname.endsWith('/version.json')) {
+    event.respondWith(fetch(url.href, { cache: 'no-store', credentials: 'same-origin' }));
+    return;
+  }
+
+  // Keep HTML navigation network-first with HTTP revalidation (no-cache) so GitHub Pages max-age=600 never serves stale HTML
   const isHtmlNav =
     event.request.mode === 'navigate' ||
     url.pathname.endsWith('/') ||
     url.pathname.endsWith('/index.html');
 
-  if (isHtmlNav || url.pathname.endsWith('/version.json')) {
+  if (isHtmlNav) {
     event.respondWith(
-      fetch(event.request)
+      fetch(url.href, { cache: 'no-cache', credentials: 'same-origin' })
         .then((response) => {
           if (response && response.ok) {
             const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+            caches.open(CACHE_NAME).then((cache) => cache.put('index.html', clone));
           }
           return response;
         })
@@ -94,27 +110,29 @@ self.addEventListener('fetch', (event) => {
             .open(CACHE_NAME)
             .then((cache) =>
               cache
-                .match(event.request, { ignoreSearch: true })
-                .then((hit) => hit || (isHtmlNav ? cache.match('index.html') : undefined)),
+                .match('index.html')
+                .then((hit) => hit || cache.match(event.request, { ignoreSearch: true })),
             ),
         ),
     );
     return;
   }
 
-  // Stale-while-revalidate for icons, logos & manifest
+  // Cache-first for versioned static icons, logos & manifest (CACHE_NAME rotates on every release; avoids concurrent cache.put stream race while <img> decodes)
   event.respondWith(
     caches.open(CACHE_NAME).then((cache) =>
-      cache.match(event.request, { ignoreSearch: true }).then((cached) => {
-        const networkPromise = fetch(event.request)
-          .then((response) => {
+      cache.match(url.href, { ignoreSearch: true }).then((cached) => {
+        if (cached) {
+          return cached;
+        }
+        return fetch(new Request(url.href, { cache: 'reload', credentials: 'same-origin' })).then(
+          (response) => {
             if (response && response.ok) {
-              cache.put(event.request, response.clone());
+              cache.put(url.href, response.clone());
             }
             return response;
-          })
-          .catch(() => cached);
-        return cached || networkPromise;
+          },
+        );
       }),
     ),
   );
