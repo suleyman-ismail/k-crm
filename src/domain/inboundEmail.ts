@@ -108,6 +108,74 @@ export function guessCountryFromEmail(fromEmail: string): string {
   return TLD_COUNTRY_MAP[tld] ?? 'Belirtilmedi';
 }
 
+export type InboundEmailCategory = 'customer' | 'supplier';
+
+const SUPPLIER_PATTERNS: RegExp[] = [
+  /\b(we are|i am|we're|i'm)\b.{0,50}\b(manufacturer|supplier|factory|exporter|producer|wholesaler|freelance|independent engineer|agency)\b/i,
+  /\b(chinese|china|foshan|guangdong|zhejiang|ningbo|shanghai|yiwu|shenzhen|qingdao|suzhou)\b.{0,50}\b(manufacturer|supplier|factory|mill|extrusion|producer)\b/i,
+  /\b(supporting your production|supply your|custom extrusions|our factory|factory direct|direct from factory|oem\/odm|work samples|remote cad support|cad drafting|seo services|link building|guest post|web design services|lead generation services|digital marketing agency)\b/i,
+  /\b(fiber çimento levha tedarikçi|tedarikçisi|üreticiyiz|üretimimizden|ürünlerimizi.*sunmak|hizmetlerimizi.*sunmak|bilgilerinize sunmak isteriz|satış sürecini yürüttüğümüz|satılık.*fabrika|fabrika.*satılık|komisyon karşılığı|komisyonlu temsilcilik|iş birliği teklifi|işbirliği teklifi|b2b tedarik)\b/i,
+  /\b(we can supply|we produce|we manufacture|specialis(ing|ed) in|specializ(ing|ed) in|competitive factory prices|ex-factory price list|become your supplier|potential supplier|raw material supplier)\b/i,
+  /\b(unsubscribe|opt[- ]?out|marketing newsletter|promotional offer)\b/i,
+];
+
+const CUSTOMER_PATTERNS: RegExp[] = [
+  /\b(rfq|request for quotation|request for quote|export inquiry|price inquiry|quote request|need a quote|please send.{0,20}(quote|quotation|fob|cif|ddp|price)|looking to buy|want to purchase|order inquiry|container load|project inquiry|please quote|send us your price|price list for our project|house kits?)\b/i,
+  /\b(teklif (istiyoruz|istiyorum|talebi|verebilir misiniz|gönderebilir misiniz)|fiyat teklifi|fiyat listesi istiyorum|satın almak istiyoruz|sipariş vermek|proje talebi|konteyner fiyatı|ev fiyatı|metrekare fiyatı)\b/i,
+  /\b(preisanfrage|angebot anfordern|wir suchen|wir benötigen)\b/i,
+  /\b(запитване|оферта за|търсим|нуждаем се|запрос цены|коммерческое предложение)\b/i,
+];
+
+/**
+ * Classifies an inbound candidate email as likely 'supplier' (vendor/factory/pitch/freelance)
+ * or 'customer' (buyer/RFQ/project inquiry). Fails safe to 'customer' so real leads are never hidden.
+ */
+export function classifyInboundEmail(
+  item: Pick<InboundEmailItem, 'fromName' | 'fromEmail' | 'subject' | 'snippet'>,
+): InboundEmailCategory {
+  const haystack = [item.fromName, item.fromEmail, item.subject, item.snippet]
+    .filter(Boolean)
+    .join('\n');
+
+  let supplierScore = 0;
+  for (const re of SUPPLIER_PATTERNS) {
+    if (re.test(haystack)) supplierScore += 2;
+  }
+
+  let customerScore = 0;
+  for (const re of CUSTOMER_PATTERNS) {
+    if (re.test(haystack)) customerScore += 2;
+  }
+
+  // Mild secondary cue for "for Kadnar's ... systems" style cold outreach pitches
+  if (/\bfor kadnar'?s?\b/i.test(item.subject || '') && customerScore === 0) {
+    supplierScore += 1;
+  }
+
+  if (supplierScore >= 2 && supplierScore > customerScore) {
+    return 'supplier';
+  }
+  return 'customer';
+}
+
 export function countPendingInboundEmails(items: InboundEmailItem[]): number {
-  return items.filter((item) => item.status === 'pending').length;
+  return items.filter(
+    (item) =>
+      item.status === 'pending' &&
+      !item.isSpam &&
+      classifyInboundEmail(item) === 'customer',
+  ).length;
+}
+
+export function countSupplierInboundEmails(items: InboundEmailItem[]): number {
+  return items.filter(
+    (item) =>
+      item.status === 'pending' &&
+      !item.isSpam &&
+      classifyInboundEmail(item) === 'supplier',
+  ).length;
+}
+
+export function countSpamInboundEmails(items: InboundEmailItem[]): number {
+  return items.filter((item) => item.status === 'pending' && Boolean(item.isSpam)).length;
 }

@@ -3,6 +3,7 @@ import {
   Archive,
   ArrowUpRight,
   CheckCircle2,
+  Factory,
   Inbox,
   Link2,
   Loader2,
@@ -16,7 +17,11 @@ import {
 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal/Modal';
 import { PRODUCT_GROUP_LABELS } from '@/domain/constants';
-import { guessCompanyFromEmail, guessCountryFromEmail } from '@/domain/inboundEmail';
+import {
+  classifyInboundEmail,
+  guessCompanyFromEmail,
+  guessCountryFromEmail,
+} from '@/domain/inboundEmail';
 import { canWrite } from '@/domain/permissions';
 import { formatFileSize } from '@/domain/pricing';
 import {
@@ -26,7 +31,7 @@ import {
 import { useCrmStore } from '@/store/useCrmStore';
 import type { InboundEmailItem, ProductGroup } from '@/types/crm';
 
-type InboxSection = 'pending' | 'spam' | 'history';
+type InboxSection = 'pending' | 'supplier' | 'spam' | 'history';
 
 function matchesCustomerLinkQuery(
   c: {
@@ -90,7 +95,25 @@ export function InboundEmailInboxModal() {
   const pendingItems = useMemo(
     () =>
       [...inboundEmails]
-        .filter((item) => item.status === 'pending' && !item.isSpam)
+        .filter(
+          (item) =>
+            item.status === 'pending' &&
+            !item.isSpam &&
+            classifyInboundEmail(item) === 'customer',
+        )
+        .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt)),
+    [inboundEmails],
+  );
+
+  const supplierItems = useMemo(
+    () =>
+      [...inboundEmails]
+        .filter(
+          (item) =>
+            item.status === 'pending' &&
+            !item.isSpam &&
+            classifyInboundEmail(item) === 'supplier',
+        )
         .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt)),
     [inboundEmails],
   );
@@ -314,6 +337,25 @@ export function InboundEmailInboxModal() {
 
             <button
               type="button"
+              onClick={() => setSection('supplier')}
+              aria-pressed={section === 'supplier'}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                section === 'supplier'
+                  ? 'bg-[#1D1D1D] text-white dark:bg-[#F39211] dark:text-[#1D1D1D]'
+                  : 'text-zinc-700 hover:bg-zinc-200/70 dark:text-zinc-300 dark:hover:bg-zinc-800'
+              }`}
+            >
+              <Factory className="h-3.5 w-3.5" />
+              <span>Tedarikçi</span>
+              {supplierItems.length > 0 && (
+                <span className="rounded-full bg-amber-100 px-1.5 py-0.2 text-[10px] font-extrabold text-amber-900 dark:bg-amber-950/70 dark:text-amber-200">
+                  {supplierItems.length}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={() => setSection('spam')}
               aria-pressed={section === 'spam'}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
@@ -360,10 +402,15 @@ export function InboundEmailInboxModal() {
           )}
         </div>
 
-        {/* Pending & Spam Candidates Section */}
-        {(section === 'pending' || section === 'spam') && (
+        {/* Pending, Supplier & Spam Candidates Section */}
+        {(section === 'pending' || section === 'supplier' || section === 'spam') && (
           <div className="space-y-3">
-            {(section === 'spam' ? spamItems : pendingItems).length === 0 ? (
+            {(section === 'spam'
+              ? spamItems
+              : section === 'supplier'
+                ? supplierItems
+                : pendingItems
+            ).length === 0 ? (
               <div className="rounded-2xl border border-dashed border-zinc-300 bg-zinc-50/70 p-6 text-center dark:border-zinc-800 dark:bg-zinc-900/50">
                 {section === 'spam' ? (
                   <>
@@ -375,6 +422,17 @@ export function InboundEmailInboxModal() {
                       Kayıtlı müşterilerden Spam&apos;a düşen cevaplar doğrudan o müşterinin kartındaki{' '}
                       <strong>E-postalar</strong> sekmesine <strong>Spam</strong> rozetiyle düşer;
                       yeni adresler burada ayrı tutulur.
+                    </p>
+                  </>
+                ) : section === 'supplier' ? (
+                  <>
+                    <Factory className="mx-auto h-8 w-8 text-zinc-400" />
+                    <p className="mt-2 text-sm font-bold text-zinc-800 dark:text-zinc-100">
+                      Otomatik ayrılan tedarikçi e-postası yok
+                    </p>
+                    <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
+                      Üretici, tedarikçi, satış sunumu ve hizmet teklifi içeren e-postalar burada
+                      ayrı toplanır; dilerseniz yine tek tıkla müşteri yapabilirsiniz.
                     </p>
                   </>
                 ) : (
@@ -393,7 +451,13 @@ export function InboundEmailInboxModal() {
                 )}
               </div>
             ) : (
-              (section === 'spam' ? spamItems : pendingItems).map((item) => {
+              (section === 'spam'
+                ? spamItems
+                : section === 'supplier'
+                  ? supplierItems
+                  : pendingItems
+              ).map((item) => {
+                const isSupplier = classifyInboundEmail(item) === 'supplier';
                 const isExpanded = expandedBodyId === item.id;
                 const isApproving = activeAction?.id === item.id && activeAction.mode === 'approve';
                 const isLinking = activeAction?.id === item.id && activeAction.mode === 'link';
@@ -415,6 +479,12 @@ export function InboundEmailInboxModal() {
                             <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-800 dark:bg-rose-950/70 dark:text-rose-200">
                               <ShieldAlert className="h-3 w-3" aria-hidden="true" />
                               Spam
+                            </span>
+                          )}
+                          {isSupplier && (
+                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900 dark:bg-amber-950/70 dark:text-amber-200">
+                              <Factory className="h-3 w-3" aria-hidden="true" />
+                              Tedarikçi
                             </span>
                           )}
                           <span>{item.subject || '(Konusuz E-posta)'}</span>

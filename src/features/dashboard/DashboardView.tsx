@@ -38,7 +38,10 @@ import {
   isWonStage,
 } from '@/domain/stages';
 import { findStaleQuoteCustomers, STALE_QUOTE_DAYS } from '@/domain/staleQuotes';
-import { countPendingInboundEmails } from '@/domain/inboundEmail';
+import {
+  classifyInboundEmail,
+  countPendingInboundEmails,
+} from '@/domain/inboundEmail';
 import { buildWhatsAppUrl, calculatePricingSummary, formatMoney } from '@/domain/pricing';
 import { canViewCosts, canWrite } from '@/domain/permissions';
 import { useCrmStore } from '@/store/useCrmStore';
@@ -210,7 +213,12 @@ export function DashboardView({ onOpenExcelImport }: DashboardViewProps) {
   const pendingInboundPreview = useMemo(
     () =>
       [...inboundEmails]
-        .filter((item) => item.status === 'pending')
+        .filter(
+          (item) =>
+            item.status === 'pending' &&
+            !item.isSpam &&
+            classifyInboundEmail(item) === 'customer',
+        )
         .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))
         .slice(0, 4),
     [inboundEmails],

@@ -309,4 +309,43 @@ describe('InboundEmailInboxModal', () => {
       expect(markEmailNotSpam).toHaveBeenCalledWith('candidate', 'inb_spam_1');
     });
   });
+
+  it('separates supplier emails into the Tedarikçi tab with badge while keeping actions available', () => {
+    useCrmStore.setState({
+      inboundEmails: [
+        ...useCrmStore.getState().inboundEmails,
+        {
+          id: 'inb_sup_1',
+          gmailMessageId: 'gm_sup_1',
+          threadId: 'th_sup_1',
+          fromName: 'Luna Zhao | Unionalum',
+          fromEmail: 'luna@unionalum.com',
+          toEmail: 'export@kadnargroup.com',
+          subject: '6063-T6 aluminium profiles for Kadnar’s pergola systems',
+          snippet: 'A Chinese manufacturer specialising in custom extrusions and supporting your production.',
+          attachments: [],
+          status: 'pending',
+          matchedCustomerId: '',
+          receivedAt: '2026-12-22T06:30:00.000Z',
+          processedAt: '2026-12-22T06:30:05.000Z',
+        },
+      ],
+    });
+
+    render(<InboundEmailInboxModal />);
+
+    // Supplier pitch is NOT in Onay Bekleyenler
+    expect(
+      screen.queryByText('6063-T6 aluminium profiles for Kadnar’s pergola systems'),
+    ).not.toBeInTheDocument();
+
+    // Switch to Tedarikçi tab
+    fireEvent.click(screen.getByRole('button', { name: /Tedarikçi/i }));
+    expect(
+      screen.getByText('6063-T6 aluminium profiles for Kadnar’s pergola systems'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByLabelText('luna@unionalum.com adresini yeni müşteri olarak ekle'),
+    ).toBeInTheDocument();
+  });
 });

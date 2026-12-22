@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { crmApi, setConfiguredApiUrl } from '@/data/apiClient';
 import {
+  classifyInboundEmail,
   countPendingInboundEmails,
+  countSpamInboundEmails,
+  countSupplierInboundEmails,
   guessCompanyFromEmail,
   guessCountryFromEmail,
 } from '@/domain/inboundEmail';
@@ -28,6 +31,87 @@ describe('inboundEmail domain helpers & local persistence', () => {
     expect(guessCountryFromEmail('office@build.bg')).toBe('Bulgaristan');
     expect(guessCountryFromEmail('sales@company.co.uk')).toBe('Birleşik Krallık');
     expect(guessCountryFromEmail('buyer@gmail.com')).toBe('Belirtilmedi');
+  });
+
+  it('classifies customer RFQs vs supplier/pitch emails and excludes spam & supplier from main pending count', () => {
+    const base = {
+      toEmail: 'info@kadnargroup.com',
+      attachments: [],
+      status: 'pending' as const,
+      matchedCustomerId: '',
+      receivedAt: '2026-12-22T10:00:00.000Z',
+      processedAt: '2026-12-22T10:00:00.000Z',
+    };
+    const buyer: InboundEmailItem = {
+      ...base,
+      id: 'inb_buyer',
+      gmailMessageId: 'mb1',
+      threadId: 'tb1',
+      fromName: 'Boris',
+      fromEmail: 'transkyboris@gmail.com',
+      subject: 'Export inquiry: light-steel prefab house kits 70-100 m2 for Israel',
+      snippet: 'Please send FOB price list and quote for 10 units.',
+    };
+    const supplierCn: InboundEmailItem = {
+      ...base,
+      id: 'inb_sup_1',
+      gmailMessageId: 'ms1',
+      threadId: 'ts1',
+      fromName: 'Luna Zhao',
+      fromEmail: 'luna@unionalum.com',
+      subject: '6063-T6 aluminium profiles for Kadnar’s pergola systems',
+      snippet: 'I am Luna from Union Aluminum, a Chinese manufacturer specialising in custom extrusions.',
+    };
+    const supplierTr: InboundEmailItem = {
+      ...base,
+      id: 'inb_sup_2',
+      gmailMessageId: 'ms2',
+      threadId: 'ts2',
+      fromName: 'FortiBoard',
+      fromEmail: 'sales@fbord.com',
+      subject: 'Foshan fiber cement boards',
+      snippet: 'Guangdong Foshan fiber çimento levha tedarikçisi FortiBoard olarak yazıyoruz.',
+    };
+    const cadFreelancer: InboundEmailItem = {
+      ...base,
+      id: 'inb_sup_3',
+      gmailMessageId: 'ms3',
+      threadId: 'ts3',
+      fromName: 'Muhammed Adel',
+      fromEmail: 'm.adelabuzaid@gmail.com',
+      subject: 'Remote CAD support for industrial equipment — work samples',
+      snippet: 'I am an independent mechanical engineer offering remote CAD support.',
+    };
+    const spamBuyer: InboundEmailItem = {
+      ...base,
+      id: 'inb_spam',
+      gmailMessageId: 'msp1',
+      threadId: 'tsp1',
+      fromName: 'Lead',
+      fromEmail: 'lead@example.com',
+      subject: 'RFQ container',
+      snippet: 'Need quote',
+      isSpam: true,
+    };
+
+    expect(classifyInboundEmail(buyer)).toBe('customer');
+    expect(classifyInboundEmail(supplierCn)).toBe('supplier');
+    expect(classifyInboundEmail(supplierTr)).toBe('supplier');
+    expect(classifyInboundEmail(cadFreelancer)).toBe('supplier');
+    // Ambiguous short mail fails safe to 'customer'
+    expect(
+      classifyInboundEmail({
+        fromName: 'John',
+        fromEmail: 'john@example.com',
+        subject: 'Hello',
+        snippet: 'Can we talk tomorrow?',
+      }),
+    ).toBe('customer');
+
+    const all = [buyer, supplierCn, supplierTr, cadFreelancer, spamBuyer];
+    expect(countPendingInboundEmails(all)).toBe(1);
+    expect(countSupplierInboundEmails(all)).toBe(3);
+    expect(countSpamInboundEmails(all)).toBe(1);
   });
 
   it('counts only pending inbound emails', () => {

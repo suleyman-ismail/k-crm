@@ -12,7 +12,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.3.27';
+export const APP_VERSION = '1.3.28';
 export const GENERAL_CHAT_ID = '__team_general__';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
@@ -266,6 +266,16 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.3.28',
+    releasedAt: '2026-12-22',
+    title: 'K CRM v1.3.28 — Otomatik Müşteri / Tedarikçi E-posta Ayrımı',
+    highlights: [
+      'Gelen e-postalarda üretici, tedarikçi, satış sunumu ve hizmet teklifi mesajları otomatik ayırt edilir',
+      'Tedarikçi mailleri ana Onay Bekleyenler listesini karıştırmadan ayrı Tedarikçi sekmesinde toplanır (dilerseniz yine müşteri yapabilirsiniz)',
+      'Pano ve üst menüdeki Onay Bekleyenler sayacı artık yalnızca Spam ve Tedarikçi dışındaki müşteri taleplerini gösterir',
+    ],
+  },
   {
     version: '1.3.27',
     releasedAt: '2026-12-22',
