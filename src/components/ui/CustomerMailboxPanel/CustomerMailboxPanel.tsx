@@ -307,16 +307,11 @@ export function CustomerMailboxPanel({
           Seçili filtre veya aramayla eşleşen e-posta bulunamadı.
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-xs divide-y divide-zinc-200/80 dark:border-zinc-800 dark:bg-zinc-900 dark:divide-zinc-800">
           {visibleEmails.map((email) => {
             const isInbound = email.direction === 'inbound';
-            const isLatestInThread = email.sequenceNumber === sequenced.length;
             const bodyText = (email.bodyText || '').trim();
-            const isLongBody = bodyText.length > 420 || bodyText.split('\n').length > 7;
-            const defaultOpen = isLatestInThread || !isLongBody;
-            const isOpen = expandedMap[email.id] ?? defaultOpen;
-            const displayBody =
-              !isOpen && isLongBody ? `${bodyText.slice(0, 380).trimEnd()}…` : bodyText;
+            const isOpen = Boolean(expandedMap[email.id]);
             const sentByName = email.sentByUserId ? usersById.get(email.sentByUserId) : undefined;
             const attachments = email.attachments ?? [];
 
@@ -324,183 +319,217 @@ export function CustomerMailboxPanel({
               <article
                 key={email.id}
                 data-testid={`customer-email-card-${email.sequenceNumber}`}
-                className={`rounded-2xl border border-s-4 bg-white p-4 shadow-xs transition dark:bg-zinc-900 ${
+                className={`border-s-4 transition ${
                   isInbound
-                    ? 'border-zinc-200 border-s-sky-500 dark:border-zinc-800 dark:border-s-sky-400'
-                    : 'border-zinc-200 border-s-[#F39211] dark:border-zinc-800 dark:border-s-[#F39211]'
-                }`}
+                    ? 'border-s-sky-500 dark:border-s-sky-400'
+                    : 'border-s-[#F39211] dark:border-s-[#F39211]'
+                } ${isOpen ? 'bg-zinc-50/40 dark:bg-zinc-950/30' : ''}`}
               >
-                {/* Top Row: #Sequence + Direction + Exact Timestamp + Reply */}
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span
-                      aria-label={`Sıra numarası ${email.sequenceNumber}`}
-                      className="inline-flex items-center rounded-lg bg-[#1D1D1D] px-2 py-0.5 text-xs font-extrabold text-[#F39211] dark:bg-zinc-800"
-                    >
-                      #{email.sequenceNumber}
-                    </span>
+                {/* Compact single-line header row (tap/click to expand full email) */}
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  aria-label={`#${email.sequenceNumber} ${email.subject || '(Konusuz E-posta)'}`}
+                  onClick={() => toggleExpanded(email.id, isOpen)}
+                  className="flex w-full items-center gap-2 px-3 py-2.5 text-start transition hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-[#F39211] sm:gap-2.5 sm:px-4 dark:hover:bg-zinc-800/60"
+                >
+                  <span
+                    aria-label={`Sıra numarası ${email.sequenceNumber}`}
+                    className="inline-flex shrink-0 items-center rounded-md bg-[#1D1D1D] px-1.5 py-0.5 text-[11px] font-extrabold text-[#F39211] dark:bg-zinc-800"
+                  >
+                    #{email.sequenceNumber}
+                  </span>
 
+                  <span
+                    title={isInbound ? 'Müşteriden Gelen' : 'Bizden Gönderilen'}
+                    className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md ${
+                      isInbound
+                        ? 'bg-sky-100 text-sky-800 dark:bg-sky-950/80 dark:text-sky-200'
+                        : 'bg-amber-100 text-amber-900 dark:bg-amber-950/80 dark:text-amber-200'
+                    }`}
+                  >
                     {isInbound ? (
-                      <span className="inline-flex items-center gap-1 rounded-lg bg-sky-100 px-2.5 py-0.5 text-[11px] font-extrabold text-sky-900 dark:bg-sky-950/80 dark:text-sky-200">
-                        <ArrowDownLeft className="h-3.5 w-3.5" />
-                        <span>Müşteriden Gelen</span>
-                      </span>
+                      <ArrowDownLeft className="h-3 w-3" />
                     ) : (
-                      <span className="inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-950 dark:bg-amber-950/80 dark:text-amber-200">
-                        <ArrowUpRight className="h-3.5 w-3.5" />
-                        <span>
-                          Bizden Gönderilen
-                          {email.source === 'gmail_sync' ? ' (Gmail)' : ''}
-                        </span>
-                      </span>
+                      <ArrowUpRight className="h-3 w-3" />
                     )}
+                  </span>
 
-                    <time
-                      dateTime={email.occurredAt}
-                      className="rounded-lg bg-zinc-100 px-2 py-0.5 text-[11px] font-bold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
-                    >
-                      {formatEmailDateTime(email.occurredAt)}
-                    </time>
-
-                    {sentByName && !isInbound && (
-                      <span className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
-                        · {sentByName}
-                      </span>
-                    )}
-                  </div>
-
-                  {writable && onReply && (
-                    <button
-                      type="button"
-                      onClick={() => onReply(email)}
-                      aria-label={`#${email.sequenceNumber} numaralı e-postayı yanıtla`}
-                      className="inline-flex items-center gap-1 rounded-xl border border-zinc-300 bg-white px-2.5 py-1 text-xs font-bold text-zinc-800 transition hover:border-[#F39211] hover:bg-orange-50/60 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
-                    >
-                      <Reply className="h-3.5 w-3.5 text-[#F39211]" />
-                      <span>Yanıtla</span>
-                    </button>
-                  )}
-                </div>
-
-                {/* Subject & Addresses */}
-                <div className="mt-2.5 min-w-0 space-y-1">
-                  <h3 className="break-words text-sm font-extrabold text-zinc-900 dark:text-white">
+                  <span className="min-w-0 flex-1 truncate text-xs font-bold text-zinc-900 sm:text-[13px] dark:text-white">
                     {email.subject || '(Konusuz E-posta)'}
-                  </h3>
-                  <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-[11px] text-zinc-600 dark:text-zinc-400">
-                    <span className="min-w-0 break-all">
-                      <strong className="font-semibold text-zinc-700 dark:text-zinc-300">
-                        Kimden:
-                      </strong>{' '}
-                      {email.fromName && email.fromEmail
-                        ? `${email.fromName} <${email.fromEmail}>`
-                        : email.fromEmail || email.fromName || '—'}
+                  </span>
+
+                  {attachments.length > 0 && (
+                    <span
+                      title={`${attachments.length} ek dosya`}
+                      className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-800 dark:bg-sky-950/60 dark:text-sky-200"
+                    >
+                      <Paperclip className="h-3 w-3" />
+                      <span>{attachments.length}</span>
                     </span>
-                    {email.toEmail && (
-                      <span className="min-w-0 break-all">
-                        <strong className="font-semibold text-zinc-700 dark:text-zinc-300">
-                          Kime:
-                        </strong>{' '}
-                        {email.toEmail}
-                      </span>
-                    )}
-                    {email.ccEmail && (
-                      <span className="min-w-0 break-all">
-                        <strong className="font-semibold text-zinc-700 dark:text-zinc-300">
-                          CC:
-                        </strong>{' '}
-                        {email.ccEmail}
-                      </span>
-                    )}
-                  </div>
-                </div>
+                  )}
 
-                {/* Body */}
-                {bodyText && (
-                  <div className="mt-3 rounded-xl border border-zinc-100 bg-zinc-50/80 p-3 text-xs leading-relaxed text-zinc-800 dark:border-zinc-800/80 dark:bg-zinc-950/60 dark:text-zinc-200">
-                    <p className="whitespace-pre-wrap break-words">{displayBody}</p>
-                    {isLongBody && (
-                      <button
-                        type="button"
-                        aria-expanded={isOpen}
-                        onClick={() => toggleExpanded(email.id, isOpen)}
-                        className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-[#D97706] hover:underline dark:text-[#F39211]"
-                      >
-                        {isOpen ? (
-                          <>
-                            <ChevronUp className="h-3.5 w-3.5" />
-                            <span>Metni Daralt</span>
-                          </>
+                  <time
+                    dateTime={email.occurredAt}
+                    className="hidden shrink-0 whitespace-nowrap text-[11px] font-medium text-zinc-500 sm:inline dark:text-zinc-400"
+                  >
+                    {formatEmailDateTime(email.occurredAt)}
+                  </time>
+
+                  <span className="shrink-0 text-zinc-400 dark:text-zinc-500">
+                    {isOpen ? (
+                      <ChevronUp className="h-4 w-4" />
+                    ) : (
+                      <ChevronDown className="h-4 w-4" />
+                    )}
+                  </span>
+                </button>
+
+                {/* Full Email Details (visible only when expanded) */}
+                {isOpen && (
+                  <div className="space-y-3 border-t border-zinc-200/75 px-3 pt-3 pb-3.5 sm:px-4 dark:border-zinc-800">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {isInbound ? (
+                          <span className="inline-flex items-center gap-1 rounded-lg bg-sky-100 px-2 py-0.5 text-[11px] font-extrabold text-sky-900 dark:bg-sky-950/80 dark:text-sky-200">
+                            <ArrowDownLeft className="h-3 w-3" />
+                            <span>Müşteriden Gelen</span>
+                          </span>
                         ) : (
-                          <>
-                            <ChevronDown className="h-3.5 w-3.5" />
-                            <span>Tamamını Göster</span>
-                          </>
-                        )}
-                      </button>
-                    )}
-                  </div>
-                )}
-
-                {/* Attachments */}
-                {attachments.length > 0 && (
-                  <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                    {attachments.map((att, idx) => {
-                      const linkedItem = resolveLinkedWorkspaceItem(att, email.direction);
-                      const driveUrl = att.driveUrl || linkedItem?.driveUrl || '';
-                      const targetTab: Extract<CustomerDetailTab, 'client_files' | 'our_docs'> =
-                        linkedItem?.bucket === 'our_doc' || email.direction === 'outbound'
-                          ? 'our_docs'
-                          : 'client_files';
-
-                      return (
-                        <div
-                          key={`${email.id}-att-${idx}`}
-                          className={`inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-xl border px-2.5 py-1 text-[11px] font-semibold ${
-                            att.skipped
-                              ? 'border-zinc-200 bg-zinc-100 text-zinc-500 dark:border-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-400'
-                              : 'border-sky-200 bg-sky-50/70 text-sky-950 dark:border-sky-900/70 dark:bg-sky-950/40 dark:text-sky-200'
-                          }`}
-                        >
-                          <Paperclip className="h-3 w-3 shrink-0" />
-                          <span className="max-w-[200px] truncate">{att.fileName}</span>
-                          {att.fileSize > 0 && (
-                            <span className="text-[10px] opacity-75">
-                              ({formatFileSize(att.fileSize)})
+                          <span className="inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2 py-0.5 text-[11px] font-extrabold text-amber-950 dark:bg-amber-950/80 dark:text-amber-200">
+                            <ArrowUpRight className="h-3 w-3" />
+                            <span>
+                              Bizden Gönderilen
+                              {email.source === 'gmail_sync' ? ' (Gmail)' : ''}
                             </span>
-                          )}
-                          {att.skipped ? (
-                            <span className="text-[10px] italic">(Atlandı)</span>
-                          ) : (
-                            <>
-                              {linkedItem && onOpenFilesTab && (
-                                <button
-                                  type="button"
-                                  onClick={() => onOpenFilesTab(targetTab)}
-                                  aria-label={`${att.fileName} dosyasını müşteri dosyalarında görüntüle`}
-                                  className="inline-flex items-center gap-0.5 rounded bg-white/80 px-1.5 py-0.5 text-[10px] font-bold text-zinc-800 hover:text-[#D97706] dark:bg-zinc-900 dark:text-zinc-200"
-                                >
-                                  <FolderOpen className="h-3 w-3" />
-                                  <span>Dosyalarda Aç</span>
-                                </button>
+                          </span>
+                        )}
+
+                        <time
+                          dateTime={email.occurredAt}
+                          className="rounded-lg bg-zinc-100 px-2 py-0.5 text-[11px] font-bold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+                        >
+                          {formatEmailDateTime(email.occurredAt)}
+                        </time>
+
+                        {sentByName && !isInbound && (
+                          <span className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+                            · {sentByName}
+                          </span>
+                        )}
+                      </div>
+
+                      {writable && onReply && (
+                        <button
+                          type="button"
+                          onClick={() => onReply(email)}
+                          aria-label={`#${email.sequenceNumber} numaralı e-postayı yanıtla`}
+                          className="inline-flex items-center gap-1 rounded-xl border border-zinc-300 bg-white px-2.5 py-1 text-xs font-bold text-zinc-800 transition hover:border-[#F39211] hover:bg-orange-50/60 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                        >
+                          <Reply className="h-3.5 w-3.5 text-[#F39211]" />
+                          <span>Yanıtla</span>
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="min-w-0 space-y-1">
+                      <h3 className="break-words text-sm font-extrabold text-zinc-900 dark:text-white">
+                        {email.subject || '(Konusuz E-posta)'}
+                      </h3>
+                      <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-[11px] text-zinc-600 dark:text-zinc-400">
+                        <span className="min-w-0 break-all">
+                          <strong className="font-semibold text-zinc-700 dark:text-zinc-300">
+                            Kimden:
+                          </strong>{' '}
+                          {email.fromName && email.fromEmail
+                            ? `${email.fromName} <${email.fromEmail}>`
+                            : email.fromEmail || email.fromName || '—'}
+                        </span>
+                        {email.toEmail && (
+                          <span className="min-w-0 break-all">
+                            <strong className="font-semibold text-zinc-700 dark:text-zinc-300">
+                              Kime:
+                            </strong>{' '}
+                            {email.toEmail}
+                          </span>
+                        )}
+                        {email.ccEmail && (
+                          <span className="min-w-0 break-all">
+                            <strong className="font-semibold text-zinc-700 dark:text-zinc-300">
+                              CC:
+                            </strong>{' '}
+                            {email.ccEmail}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {bodyText && (
+                      <div className="rounded-xl border border-zinc-200/80 bg-white p-3 text-xs leading-relaxed text-zinc-800 dark:border-zinc-800 dark:bg-zinc-950/60 dark:text-zinc-200">
+                        <p className="whitespace-pre-wrap break-words">{bodyText}</p>
+                      </div>
+                    )}
+
+                    {attachments.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {attachments.map((att, idx) => {
+                          const linkedItem = resolveLinkedWorkspaceItem(att, email.direction);
+                          const driveUrl = att.driveUrl || linkedItem?.driveUrl || '';
+                          const targetTab: Extract<CustomerDetailTab, 'client_files' | 'our_docs'> =
+                            linkedItem?.bucket === 'our_doc' || email.direction === 'outbound'
+                              ? 'our_docs'
+                              : 'client_files';
+
+                          return (
+                            <div
+                              key={`${email.id}-att-${idx}`}
+                              className={`inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-xl border px-2.5 py-1 text-[11px] font-semibold ${
+                                att.skipped
+                                  ? 'border-zinc-200 bg-zinc-100 text-zinc-500 dark:border-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-400'
+                                  : 'border-sky-200 bg-sky-50/70 text-sky-950 dark:border-sky-900/70 dark:bg-sky-950/40 dark:text-sky-200'
+                              }`}
+                            >
+                              <Paperclip className="h-3 w-3 shrink-0" />
+                              <span className="max-w-[200px] truncate">{att.fileName}</span>
+                              {att.fileSize > 0 && (
+                                <span className="text-[10px] opacity-75">
+                                  ({formatFileSize(att.fileSize)})
+                                </span>
                               )}
-                              {driveUrl && (
-                                <a
-                                  href={driveUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  aria-label={`${att.fileName} dosyasını Google Drive üzerinde aç`}
-                                  className="inline-flex items-center gap-0.5 rounded bg-white/80 px-1.5 py-0.5 text-[10px] font-bold text-zinc-800 hover:text-[#D97706] dark:bg-zinc-900 dark:text-zinc-200"
-                                >
-                                  <ExternalLink className="h-3 w-3" />
-                                  <span>Drive</span>
-                                </a>
+                              {att.skipped ? (
+                                <span className="text-[10px] italic">(Atlandı)</span>
+                              ) : (
+                                <>
+                                  {linkedItem && onOpenFilesTab && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onOpenFilesTab(targetTab)}
+                                      aria-label={`${att.fileName} dosyasını müşteri dosyalarında görüntüle`}
+                                      className="inline-flex items-center gap-0.5 rounded bg-white/80 px-1.5 py-0.5 text-[10px] font-bold text-zinc-800 hover:text-[#D97706] dark:bg-zinc-900 dark:text-zinc-200"
+                                    >
+                                      <FolderOpen className="h-3 w-3" />
+                                      <span>Dosyalarda Aç</span>
+                                    </button>
+                                  )}
+                                  {driveUrl && (
+                                    <a
+                                      href={driveUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      aria-label={`${att.fileName} dosyasını Google Drive üzerinde aç`}
+                                      className="inline-flex items-center gap-0.5 rounded bg-white/80 px-1.5 py-0.5 text-[10px] font-bold text-zinc-800 hover:text-[#D97706] dark:bg-zinc-900 dark:text-zinc-200"
+                                    >
+                                      <ExternalLink className="h-3 w-3" />
+                                      <span>Drive</span>
+                                    </a>
+                                  )}
+                                </>
                               )}
-                            </>
-                          )}
-                        </div>
-                      );
-                    })}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 )}
               </article>

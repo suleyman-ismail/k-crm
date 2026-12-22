@@ -12,7 +12,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.3.19';
+export const APP_VERSION = '1.3.20';
 export const GENERAL_CHAT_ID = '__team_general__';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
@@ -266,6 +266,15 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.3.20',
+    releasedAt: '2026-12-22',
+    title: 'K CRM v1.3.20 — Kompakt E-posta Satırları',
+    highlights: [
+      'Müşteri profillerindeki E-postalar sekmesinde tüm iletiler artık küçük, tek satırlık başlık listesi halinde açılır (#no, yön oku, başlık, ek sayısı ve tarih)',
+      'Herhangi bir e-posta satırına dokunulduğunda mailin tüm içeriği, adresleri, ekleri ve Yanıtla düğmesi hemen altında açılır',
+    ],
+  },
   {
     version: '1.3.19',
     releasedAt: '2026-12-22',

@@ -217,11 +217,19 @@ describe('CustomerMailboxPanel', () => {
       />,
     );
 
+    // Emails start collapsed (compact title rows only)
+    expect(screen.queryByText('Dear Miroslav, please find our initial offer attached.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Thank you, can we revise the roof slope to 25 degrees?')).not.toBeInTheDocument();
+
     // Filter to Outbound only -> only #2 remains, still numbered #2!
     fireEvent.click(screen.getByRole('button', { name: /Gönderilen \(1\)/i }));
     const outCards = screen.getAllByTestId(/customer-email-card-/);
     expect(outCards).toHaveLength(1);
     expect(outCards[0]).toHaveAttribute('data-testid', 'customer-email-card-2');
+
+    // Expand #2 by clicking its title row to reveal body, attachments & Reply
+    fireEvent.click(screen.getByRole('button', { name: '#2 Re: Plovdiv Steel Hangar Inquiry' }));
+    expect(screen.getByText('Dear Miroslav, please find our initial offer attached.')).toBeInTheDocument();
 
     // Open linked outbound attachment in Teklif Belgeleri
     fireEvent.click(
@@ -229,8 +237,9 @@ describe('CustomerMailboxPanel', () => {
     );
     expect(onOpenFilesTab).toHaveBeenCalledWith('our_docs');
 
-    // Switch back to All and click Reply on #3
+    // Switch back to All, expand #3, and click Reply on #3
     fireEvent.click(screen.getByRole('button', { name: /Tümü \(3\)/i }));
+    fireEvent.click(screen.getByRole('button', { name: '#3 Re: Plovdiv Steel Hangar Inquiry' }));
     fireEvent.click(screen.getByLabelText('#3 numaralı e-postayı yanıtla'));
     expect(onReply).toHaveBeenCalledTimes(1);
     expect(onReply.mock.calls[0][0].sequenceNumber).toBe(3);
