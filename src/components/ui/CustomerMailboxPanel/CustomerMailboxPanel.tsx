@@ -353,7 +353,12 @@ export function CustomerMailboxPanel({
             const isOpen = Boolean(expandedMap[email.id]);
             const sentByName = email.sentByUserId ? usersById.get(email.sentByUserId) : undefined;
             const attachments = email.attachments ?? [];
-            const commentsCount = (emailCommentsMap.get(email.id) ?? []).length;
+            const emailComments = (emailCommentsMap.get(email.id) ?? []).slice().sort((a, b) =>
+              a.createdAt.localeCompare(b.createdAt),
+            );
+            const commentsCount = emailComments.length;
+            const visibleNoteChips = emailComments.slice(0, 2);
+            const extraNotesCount = Math.max(0, commentsCount - visibleNoteChips.length);
             const panelId = `email-panel-${email.id}`;
 
             return (
@@ -398,14 +403,42 @@ export function CustomerMailboxPanel({
                     </span>
                   </span>
 
-                  <span className="min-w-0 flex-1 truncate text-xs font-bold text-zinc-900 sm:text-[13px] dark:text-white">
-                    {email.subject || '(Konusuz E-posta)'}
-                  </span>
+                  <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
+                    <span className="min-w-0 truncate text-xs font-bold text-zinc-900 sm:text-[13px] dark:text-white">
+                      {email.subject || '(Konusuz E-posta)'}
+                    </span>
+                    {visibleNoteChips.length > 0 && (
+                      <span
+                        data-testid={`email-note-chips-${email.sequenceNumber}`}
+                        className="flex shrink-0 items-center gap-1"
+                      >
+                        {visibleNoteChips.map((note, noteIdx) => (
+                          <span
+                            key={note.id}
+                            title={note.body}
+                            className={`max-w-[96px] truncate rounded-md border border-amber-300/80 bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-900 sm:max-w-[150px] dark:border-amber-700/70 dark:bg-amber-950/60 dark:text-amber-200 ${
+                              noteIdx > 0 ? 'hidden sm:inline-block' : 'inline-block'
+                            }`}
+                          >
+                            {note.body}
+                          </span>
+                        ))}
+                        {extraNotesCount > 0 && (
+                          <span
+                            title={`${commentsCount} ekip notu`}
+                            className="hidden shrink-0 rounded-md bg-[#1D1D1D] px-1.5 py-0.5 text-[10px] font-bold text-[#F39211] sm:inline-flex"
+                          >
+                            +{extraNotesCount}
+                          </span>
+                        )}
+                      </span>
+                    )}
+                  </div>
 
                   {commentsCount > 0 && (
                     <span
-                      title={`${commentsCount} ekip yorumu`}
-                      className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-[#1D1D1D] px-1.5 py-0.5 text-[10px] font-bold text-[#F39211]"
+                      title={`${commentsCount} ekip notu`}
+                      className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-[#1D1D1D] px-1.5 py-0.5 text-[10px] font-bold text-[#F39211] sm:hidden"
                     >
                       <MessageSquarePlus className="h-3 w-3" aria-hidden="true" />
                       <span>{commentsCount}</span>
@@ -614,7 +647,10 @@ export function CustomerMailboxPanel({
       {/* Email Comment Bubble Modal (Ekip içi gizli yorum baloncukları — müşteriye gitmez) */}
       <Modal
         open={Boolean(activeBubbleEmail)}
-        onClose={() => setBubbleEmailId(null)}
+        onClose={() => {
+          setBubbleEmailId(null);
+          setCommentText('');
+        }}
         title={
           activeBubbleEmail
             ? `Yorum Baloncukları — #${activeBubbleEmail.sequenceNumber} ${activeBubbleEmail.subject || '(Konusuz E-posta)'}`

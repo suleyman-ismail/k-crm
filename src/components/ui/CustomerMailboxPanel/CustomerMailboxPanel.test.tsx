@@ -278,7 +278,7 @@ describe('CustomerMailboxPanel', () => {
     expect(screen.queryByLabelText('#3 numaralı e-postayı yanıtla')).not.toBeInTheDocument();
   });
 
-  it('opens email comment bubble modal and displays existing internal comment count', () => {
+  it('shows inline note chips on collapsed email rows and opens comment bubble modal', () => {
     useCrmStore.setState({
       itemComments: [
         {
@@ -286,21 +286,35 @@ describe('CustomerMailboxPanel', () => {
           itemId: 'eml_3',
           customerId: 'cus_a',
           authorId: 'usr_admin',
-          body: 'Çatı eğimini teknik ekip kontrol etsin.',
+          body: 'Teklif maili',
           createdAt: '2026-12-22T12:00:00.000Z',
+        },
+        {
+          id: 'cmt_eml_2',
+          itemId: 'eml_3',
+          customerId: 'cus_a',
+          authorId: 'usr_admin',
+          body: 'Çatı eğimini kontrol et',
+          createdAt: '2026-12-22T12:05:00.000Z',
         },
       ],
     });
 
     render(<CustomerMailboxPanel customer={customerA} />);
 
+    // Inline note chips are immediately visible on the collapsed row next to the subject
+    const chips = screen.getByTestId('email-note-chips-3');
+    expect(chips).toHaveTextContent('Teklif maili');
+    expect(chips).toHaveTextContent('Çatı eğimini kontrol et');
+
     // Expand #3 and open its comment bubble modal
     const rowBtn = screen.getByRole('button', { name: /#3.*Re: Plovdiv Steel Hangar Inquiry/i });
     expect(rowBtn).toHaveAttribute('aria-controls', 'email-panel-eml_3');
     fireEvent.click(rowBtn);
 
-    fireEvent.click(screen.getByLabelText('#3 numaralı e-posta için yorum baloncukları (1)'));
-    expect(screen.getByText('Çatı eğimini teknik ekip kontrol etsin.')).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('#3 numaralı e-posta için yorum baloncukları (2)'));
+    expect(screen.getAllByText('Teklif maili').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText('Çatı eğimini kontrol et').length).toBeGreaterThanOrEqual(2);
     expect(
       screen.getByText('Bu e-postaya ekip içi baloncuk notları bırakın (müşteriye gönderilmez).'),
     ).toBeInTheDocument();

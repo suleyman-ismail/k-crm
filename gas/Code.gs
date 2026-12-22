@@ -3803,16 +3803,28 @@ function handleAddItemComment_(ss, actor, payload) {
   appendRow_(ss, 'item_comments', comment);
   const customer = readTable_(ss, 'customers').find(function (c) { return c.id === comment.customerId; });
   const item = readTable_(ss, 'workspace_items').find(function (w) { return w.id === comment.itemId; });
-  const tabQuery = item && item.bucket === 'client_file'
-    ? '?tab=client_files'
-    : item && item.bucket === 'our_doc'
-      ? '?tab=our_docs'
-      : '?tab=notes';
+  const emailItem = item
+    ? null
+    : readTable_(ss, 'customer_emails').find(function (em) {
+        return em.id === comment.itemId && em.customerId === comment.customerId;
+      });
+  const tabQuery = emailItem
+    ? '?tab=emails'
+    : item && item.bucket === 'client_file'
+      ? '?tab=client_files'
+      : item && item.bucket === 'our_doc'
+        ? '?tab=our_docs'
+        : '?tab=notes';
   const titlePrefix = customer ? customer.companyName + ' — ' : '';
-  const itemHint = item && item.title ? ' (' + String(item.title).slice(0, 32) + ')' : '';
+  const notifLabel = emailItem ? 'E-posta Notu' : 'Belge / Not Yorumu';
+  const itemHint = emailItem && emailItem.subject
+    ? ' (' + String(emailItem.subject).slice(0, 32) + ')'
+    : item && item.title
+      ? ' (' + String(item.title).slice(0, 32) + ')'
+      : '';
   notifyTeam_(ss, actor.id, null, {
     type: 'item_comment',
-    title: titlePrefix + 'Belge / Not Yorumu',
+    title: titlePrefix + notifLabel,
     body: actor.fullName + itemHint + ': ' + comment.body.slice(0, 100),
     linkPath: '/customer/' + comment.customerId + tabQuery,
   });

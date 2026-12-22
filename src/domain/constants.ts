@@ -12,7 +12,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.3.22';
+export const APP_VERSION = '1.3.23';
 export const GENERAL_CHAT_ID = '__team_general__';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
@@ -266,6 +266,15 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.3.23',
+    releasedAt: '2026-12-22',
+    title: 'K CRM v1.3.23 — Satır İçi E-posta Notları & Doğru Bildirim Yönlendirmesi',
+    highlights: [
+      'E-postalara bırakılan ekip içi notlar (ör. Teklif maili, İlk gelen mail) artık kapalı mail satırında başlığın hemen yanında küçük etiket olarak görünür',
+      'E-posta notu bildirimleri arka uçta E-posta Notu başlığıyla oluşturulur ve tıklandığında doğrudan E-postalar sekmesini açar',
+    ],
+  },
   {
     version: '1.3.22',
     releasedAt: '2026-12-22',
