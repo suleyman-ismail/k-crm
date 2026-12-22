@@ -107,6 +107,7 @@ describe('TeamChatDrawer (Genel Ekip Sohbeti)', () => {
 
     const input = screen.getByLabelText('Genel ekip sohbeti mesajı') as HTMLInputElement;
     expect(input.value).toBe('@busra 🚀');
+    expect(screen.getByText('Bildirim sadece: @busra')).toBeInTheDocument();
 
     // Escape closes emoji popover first without closing drawer
     fireEvent.keyDown(window, { key: 'Escape' });

@@ -2432,4 +2432,93 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
     // Only Ethem's active subscription remains (+ header row = 2)
     expect(sheets.get('push_subscriptions')!.rows.length).toBe(2);
   });
+
+  it('notifies only explicitly @mentioned active teammates in chat messages', () => {
+    const { ctx, sheets } = createGasHarness();
+    (ctx.setupKCRM as (...a: string[]) => unknown)(
+      'suleyman',
+      'SuperPass#2026!',
+      'Süleyman İsmail',
+      'export@kadnargroup.com',
+    );
+    const adminToken = (
+      callDoPost(ctx, {
+        action: 'login',
+        payload: { username: 'suleyman', password: 'SuperPass#2026!' },
+      }).data as { token: string }
+    ).token;
+
+    const busraRes = callDoPost(ctx, {
+      action: 'createUser',
+      token: adminToken,
+      payload: {
+        username: 'busra',
+        fullName: 'Büşra Yılmaz',
+        email: 'busra@kadnargroup.com',
+        role: 'SALES',
+        password: 'BusraPassword!123',
+        canViewCosts: false,
+      },
+    });
+    const busraId = (busraRes.data as { id: string }).id;
+
+    const ethemRes = callDoPost(ctx, {
+      action: 'createUser',
+      token: adminToken,
+      payload: {
+        username: 'ethem',
+        fullName: 'Ethem Demir',
+        email: 'ethem@kadnargroup.com',
+        role: 'SALES',
+        password: 'EthemPassword!123',
+        canViewCosts: false,
+      },
+    });
+    const ethemId = (ethemRes.data as { id: string }).id;
+
+    // 1. Mentioning only Büşra notifies ONLY Büşra
+    callDoPost(ctx, {
+      action: 'sendCustomerMessage',
+      token: adminToken,
+      payload: {
+        customerId: '__team_general__',
+        body: '@busra teklifi kontrol eder misin?',
+        mentions: [busraId],
+      },
+    });
+    const notifsAfterMention = sheets.get('notifications')!.rows.slice(1);
+    const notifCols = sheets.get('notifications')!.rows[0];
+    const recipIdx = notifCols.indexOf('recipientUserId');
+    const titleIdx = notifCols.indexOf('title');
+
+    expect(notifsAfterMention.map((r: unknown[]) => r[recipIdx])).toEqual([busraId]);
+    expect(String(notifsAfterMention[0][titleIdx])).toContain('Etiketlendiniz');
+
+    // 2. Ghost/unknown mention does NOT broadcast to everyone
+    const beforeGhostCount = notifsAfterMention.length;
+    callDoPost(ctx, {
+      action: 'sendCustomerMessage',
+      token: adminToken,
+      payload: {
+        customerId: '__team_general__',
+        body: 'deneme',
+        mentions: ['usr_ghost'],
+      },
+    });
+    expect(sheets.get('notifications')!.rows.slice(1).length).toBe(beforeGhostCount);
+
+    // 3. No mention broadcasts to all active teammates except sender
+    callDoPost(ctx, {
+      action: 'sendCustomerMessage',
+      token: adminToken,
+      payload: {
+        customerId: '__team_general__',
+        body: 'Herkese günaydın',
+        mentions: [],
+      },
+    });
+    const broadcastRows = sheets.get('notifications')!.rows.slice(1 + beforeGhostCount);
+    expect(broadcastRows.map((r: unknown[]) => r[recipIdx]).sort()).toEqual([busraId, ethemId].sort());
+    expect(String(broadcastRows[0][titleIdx])).toBe('Genel Ekip Sohbeti');
+  });
 });

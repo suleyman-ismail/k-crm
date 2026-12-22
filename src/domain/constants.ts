@@ -12,7 +12,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.3.24';
+export const APP_VERSION = '1.3.25';
 export const GENERAL_CHAT_ID = '__team_general__';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
@@ -266,6 +266,16 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.3.25',
+    releasedAt: '2026-12-22',
+    title: 'K CRM v1.3.25 — Sadece @Etiketlenen Kişiye Bildirim',
+    highlights: [
+      'Genel ve müşteri sohbetlerinde @isim etiketi kullanıldığında mesaj sohbette kalır ama bildirim yalnızca etiketlenen ekip üyelerine gider',
+      'Yazarken seçilen @isim rozetleri vurgulanır ve bildirimin kimlere gideceği tek satırda gösterilir',
+      'Sınır kontrollü etiket eşleştirme sayesinde benzer kullanıcı adları yanlışlıkla etiketlenmez',
+    ],
+  },
   {
     version: '1.3.24',
     releasedAt: '2026-12-22',

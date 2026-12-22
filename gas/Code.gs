@@ -3962,13 +3962,28 @@ function handleSendCustomerMessage_(ss, actor, payload) {
   if (!bodyText) throw new Error('Mesaj metni boş olamaz.');
   const customerId = String(payload.customerId || '').trim();
   if (!customerId) throw new Error('Sohbet hedefi eksik.');
+  const rawMentions = Array.isArray(payload.mentions) ? payload.mentions : [];
+  const hasExplicitMentions = rawMentions.some(function (id) {
+    return String(id || '').trim().length > 0;
+  });
+  const activeUserIds = readTable_(ss, 'users')
+    .filter(function (u) { return toBool_(u.active); })
+    .map(function (u) { return u.id; });
+  const mentionIds = [];
+  rawMentions.forEach(function (id) {
+    const normalized = String(id || '').trim();
+    if (!normalized || normalized === actor.id) return;
+    if (activeUserIds.indexOf(normalized) === -1) return;
+    if (mentionIds.indexOf(normalized) === -1) mentionIds.push(normalized);
+  });
+
   const now = new Date().toISOString();
   const msg = {
     id: 'msg_' + Utilities.getUuid().slice(0, 8),
     customerId: customerId,
     authorId: actor.id,
     body: bodyText,
-    mentionsJson: JSON.stringify(payload.mentions || []),
+    mentionsJson: JSON.stringify(mentionIds),
     readByJson: JSON.stringify([actor.id]),
     createdAt: now,
     pinned: false,
@@ -3981,11 +3996,12 @@ function handleSendCustomerMessage_(ss, actor, payload) {
   const customer = isGeneralChat
     ? null
     : readTable_(ss, 'customers').find(function (c) { return c.id === msg.customerId; });
-  notifyTeam_(ss, actor.id, null, {
+  const targetUserIds = hasExplicitMentions ? mentionIds : null;
+  notifyTeam_(ss, actor.id, targetUserIds, {
     type: 'chat_message',
     title: isGeneralChat
-      ? 'Genel Ekip Sohbeti'
-      : (customer ? customer.companyName : 'Müşteri') + ' — Ekip Mesajı',
+      ? (hasExplicitMentions ? 'Genel Ekip Sohbeti — Etiketlendiniz' : 'Genel Ekip Sohbeti')
+      : (customer ? customer.companyName : 'Müşteri') + (hasExplicitMentions ? ' — Etiketlendiniz' : ' — Ekip Mesajı'),
     body: actor.fullName + ': ' + msg.body.slice(0, 120),
     linkPath: isGeneralChat ? '/general-chat' : '/customer/' + msg.customerId + '?chat=1',
   });
@@ -3994,7 +4010,7 @@ function handleSendCustomerMessage_(ss, actor, payload) {
     customerId: msg.customerId,
     authorId: msg.authorId,
     body: msg.body,
-    mentions: payload.mentions || [],
+    mentions: mentionIds,
     readBy: [actor.id],
     reactions: {},
     pinned: false,

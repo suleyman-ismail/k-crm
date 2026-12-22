@@ -1126,12 +1126,21 @@ export const crmApi = {
     }
     const db = readLocalDb();
     const actor = getLocalActor(db);
+    const hasExplicitMentions = mentions.some((id) => id.trim().length > 0);
+    const activeIds = new Set(db.users.filter((u) => u.active).map((u) => u.id));
+    const mentionIds = Array.from(
+      new Set(
+        mentions
+          .map((id) => id.trim())
+          .filter((id) => id && id !== actor.id && activeIds.has(id)),
+      ),
+    );
     const msg: CustomerMessage = {
       id: uid('msg'),
       customerId,
       authorId: actor.id,
       body: body.trim(),
-      mentions,
+      mentions: mentionIds,
       readBy: [actor.id],
       reactions: {},
       pinned: false,
@@ -1142,11 +1151,11 @@ export const crmApi = {
     db.customerMessages.push(msg);
     const isGeneral = customerId === GENERAL_CHAT_ID;
     const customer = isGeneral ? undefined : db.customers.find((c) => c.id === customerId);
-    pushLocalNotif(db, actor.id, null, {
+    pushLocalNotif(db, actor.id, hasExplicitMentions ? mentionIds : null, {
       type: 'chat_message',
       title: isGeneral
-        ? 'Genel Ekip Sohbeti'
-        : `${customer?.companyName ?? 'Müşteri'} — Ekip Mesajı`,
+        ? (hasExplicitMentions ? 'Genel Ekip Sohbeti — Etiketlendiniz' : 'Genel Ekip Sohbeti')
+        : `${customer?.companyName ?? 'Müşteri'}${hasExplicitMentions ? ' — Etiketlendiniz' : ' — Ekip Mesajı'}`,
       body: `${actor.fullName}: ${msg.body.slice(0, 120)}`,
       linkPath: isGeneral ? '/general-chat' : `/customer/${customerId}?chat=1`,
     });

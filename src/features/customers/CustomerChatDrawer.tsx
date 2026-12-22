@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { PushPermissionStrip } from '@/components/ui/PushPermissionStrip/PushPermissionStrip';
 import { lockBodyScroll } from '@/domain/bodyScrollLock';
+import { extractMentionedUsers } from '@/domain/chatMentions';
 import { QUICK_CHAT_REACTIONS, TEAM_CHAT_EMOJIS } from '@/domain/constants';
 import { canWrite, getUnreadCustomerChatCount } from '@/domain/permissions';
 import { useCrmStore } from '@/store/useCrmStore';
@@ -143,12 +144,19 @@ export function CustomerChatWidget({ customer, inModal = false }: CustomerChatWi
     });
   };
 
+  const mentionedUsers = useMemo(
+    () => extractMentionedUsers(text, users, user?.id),
+    [text, users, user?.id],
+  );
+  const mentionedIdSet = useMemo(
+    () => new Set(mentionedUsers.map((u) => u.id)),
+    [mentionedUsers],
+  );
+
   const handleSend = async (e: FormEvent) => {
     e.preventDefault();
     if (!text.trim() || sending) return;
-    const mentionedIds = users
-      .filter((u) => text.toLowerCase().includes(`@${u.username.toLowerCase()}`))
-      .map((u) => u.id);
+    const mentionedIds = mentionedUsers.map((u) => u.id);
     setSending(true);
     setComposerEmojiOpen(false);
     try {
@@ -566,20 +574,34 @@ export function CustomerChatWidget({ customer, inModal = false }: CustomerChatWi
 
                 {/* Quick @mention chips */}
                 {users.length > 1 && (
-                  <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-                    {users
-                      .filter((u) => u.id !== user?.id && u.active)
-                      .slice(0, 6)
-                      .map((u) => (
-                        <button
-                          key={u.id}
-                          type="button"
-                          onClick={() => setText((prev) => `${prev}${prev ? ' ' : ''}@${u.username} `)}
-                          className="shrink-0 rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-semibold text-zinc-700 hover:bg-amber-100 dark:bg-zinc-800 dark:text-zinc-300"
-                        >
-                          @{u.username}
-                        </button>
-                      ))}
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                      {users
+                        .filter((u) => u.id !== user?.id && u.active)
+                        .slice(0, 6)
+                        .map((u) => {
+                          const isMentioned = mentionedIdSet.has(u.id);
+                          return (
+                            <button
+                              key={u.id}
+                              type="button"
+                              onClick={() => setText((prev) => `${prev}${prev ? ' ' : ''}@${u.username} `)}
+                              className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold transition ${
+                                isMentioned
+                                  ? 'border border-[#F39211] bg-amber-100 text-amber-900 dark:border-amber-600 dark:bg-amber-950/70 dark:text-amber-300'
+                                  : 'bg-zinc-100 text-zinc-700 hover:bg-amber-100 dark:bg-zinc-800 dark:text-zinc-300'
+                              }`}
+                            >
+                              @{u.username}
+                            </button>
+                          );
+                        })}
+                    </div>
+                    {mentionedUsers.length > 0 && (
+                      <p className="text-[11px] font-medium text-amber-700 dark:text-amber-400">
+                        Bildirim sadece: {mentionedUsers.map((u) => `@${u.username}`).join(', ')}
+                      </p>
+                    )}
                   </div>
                 )}
 
@@ -607,7 +629,7 @@ export function CustomerChatWidget({ customer, inModal = false }: CustomerChatWi
                     type="text"
                     value={text}
                     onChange={(e) => setText(e.target.value)}
-                    placeholder="Ekip arkadaşlarına mesaj yaz..."
+                    placeholder="Ekibe yaz (veya @isim etiketle)..."
                     aria-label="Ekip içi mesaj"
                     className="min-w-0 flex-1 rounded-xl border border-zinc-300 bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-900 focus:border-[#F39211] focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
                   />
