@@ -503,7 +503,7 @@ export function WorkspaceBoard({
 
         {writable && (
           <div className="flex flex-wrap items-center gap-2">
-            {(bucket === 'note' || bucket === 'client_file') && Boolean(customer.email.trim()) && (
+            {bucket === 'client_file' && Boolean(customer.email.trim()) && (
               <button
                 type="button"
                 disabled={inboundSyncing}
@@ -512,11 +512,11 @@ export function WorkspaceBoard({
                     pushToast('error', err instanceof Error ? err.message : 'E-postalar taranamadı.'),
                   )
                 }
-                aria-label={`${customer.companyName} için gelen e-postaları ve ekleri kontrol et`}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                aria-label={`${customer.companyName} için gelen e-posta eklerini kontrol et`}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-zinc-50 px-3 py-2 text-xs font-bold text-zinc-800 transition hover:border-[#F39211] disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
               >
-                <RefreshCw className={`h-3.5 w-3.5 text-sky-600 ${inboundSyncing ? 'animate-spin' : ''}`} />
-                <span>{inboundSyncing ? 'Taranıyor...' : 'Gelen E-postaları Kontrol Et'}</span>
+                <RefreshCw className={`h-3.5 w-3.5 text-[#F39211] ${inboundSyncing ? 'animate-spin' : ''}`} />
+                <span>{inboundSyncing ? 'Taranıyor...' : 'E-posta Eklerini Tara'}</span>
               </button>
             )}
             {bucket !== 'note' && (

@@ -19,7 +19,11 @@ import {
   Trash2,
 } from 'lucide-react';
 import { ConfirmModal } from '@/components/ui/ConfirmModal/ConfirmModal';
-import { CustomerEmailModal } from '@/components/ui/CustomerEmailModal/CustomerEmailModal';
+import {
+  CustomerEmailModal,
+  type CustomerEmailInitialDraft,
+} from '@/components/ui/CustomerEmailModal/CustomerEmailModal';
+import { CustomerMailboxPanel } from '@/components/ui/CustomerMailboxPanel/CustomerMailboxPanel';
 import {
   CustomerCardColorSwatches,
   CustomerTagChips,
@@ -28,6 +32,7 @@ import {
 import { LossReasonModal } from '@/components/ui/LossReasonModal/LossReasonModal';
 import { StagePipelineBar } from '@/components/ui/StagePipelineBar/StagePipelineBar';
 import { getCustomerCardColorMeta, PRODUCT_GROUP_LABELS } from '@/domain/constants';
+import { buildEmailReplyDraft, type SequencedCustomerEmail } from '@/domain/customerEmails';
 import { buildFollowUpDueDate } from '@/domain/stages';
 import { buildWhatsAppUrl } from '@/domain/pricing';
 import { canManageUsers, canWrite } from '@/domain/permissions';
@@ -60,6 +65,7 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
   const deleteCustomer = useCrmStore((s) => s.deleteCustomer);
   const saveTask = useCrmStore((s) => s.saveTask);
   const workspaceItems = useCrmStore((s) => s.workspaceItems);
+  const customerEmails = useCrmStore((s) => s.customerEmails);
   const customerProjects = useCrmStore((s) => s.customerProjects);
   const tasks = useCrmStore((s) => s.tasks);
 
@@ -67,6 +73,9 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
   const [editOpen, setEditOpen] = useState(false);
   const [emailModalOpen, setEmailModalOpen] = useState(false);
   const [emailInitialAttachmentId, setEmailInitialAttachmentId] = useState<string | null>(null);
+  const [emailInitialDraft, setEmailInitialDraft] = useState<CustomerEmailInitialDraft | null>(
+    null,
+  );
   const [lossModalOpen, setLossModalOpen] = useState(false);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -80,11 +89,25 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
     setShowFollowUpPrompt(false);
     setEmailModalOpen(false);
     setEmailInitialAttachmentId(null);
+    setEmailInitialDraft(null);
   }, [customer.id]);
 
-  const openEmailComposer = (attachmentId: string | null = null) => {
+  const openEmailComposer = (
+    attachmentId: string | null = null,
+    draft: CustomerEmailInitialDraft | null = null,
+  ) => {
     setEmailInitialAttachmentId(attachmentId);
+    setEmailInitialDraft(draft);
     setEmailModalOpen(true);
+  };
+
+  const handleReplyToEmail = (email: SequencedCustomerEmail) => {
+    const draft = buildEmailReplyDraft(
+      email,
+      customer,
+      user?.fullName || 'Kadnar Group Export Team',
+    );
+    openEmailComposer(null, draft);
   };
 
   const writable = canWrite(user);
@@ -93,6 +116,7 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
   const notesCount = workspaceItems.filter(
     (w) => w.customerId === customer.id && w.bucket === 'note',
   ).length;
+  const emailsCount = customerEmails.filter((e) => e.customerId === customer.id).length;
   const clientFilesCount = workspaceItems.filter(
     (w) => w.customerId === customer.id && w.bucket === 'client_file',
   ).length;
@@ -150,6 +174,7 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
   const TABS: Array<{ id: CustomerDetailTab; label: string; icon: typeof StickyNote; badge?: number }> = [
     { id: 'projects', label: 'Projeler & Geçmiş', icon: FolderKanban, badge: projectsCount },
     { id: 'notes', label: 'Müşteri Notları', icon: StickyNote, badge: notesCount },
+    { id: 'emails', label: 'E-postalar', icon: Mail, badge: emailsCount },
     { id: 'client_files', label: 'Müşteri Dosyaları', icon: FileDown, badge: clientFilesCount },
     { id: 'our_docs', label: 'Teklif Belgeleri', icon: FileText, badge: ourDocsCount },
     { id: 'pricing', label: 'Alış / Satış & PDF', icon: Calculator },
@@ -356,7 +381,7 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
             el.scrollLeft += e.deltaY;
           }
         }}
-        className="flex gap-1.5 overflow-x-auto pb-1"
+        className="kcrm-no-scrollbar flex gap-1.5 overflow-x-auto pb-1"
       >
         {TABS.map((t) => {
           const Icon = t.icon;
@@ -392,6 +417,14 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
       <div>
         {tab === 'projects' && <CustomerProjectsPanel customer={customer} />}
         {tab === 'notes' && <WorkspaceBoard customer={customer} bucket="note" />}
+        {tab === 'emails' && (
+          <CustomerMailboxPanel
+            customer={customer}
+            onComposeNew={writable ? () => openEmailComposer(null, null) : undefined}
+            onReply={writable ? handleReplyToEmail : undefined}
+            onOpenFilesTab={(targetTab) => setTab(targetTab)}
+          />
+        )}
         {tab === 'client_files' && (
           <WorkspaceBoard
             customer={customer}
@@ -429,9 +462,11 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
         open={emailModalOpen}
         customer={customer}
         initialAttachmentId={emailInitialAttachmentId}
+        initialDraft={emailInitialDraft}
         onClose={() => {
           setEmailModalOpen(false);
           setEmailInitialAttachmentId(null);
+          setEmailInitialDraft(null);
         }}
       />
 

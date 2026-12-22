@@ -90,6 +90,11 @@ function compactPayloadForStorage(
   return {
     ...payload,
     quoteTemplates: compactedTemplates,
+    customerEmails: stripAllBinary
+      ? (payload.customerEmails ?? []).map((em) =>
+          em.bodyText.length > 1200 ? { ...em, bodyText: em.bodyText.slice(0, 1200) } : em,
+        )
+      : payload.customerEmails,
     workspaceItems: payload.workspaceItems.map((item) =>
       stripAllBinary || (item.previewDataUrl && item.previewDataUrl.length > MAX_INLINE_PREVIEW_CHARS)
         ? { ...item, previewDataUrl: undefined }

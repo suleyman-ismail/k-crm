@@ -173,9 +173,8 @@ export function InboundEmailInboxModal() {
       const res = await approveInboundEmail(parsed.data);
       setActiveAction(null);
       if (res.customer) {
-        const hasFiles = res.savedItems.some((w) => w.bucket === 'client_file');
         setOpen(false);
-        openCustomer(res.customer.id, false, hasFiles ? 'client_files' : 'notes');
+        openCustomer(res.customer.id, false, 'emails');
       }
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Müşteri oluşturulamadı.');
@@ -199,11 +198,10 @@ export function InboundEmailInboxModal() {
 
     setBusyId(item.id);
     try {
-      const res = await linkInboundEmail(parsed.data.id, parsed.data.customerId);
+      await linkInboundEmail(parsed.data.id, parsed.data.customerId);
       setActiveAction(null);
-      const hasFiles = res.savedItems.some((w) => w.bucket === 'client_file');
       setOpen(false);
-      openCustomer(parsed.data.customerId, false, hasFiles ? 'client_files' : 'notes');
+      openCustomer(parsed.data.customerId, false, 'emails');
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'E-posta müşteriye bağlanamadı.');
     } finally {
@@ -330,9 +328,10 @@ export function InboundEmailInboxModal() {
                   Onay bekleyen yeni aday e-posta yok
                 </p>
                 <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
-                  kadnargroup.com e-posta kutunuza gelen iletiler her 10 dakikada bir otomatik taranır. Kayıtlı
-                  müşterilerin mailleri ve ek dosyaları doğrudan kendi kartlarındaki Notlar ve Müşteri
-                  Dosyaları sekmesine düşer.
+                  kadnargroup.com e-posta kutunuz her 10 dakikada bir otomatik taranır. Kayıtlı
+                  müşterilerin gelen ve gönderilen mailleri doğrudan kendi kartlarındaki{' '}
+                  <strong>E-postalar</strong> sekmesine (#1, #2 sıra nolu), ek dosyaları ise{' '}
+                  <strong>Müşteri Dosyaları</strong> sekmesine düşer.
                 </p>
               </div>
             ) : (
@@ -721,11 +720,7 @@ export function InboundEmailInboxModal() {
                         type="button"
                         onClick={() => {
                           setOpen(false);
-                          openCustomer(
-                            matchedCustomer.id,
-                            false,
-                            item.attachments.some((a) => a.supported) ? 'client_files' : 'notes',
-                          );
+                          openCustomer(matchedCustomer.id, false, 'emails');
                         }}
                         aria-label={`${matchedCustomer.companyName} kartını aç`}
                         className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs font-semibold text-zinc-800 hover:border-[#F39211] dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"

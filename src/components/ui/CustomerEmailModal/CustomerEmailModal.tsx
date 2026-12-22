@@ -121,10 +121,17 @@ function fileToBase64(file: File): Promise<string> {
   });
 }
 
+export interface CustomerEmailInitialDraft {
+  to?: string;
+  subject?: string;
+  body?: string;
+}
+
 export interface CustomerEmailModalProps {
   open: boolean;
   customer: Customer;
   initialAttachmentId?: string | null;
+  initialDraft?: CustomerEmailInitialDraft | null;
   onClose: () => void;
 }
 
@@ -132,6 +139,7 @@ export function CustomerEmailModal({
   open,
   customer,
   initialAttachmentId = null,
+  initialDraft = null,
   onClose,
 }: CustomerEmailModalProps) {
   const user = useCrmStore((s) => s.user);
@@ -161,7 +169,6 @@ export function CustomerEmailModal({
   const [selectedDriveIds, setSelectedDriveIds] = useState<string[]>([]);
   const [localFiles, setLocalFiles] = useState<EmailLocalAttachmentInput[]>([]);
   const [saveLocalToDrive, setSaveLocalToDrive] = useState(true);
-  const [logAsNote, setLogAsNote] = useState(true);
   const [readingFiles, setReadingFiles] = useState(false);
   const [sending, setSending] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -180,7 +187,10 @@ export function CustomerEmailModal({
       return;
     }
 
-    const nextKey = `${customer.id}:${initialAttachmentId ?? ''}`;
+    const draftKey = initialDraft
+      ? `${initialDraft.to ?? ''}|${initialDraft.subject ?? ''}|${(initialDraft.body ?? '').slice(0, 60)}`
+      : '';
+    const nextKey = `${customer.id}:${initialAttachmentId ?? ''}:${draftKey}`;
     if (initKeyRef.current === nextKey) return;
     initKeyRef.current = nextKey;
 
@@ -190,13 +200,12 @@ export function CustomerEmailModal({
       ? currentDriveFiles.find((f) => f.id === initialAttachmentId)
       : undefined;
 
-    setTo(currentCustomer.email || '');
+    setTo(initialDraft?.to ?? currentCustomer.email ?? '');
     setCc('');
     setShowCc(false);
     setSelectedDriveIds(initialFile ? [initialFile.id] : []);
     setLocalFiles([]);
     setSaveLocalToDrive(true);
-    setLogAsNote(true);
     setErrorMsg('');
 
     const defaultTemplate = EMAIL_TEMPLATES[0].build({
@@ -205,8 +214,8 @@ export function CustomerEmailModal({
       senderFullName: latestUserNameRef.current,
       attachmentTitle: initialFile?.title || initialFile?.fileName,
     });
-    setSubject(defaultTemplate.subject);
-    setBody(defaultTemplate.body);
+    setSubject(initialDraft?.subject ?? defaultTemplate.subject);
+    setBody(initialDraft?.body ?? defaultTemplate.body);
 
     let cancelled = false;
     setLoadingSender(true);
@@ -228,7 +237,7 @@ export function CustomerEmailModal({
     return () => {
       cancelled = true;
     };
-  }, [open, customer.id, initialAttachmentId]);
+  }, [open, customer.id, initialAttachmentId, initialDraft]);
 
   const totalAttachmentBytes = useMemo(() => {
     const driveBytes = selectedDriveIds.reduce((sum, id) => {
@@ -331,7 +340,7 @@ export function CustomerEmailModal({
       body,
       workspaceItemIds: selectedDriveIds,
       saveLocalAttachmentsToDrive: saveLocalToDrive,
-      logAsNote,
+      logAsNote: false,
     });
 
     if (!parsed.success) {
@@ -642,7 +651,7 @@ export function CustomerEmailModal({
         </div>
 
         {/* Options */}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-zinc-700 dark:text-zinc-300">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs text-zinc-700 dark:text-zinc-300">
           {localFiles.length > 0 && (
             <label className="inline-flex cursor-pointer items-center gap-1.5 font-medium">
               <input
@@ -654,15 +663,9 @@ export function CustomerEmailModal({
               <span>Cihaz eklerini Teklif Belgelerine (Drive) da kaydet</span>
             </label>
           )}
-          <label className="inline-flex cursor-pointer items-center gap-1.5 font-medium">
-            <input
-              type="checkbox"
-              checked={logAsNote}
-              onChange={(e) => setLogAsNote(e.target.checked)}
-              className="accent-[#F39211]"
-            />
-            <span>Gönderimi Müşteri Notlarına kaydet</span>
-          </label>
+          <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+            Gönderilen ileti otomatik olarak bu müşterinin <strong>E-postalar</strong> sekmesine tarih ve sıra numarasıyla kaydedilir.
+          </span>
         </div>
 
         {errorMsg && (

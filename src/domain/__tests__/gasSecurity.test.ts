@@ -1588,9 +1588,17 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
     expect(gmailSendCalls[0].opts.cc).toBe('team@kadnargroup.com');
     expect((gmailSendCalls[0].opts.attachments as unknown[]).length).toBe(2);
 
-    const sendData = sendRes.data as { attachmentNames: string[]; savedItems: unknown[] };
+    const sendData = sendRes.data as {
+      attachmentNames: string[];
+      savedItems: unknown[];
+      emailRecord: { id: string; customerId: string; direction: string; source: string };
+    };
     expect(sendData.attachmentNames).toEqual(['Offer_A.pdf', 'Catalog_2026.pdf']);
-    expect(sendData.savedItems.length).toBe(2); // 1 saved Drive doc + 1 email note
+    expect(sendData.savedItems.length).toBe(2); // 1 saved Drive doc + 1 explicit logAsNote=true note
+    expect(sendData.emailRecord.customerId).toBe(custA.id);
+    expect(sendData.emailRecord.direction).toBe('outbound');
+    expect(sendData.emailRecord.source).toBe('kcrm_send');
+    expect(sheets.get('customer_emails')!.rows.some((r) => String(r[1]) === custA.id && String(r[4]) === 'outbound')).toBe(true);
     expect(sheets.get('activity_logs')!.rows.some((r) => r[3] === 'E-posta Gönderildi')).toBe(true);
 
     // 3) IDOR check: customer B cannot attach customer A's Drive file
@@ -1955,6 +1963,17 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
           makeMockAttachment('malware.exe', 'application/x-msdownload', 'MZ_BAD'),
         ],
       },
+      msg_outbound_gmail_1: {
+        getId: () => 'msg_outbound_gmail_1',
+        isDraft: () => false,
+        getFrom: () => '"Kadnar Export" <export@kadnargroup.com>',
+        getTo: () => 'miroslav@wmg.bg',
+        getCc: () => '',
+        getSubject: () => 'Re: Updated DWG & BOQ for Plovdiv',
+        getDate: () => new Date('2026-12-22T10:45:00.000Z'),
+        getPlainBody: () => 'Thank you Miroslav, our engineers received the DWG.',
+        getAttachments: () => [],
+      },
       msg_candidate_1: {
         getId: () => 'msg_candidate_1',
         isDraft: () => false,
@@ -2001,6 +2020,7 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
           getLabels: () => [{ getName: () => 'Kadnar Group' }],
           getMessages: () => [
             mockMessages.msg_matched_1,
+            mockMessages.msg_outbound_gmail_1,
             mockMessages.msg_candidate_1,
             mockMessages.msg_internal_cf7,
           ],
@@ -2030,11 +2050,14 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
     expect(sync1.ok).toBe(true);
     const sync1Data = sync1.data as {
       matchedCount: number;
+      outboundCount: number;
       candidateCount: number;
       attachmentsSaved: number;
       inboundEmails: Array<{ id: string; fromEmail: string; status: string }>;
+      customerEmails: Array<{ id: string; customerId: string; direction: string; subject: string }>;
     };
     expect(sync1Data.matchedCount).toBe(1);
+    expect(sync1Data.outboundCount).toBe(1);
     expect(sync1Data.candidateCount).toBe(1);
     expect(sync1Data.attachmentsSaved).toBe(1); // .dwg saved, .exe skipped
 
@@ -2043,18 +2066,23 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
       action: 'syncInboundEmailsNow',
       token: adminToken,
       payload: {},
-    }).data as { matchedCount: number; candidateCount: number };
+    }).data as { matchedCount: number; outboundCount: number; candidateCount: number };
     expect(sync2.matchedCount).toBe(0);
+    expect(sync2.outboundCount).toBe(0);
     expect(sync2.candidateCount).toBe(0);
 
-    // Verify workspace_items for registered customer has both the email note AND the DWG client_file (and no .exe)
+    // Verify Müşteri Notları stays clean (no bucket='note' email clutter!) while DWG is in client_file and both inbound+outbound emails are in customer_emails
     const wrkRows = sheets.get('workspace_items')!.rows;
     const customerWrk = wrkRows.filter((r) => String(r[1]) === existingCustomer.id);
-    expect(customerWrk.some((r) => String(r[2]) === 'note' && String(r[3]).includes('Updated DWG'))).toBe(true);
+    expect(customerWrk.some((r) => String(r[2]) === 'note')).toBe(false);
     expect(customerWrk.some((r) => String(r[2]) === 'client_file' && String(r[7]) === 'plovdiv_plan.dwg')).toBe(true);
     expect(customerWrk.some((r) => String(r[7]) === 'malware.exe')).toBe(false);
 
-    // Approve pending candidate email -> creates new customer + note + PDF client_file
+    const wmgEmails = sync1Data.customerEmails.filter((e) => e.customerId === existingCustomer.id);
+    expect(wmgEmails).toHaveLength(2);
+    expect(wmgEmails.map((e) => e.direction).sort()).toEqual(['inbound', 'outbound']);
+
+    // Approve pending candidate email -> creates new customer + customer_emails record + PDF client_file (zero note pollution)
     const pendingCandidate = sync1Data.inboundEmails.find((e) => e.status === 'pending')!;
     expect(pendingCandidate.fromEmail).toBe('kgv@gmx.eu');
 
@@ -2073,11 +2101,66 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
     const approveData = approveRes.data as {
       customer: { id: string; companyName: string };
       savedItems: Array<{ bucket: string; fileName: string }>;
+      emailRecord: { customerId: string; direction: string; occurredAt: string };
     };
     expect(approveData.customer.companyName).toBe('KGV Germany');
-    expect(approveData.savedItems.some((w) => w.bucket === 'note')).toBe(true);
+    expect(approveData.savedItems.some((w) => w.bucket === 'note')).toBe(false);
+    expect(approveData.emailRecord.customerId).toBe(approveData.customer.id);
+    expect(approveData.emailRecord.direction).toBe('inbound');
+    expect(approveData.emailRecord.occurredAt).toBe('2026-12-22T11:00:00.000Z');
     expect(
       approveData.savedItems.some((w) => w.bucket === 'client_file' && w.fileName === 'container_specs.pdf'),
     ).toBe(true);
+
+    // Sending an email inside K CRM and then scanning Gmail Sent must deduplicate/backfill (never duplicate!)
+    (ctx.GmailApp as Record<string, unknown>).sendEmail = () => undefined;
+    const sentFromCrm = callDoPost(ctx, {
+      action: 'sendCustomerEmail',
+      token: adminToken,
+      payload: {
+        customerId: existingCustomer.id,
+        to: 'miroslav@wmg.bg',
+        from: 'export@kadnargroup.com',
+        subject: 'Plovdiv Final Quotation',
+        body: 'Here is the final quotation.',
+      },
+    });
+    expect(sentFromCrm.ok).toBe(true);
+    const sentRecord = (sentFromCrm.data as { emailRecord: { id: string; occurredAt: string } }).emailRecord;
+
+    mockMessages.msg_kcrm_sent_echo = {
+      getId: () => 'msg_kcrm_sent_echo',
+      isDraft: () => false,
+      getFrom: () => '"Kadnar Group" <export@kadnargroup.com>',
+      getTo: () => 'miroslav@wmg.bg',
+      getCc: () => '',
+      getSubject: () => 'Plovdiv Final Quotation',
+      getDate: () => new Date(sentRecord.occurredAt),
+      getPlainBody: () => 'Here is the final quotation.',
+      getAttachments: () => [],
+    };
+    (ctx.GmailApp as Record<string, unknown>).search = () => [
+      {
+        getId: () => 'th_sent_echo',
+        getLabels: () => [],
+        getMessages: () => [mockMessages.msg_kcrm_sent_echo],
+      },
+    ];
+
+    const syncAfterSend = callDoPost(ctx, {
+      action: 'syncInboundEmailsNow',
+      token: adminToken,
+      payload: {},
+    }).data as {
+      outboundCount: number;
+      customerEmails: Array<{ id: string; customerId: string; gmailMessageId: string }>;
+    };
+    expect(syncAfterSend.outboundCount).toBe(0);
+    const wmgEmailsAfter = syncAfterSend.customerEmails.filter(
+      (e) => e.customerId === existingCustomer.id,
+    );
+    expect(wmgEmailsAfter).toHaveLength(3); // 1 inbound + 1 external gmail outbound + 1 kcrm_send (not 4!)
+    const backfilled = wmgEmailsAfter.find((e) => e.id === sentRecord.id)!;
+    expect(backfilled.gmailMessageId).toBe('msg_kcrm_sent_echo');
   });
 });

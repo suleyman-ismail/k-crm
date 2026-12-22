@@ -268,11 +268,11 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
   {
     version: '1.3.16',
     releasedAt: '2026-12-22',
-    title: 'K CRM v1.3.16 — Gelen E-posta, Otomatik Ek Dosya & Aday Kutusu',
+    title: 'K CRM v1.3.16 — Müşteri E-posta Kutusu (#1, #2 Sıralı), Otomatik Ek Dosya & Aday Kutusu',
     highlights: [
-      'Kayıtlı müşterilerden gelen e-postaların metni Müşteri Notları\'na, PDF/DWG/görsel ekleri ise Müşteri Dosyaları\'na (Google Drive) otomatik kaydedilir',
-      'Kayıtlı olmayan yeni adreslerden gelen e-postalar spam karışmaması için Aday Kutusu\'na düşer; tek tıkla yeni müşteri açılır veya mevcut müşteriye bağlanır',
-      '10 dakikada bir otomatik arka plan taraması ve uygulama içinden tek tıkla E-postaları Şimdi Tara kontrolü',
+      'Her müşteri kartında Notlar\'ın yanında ayrı E-postalar sekmesi: hem müşteriden gelen hem sizin (K CRM veya Gmail üzerinden) gönderdiğiniz mailler tarih ve #1, #2 sıra numarasıyla Notlar\'a karışmadan takip edilir',
+      'Gelen e-postalardaki PDF, DWG, DXF ve görsel ekleri otomatik olarak müşterinin Google Drive klasörüne ve Müşteri Dosyaları sekmesine kaydedilir',
+      'Kayıtlı olmayan yeni adreslerden gelen e-postalar Aday Kutusu\'nda onaya sunulur; tek tıkla yeni müşteri açılır veya mevcut müşteriye bağlanır',
     ],
   },
   {

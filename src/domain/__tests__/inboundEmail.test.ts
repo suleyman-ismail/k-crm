@@ -153,12 +153,13 @@ describe('inboundEmail domain helpers & local persistence', () => {
     expect(res.customer?.companyName).toBe('KGV Modular GmbH');
     expect(res.customer?.email).toBe('kgv@gmx.eu');
     expect(res.inboundEmail.status).toBe('approved');
-    expect(res.savedItems).toHaveLength(3); // 1 note + 2 supported attachments
+    expect(res.savedItems).toHaveLength(2); // 0 notes (Notes stay clean) + 2 supported attachments
     const notes = res.savedItems.filter((w) => w.bucket === 'note');
     const files = res.savedItems.filter((w) => w.bucket === 'client_file');
-    expect(notes).toHaveLength(1);
-    expect(notes[0].title).toContain('20ft Flatpack Container Drawing & BOQ');
-    expect(notes[0].content).toContain('container_plan.dwg');
+    expect(notes).toHaveLength(0);
+    expect(res.emailRecord?.customerId).toBe(res.customer?.id);
+    expect(res.emailRecord?.direction).toBe('inbound');
+    expect(res.emailRecord?.subject).toContain('20ft Flatpack Container Drawing & BOQ');
     expect(files.map((f) => f.fileName)).toEqual(['container_plan.dwg', 'specs.pdf']);
   });
 });

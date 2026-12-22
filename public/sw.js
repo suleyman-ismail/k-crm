@@ -15,15 +15,26 @@ const CORE_SHELL = [
 ];
 
 self.addEventListener('install', (event) => {
+  self.skipWaiting();
   event.waitUntil(
     caches
       .open(CACHE_NAME)
       .then((cache) =>
-        cache.addAll(CORE_SHELL.map((url) => new Request(url, { cache: 'reload' }))),
+        Promise.allSettled(
+          CORE_SHELL.map((asset) =>
+            fetch(new Request(asset, { cache: 'reload', credentials: 'same-origin' })).then(
+              (res) => {
+                if (res && res.ok) {
+                  return cache.put(asset, res);
+                }
+                return undefined;
+              },
+            ),
+          ),
+        ),
       )
       .catch(() => undefined),
   );
-  self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
@@ -107,22 +118,21 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Stale-while-revalidate for icons, logos & manifest
+  // Cache-first for versioned static icons, logos & manifest (CACHE_NAME rotates on every release; avoids concurrent cache.put stream race while <img> decodes)
   event.respondWith(
     caches.open(CACHE_NAME).then((cache) =>
-      cache.match(event.request, { ignoreSearch: true }).then((cached) => {
-        const networkPromise = fetch(event.request)
-          .then((response) => {
+      cache.match(url.href, { ignoreSearch: true }).then((cached) => {
+        if (cached) {
+          return cached;
+        }
+        return fetch(new Request(url.href, { cache: 'reload', credentials: 'same-origin' })).then(
+          (response) => {
             if (response && response.ok) {
-              cache.put(event.request, response.clone());
+              cache.put(url.href, response.clone());
             }
             return response;
-          })
-          .catch((err) => {
-            if (cached) return cached;
-            throw err;
-          });
-        return cached || networkPromise;
+          },
+        );
       }),
     ),
   );

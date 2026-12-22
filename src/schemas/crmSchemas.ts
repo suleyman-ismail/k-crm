@@ -328,7 +328,7 @@ export const sendCustomerEmailInputSchema = z.object({
     .max(15000, 'E-posta metni en fazla 15.000 karakter olabilir'),
   workspaceItemIds: z.array(z.string().min(1)).max(10).default([]),
   saveLocalAttachmentsToDrive: z.boolean().default(true),
-  logAsNote: z.boolean().default(true),
+  logAsNote: z.boolean().default(false),
 });
 
 export const approveInboundEmailInputSchema = z.object({

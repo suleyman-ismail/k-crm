@@ -120,7 +120,7 @@ describe('CustomerEmailModal', () => {
         to: 'hans@berlinmodular.de',
         from: 'export@kadnargroup.com',
         workspaceItemIds: ['wrk_doc_1'],
-        logAsNote: true,
+        logAsNote: false,
       }),
     );
     expect(onClose).toHaveBeenCalledTimes(1);

@@ -6,6 +6,7 @@ import type {
   CalendarEvent,
   Customer,
   CustomerCardColor,
+  CustomerEmailRecord,
   CustomerMessage,
   CustomerProject,
   CustomerStage,
@@ -63,6 +64,7 @@ interface LocalDbState {
   quoteTemplates?: QuoteTemplate[];
   customerProjects?: CustomerProject[];
   inboundEmails?: InboundEmailItem[];
+  customerEmails?: CustomerEmailRecord[];
   workspaceItems: WorkspaceItem[];
   itemComments: ItemComment[];
   pricingItems: PricingItem[];
@@ -83,6 +85,7 @@ function emptyLocalDb(): LocalDbState {
     quoteTemplates: [],
     customerProjects: [],
     inboundEmails: [],
+    customerEmails: [],
     workspaceItems: [],
     itemComments: [],
     pricingItems: [],
@@ -422,6 +425,7 @@ export const crmApi = {
       quoteTemplates: db.quoteTemplates ?? [],
       customerProjects: db.customerProjects ?? [],
       inboundEmails: db.inboundEmails ?? [],
+      customerEmails: db.customerEmails ?? [],
       workspaceItems: db.workspaceItems,
       itemComments: db.itemComments,
       pricingItems,
@@ -823,6 +827,7 @@ export const crmApi = {
     db.inboundEmails = (db.inboundEmails ?? []).map((e) =>
       e.matchedCustomerId === id ? { ...e, matchedCustomerId: '' } : e,
     );
+    db.customerEmails = (db.customerEmails ?? []).filter((e) => e.customerId !== id);
     db.workspaceItems = db.workspaceItems.filter((w) => w.customerId !== id);
     db.itemComments = db.itemComments.filter((c) => c.customerId !== id);
     db.pricingItems = db.pricingItems.filter((p) => p.customerId !== id);
@@ -1643,11 +1648,13 @@ export const crmApi = {
     return {
       scannedMessages: 0,
       matchedCount: 0,
+      outboundCount: 0,
       candidateCount: list.filter((e) => e.status === 'pending').length,
       attachmentsSaved: 0,
       gmailAvailable: false,
       warning: 'Yerel çalışma modunda Gmail taraması devre dışıdır.',
       inboundEmails: list,
+      customerEmails: db.customerEmails ?? [],
     };
   },
 
@@ -1725,39 +1732,37 @@ export const crmApi = {
       updatedAt: now,
     }));
 
-    const headerLines = [
-      `Gönderen: ${target.fromName ? `${target.fromName} <${target.fromEmail}>` : target.fromEmail}`,
-      target.toEmail ? `Alıcı: ${target.toEmail}` : '',
-      target.receivedAt ? `Tarih: ${target.receivedAt.replace('T', ' ').slice(0, 16)}` : '',
-      supportedAtts.length > 0
-        ? `Müşteri Dosyaları'na Kaydedilen Ekler (${supportedAtts.length}): ${supportedAtts.map((a) => a.fileName).join(', ')}`
-        : '',
-    ].filter(Boolean);
-    if (target.snippet) {
-      headerLines.push('', target.snippet);
-    }
-
-    const noteItem: WorkspaceItem = {
-      id: uid('wrk'),
+    const emailRecord: CustomerEmailRecord = {
+      id: uid('eml'),
       customerId: customer.id,
-      bucket: 'note',
-      title: `📩 Gelen E-posta: ${target.subject || '(Konusuz E-posta)'}`.slice(0, 190),
-      content: headerLines.join('\n'),
-      color: 'ice',
-      pinned: false,
-      fileName: '',
-      mimeType: '',
-      fileSize: 0,
-      driveFileId: '',
-      driveUrl: '',
-      versionLabel: '',
-      createdBy: actor.id,
+      gmailMessageId: target.gmailMessageId,
+      threadId: target.threadId,
+      direction: 'inbound',
+      source: 'candidate_approved',
+      fromName: target.fromName,
+      fromEmail: cleanEmail,
+      toEmail: target.toEmail,
+      ccEmail: '',
+      subject: target.subject || '(Konusuz E-posta)',
+      bodyText: target.snippet,
+      attachments: (target.attachments ?? []).map((a, idx) => {
+        const savedMatch = attItems[idx];
+        return {
+          fileName: a.fileName,
+          mimeType: a.mimeType,
+          fileSize: a.fileSize,
+          ...(savedMatch ? { workspaceItemId: savedMatch.id } : {}),
+          ...(!a.supported ? { skipped: true } : {}),
+        };
+      }),
+      sentByUserId: '',
+      occurredAt: target.receivedAt || now,
       createdAt: now,
-      updatedAt: now,
     };
 
-    const savedItems = [noteItem, ...attItems];
+    const savedItems = [...attItems];
     db.workspaceItems = [...savedItems, ...db.workspaceItems];
+    db.customerEmails = [emailRecord, ...(db.customerEmails ?? [])];
 
     const updatedInbound: InboundEmailItem = {
       ...target,
@@ -1783,6 +1788,7 @@ export const crmApi = {
       inboundEmail: updatedInbound,
       customer,
       savedItems,
+      emailRecord,
       activityLog,
     };
   },
@@ -1832,39 +1838,37 @@ export const crmApi = {
       updatedAt: now,
     }));
 
-    const headerLines = [
-      `Gönderen: ${target.fromName ? `${target.fromName} <${target.fromEmail}>` : target.fromEmail}`,
-      target.toEmail ? `Alıcı: ${target.toEmail}` : '',
-      target.receivedAt ? `Tarih: ${target.receivedAt.replace('T', ' ').slice(0, 16)}` : '',
-      supportedAtts.length > 0
-        ? `Müşteri Dosyaları'na Kaydedilen Ekler (${supportedAtts.length}): ${supportedAtts.map((a) => a.fileName).join(', ')}`
-        : '',
-    ].filter(Boolean);
-    if (target.snippet) {
-      headerLines.push('', target.snippet);
-    }
-
-    const noteItem: WorkspaceItem = {
-      id: uid('wrk'),
+    const emailRecord: CustomerEmailRecord = {
+      id: uid('eml'),
       customerId: customer.id,
-      bucket: 'note',
-      title: `📩 Gelen E-posta: ${target.subject || '(Konusuz E-posta)'}`.slice(0, 190),
-      content: headerLines.join('\n'),
-      color: 'ice',
-      pinned: false,
-      fileName: '',
-      mimeType: '',
-      fileSize: 0,
-      driveFileId: '',
-      driveUrl: '',
-      versionLabel: '',
-      createdBy: actor.id,
+      gmailMessageId: target.gmailMessageId,
+      threadId: target.threadId,
+      direction: 'inbound',
+      source: 'candidate_linked',
+      fromName: target.fromName,
+      fromEmail: target.fromEmail,
+      toEmail: target.toEmail,
+      ccEmail: '',
+      subject: target.subject || '(Konusuz E-posta)',
+      bodyText: target.snippet,
+      attachments: (target.attachments ?? []).map((a, idx) => {
+        const savedMatch = attItems[idx];
+        return {
+          fileName: a.fileName,
+          mimeType: a.mimeType,
+          fileSize: a.fileSize,
+          ...(savedMatch ? { workspaceItemId: savedMatch.id } : {}),
+          ...(!a.supported ? { skipped: true } : {}),
+        };
+      }),
+      sentByUserId: '',
+      occurredAt: target.receivedAt || now,
       createdAt: now,
-      updatedAt: now,
     };
 
-    const savedItems = [noteItem, ...attItems];
+    const savedItems = [...attItems];
     db.workspaceItems = [...savedItems, ...db.workspaceItems];
+    db.customerEmails = [emailRecord, ...(db.customerEmails ?? [])];
 
     const updatedInbound: InboundEmailItem = {
       ...target,
@@ -1890,6 +1894,7 @@ export const crmApi = {
       inboundEmail: updatedInbound,
       customer,
       savedItems,
+      emailRecord,
       activityLog,
     };
   },
@@ -1928,6 +1933,7 @@ export const crmApi = {
         quoteTemplates: db.quoteTemplates ?? [],
         customerProjects: db.customerProjects ?? [],
         inboundEmails: db.inboundEmails ?? [],
+        customerEmails: db.customerEmails ?? [],
         workspaceItems: db.workspaceItems,
         itemComments: db.itemComments,
         pricingItems: db.pricingItems,

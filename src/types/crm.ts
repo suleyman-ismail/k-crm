@@ -44,6 +44,7 @@ export type LogisticsResponsibility = 'customer' | 'kadnar' | 'shared';
 export type CustomerDetailTab =
   | 'projects'
   | 'notes'
+  | 'emails'
   | 'client_files'
   | 'our_docs'
   | 'pricing'
@@ -358,6 +359,7 @@ export interface BootstrapPayload {
   quoteTemplates?: QuoteTemplate[];
   customerProjects?: CustomerProject[];
   inboundEmails?: InboundEmailItem[];
+  customerEmails?: CustomerEmailRecord[];
   workspaceItems: WorkspaceItem[];
   itemComments: ItemComment[];
   pricingItems: PricingItem[];
@@ -429,6 +431,43 @@ export interface SendCustomerEmailResult {
   remainingQuota: number;
   activityLog?: ActivityLog;
   savedItems?: WorkspaceItem[];
+  emailRecord?: CustomerEmailRecord;
+}
+
+export type CustomerEmailDirection = 'inbound' | 'outbound';
+
+export type CustomerEmailSource =
+  | 'gmail_sync'
+  | 'kcrm_send'
+  | 'candidate_approved'
+  | 'candidate_linked';
+
+export interface CustomerEmailAttachmentRef {
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  workspaceItemId?: string;
+  driveUrl?: string;
+  skipped?: boolean;
+}
+
+export interface CustomerEmailRecord {
+  id: string;
+  customerId: string;
+  gmailMessageId: string;
+  threadId: string;
+  direction: CustomerEmailDirection;
+  source: CustomerEmailSource;
+  fromName: string;
+  fromEmail: string;
+  toEmail: string;
+  ccEmail: string;
+  subject: string;
+  bodyText: string;
+  attachments: CustomerEmailAttachmentRef[];
+  sentByUserId: string;
+  occurredAt: string;
+  createdAt: string;
 }
 
 export type InboundEmailStatus = 'pending' | 'matched' | 'approved' | 'linked' | 'dismissed';
@@ -471,16 +510,19 @@ export interface ApproveInboundEmailInput {
 export interface InboundEmailSyncResult {
   scannedMessages: number;
   matchedCount: number;
+  outboundCount?: number;
   candidateCount: number;
   attachmentsSaved: number;
   gmailAvailable: boolean;
   warning?: string;
   inboundEmails?: InboundEmailItem[];
+  customerEmails?: CustomerEmailRecord[];
 }
 
 export interface InboundEmailResolutionResult {
   inboundEmail: InboundEmailItem;
   customer?: Customer;
   savedItems: WorkspaceItem[];
+  emailRecord?: CustomerEmailRecord;
   activityLog?: ActivityLog;
 }

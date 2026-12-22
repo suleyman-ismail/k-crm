@@ -1,0 +1,271 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { buildEmailReplyDraft, sequenceCustomerEmails } from '@/domain/customerEmails';
+import { useCrmStore } from '@/store/useCrmStore';
+import type { Customer, CustomerEmailRecord } from '@/types/crm';
+import { CustomerMailboxPanel } from './CustomerMailboxPanel';
+
+const adminUser = {
+  id: 'usr_admin',
+  username: 'suleyman',
+  fullName: 'Süleyman İsmail',
+  email: 'export@kadnargroup.com',
+  phone: '',
+  role: 'SUPER_ADMIN' as const,
+  canViewCosts: true,
+  active: true,
+  createdAt: '2026-01-01T00:00:00.000Z',
+};
+
+const customerA: Customer = {
+  id: 'cus_a',
+  companyName: 'WMG Construction',
+  contactName: 'Miroslav Georgiev',
+  phone: '+359888111222',
+  email: 'miroslav@wmg.bg',
+  country: 'Bulgaristan',
+  city: 'Plovdiv',
+  address: '',
+  productGroup: 'light_steel',
+  stage: 'quote_sent',
+  rejectionReason: '',
+  includesInstallation: false,
+  assignedTo: 'usr_admin',
+  driveFolderId: 'fld_a',
+  driveFolderUrl: '',
+  createdBy: 'usr_admin',
+  createdAt: '2026-12-20T08:00:00.000Z',
+  updatedAt: '2026-12-22T12:00:00.000Z',
+};
+
+const sampleEmails: CustomerEmailRecord[] = [
+  {
+    id: 'eml_2',
+    customerId: 'cus_a',
+    gmailMessageId: 'gm_2',
+    threadId: 'th_a',
+    direction: 'outbound',
+    source: 'kcrm_send',
+    fromName: 'Kadnar Group',
+    fromEmail: 'export@kadnargroup.com',
+    toEmail: 'miroslav@wmg.bg',
+    ccEmail: '',
+    subject: 'Re: Plovdiv Steel Hangar Inquiry',
+    bodyText: 'Dear Miroslav, please find our initial offer attached.',
+    attachments: [
+      {
+        fileName: 'WMG_Offer_v1.pdf',
+        mimeType: 'application/pdf',
+        fileSize: 210_000,
+        workspaceItemId: 'wrk_offer_1',
+        driveUrl: 'https://drive.google.com/file/d/drv_offer_1/view',
+      },
+    ],
+    sentByUserId: 'usr_admin',
+    occurredAt: '2026-12-21T14:30:00.000Z',
+    createdAt: '2026-12-21T14:30:01.000Z',
+  },
+  {
+    id: 'eml_1',
+    customerId: 'cus_a',
+    gmailMessageId: 'gm_1',
+    threadId: 'th_a',
+    direction: 'inbound',
+    source: 'gmail_sync',
+    fromName: 'Miroslav Georgiev',
+    fromEmail: 'miroslav@wmg.bg',
+    toEmail: 'export@kadnargroup.com',
+    ccEmail: '',
+    subject: 'Plovdiv Steel Hangar Inquiry',
+    bodyText: 'Hello Kadnar Group, here is our initial DWG plan.',
+    attachments: [
+      {
+        fileName: 'plovdiv_plan.dwg',
+        mimeType: 'application/octet-stream',
+        fileSize: 480_000,
+        workspaceItemId: 'wrk_dwg_1',
+      },
+    ],
+    sentByUserId: '',
+    occurredAt: '2026-12-20T09:15:00.000Z',
+    createdAt: '2026-12-20T09:16:00.000Z',
+  },
+  {
+    id: 'eml_3',
+    customerId: 'cus_a',
+    gmailMessageId: 'gm_3',
+    threadId: 'th_a',
+    direction: 'inbound',
+    source: 'gmail_sync',
+    fromName: 'Miroslav Georgiev',
+    fromEmail: 'miroslav@wmg.bg',
+    toEmail: 'export@kadnargroup.com',
+    ccEmail: '',
+    subject: 'Re: Plovdiv Steel Hangar Inquiry',
+    bodyText: 'Thank you, can we revise the roof slope to 25 degrees?',
+    attachments: [],
+    sentByUserId: '',
+    occurredAt: '2026-12-22T11:45:00.000Z',
+    createdAt: '2026-12-22T11:45:10.000Z',
+  },
+  {
+    id: 'eml_other_customer',
+    customerId: 'cus_b',
+    gmailMessageId: 'gm_99',
+    threadId: 'th_b',
+    direction: 'inbound',
+    source: 'gmail_sync',
+    fromName: 'Other Buyer',
+    fromEmail: 'buyer@other.fr',
+    toEmail: 'export@kadnargroup.com',
+    ccEmail: '',
+    subject: 'SECRET OTHER CUSTOMER MAIL',
+    bodyText: 'Must never bleed into customer A mailbox',
+    attachments: [],
+    sentByUserId: '',
+    occurredAt: '2026-12-22T12:00:00.000Z',
+    createdAt: '2026-12-22T12:00:00.000Z',
+  },
+];
+
+describe('CustomerMailboxPanel', () => {
+  beforeEach(() => {
+    useCrmStore.setState({
+      user: adminUser,
+      users: [adminUser],
+      customers: [customerA],
+      customerEmails: sampleEmails,
+      inboundSyncing: false,
+      workspaceItems: [
+        {
+          id: 'wrk_dwg_1',
+          customerId: 'cus_a',
+          bucket: 'client_file',
+          title: 'plovdiv_plan.dwg',
+          content: '',
+          color: 'ice',
+          pinned: false,
+          fileName: 'plovdiv_plan.dwg',
+          mimeType: 'application/octet-stream',
+          fileSize: 480_000,
+          driveFileId: 'drv_dwg_1',
+          driveUrl: 'https://drive.google.com/file/d/drv_dwg_1/view',
+          versionLabel: '',
+          createdBy: 'email_sync',
+          createdAt: '2026-12-20T09:16:00.000Z',
+          updatedAt: '2026-12-20T09:16:00.000Z',
+        },
+        {
+          id: 'wrk_offer_1',
+          customerId: 'cus_a',
+          bucket: 'our_doc',
+          title: 'WMG_Offer_v1.pdf',
+          content: '',
+          color: 'white',
+          pinned: false,
+          fileName: 'WMG_Offer_v1.pdf',
+          mimeType: 'application/pdf',
+          fileSize: 210_000,
+          driveFileId: 'drv_offer_1',
+          driveUrl: 'https://drive.google.com/file/d/drv_offer_1/view',
+          versionLabel: '',
+          createdBy: 'usr_admin',
+          createdAt: '2026-12-21T14:30:01.000Z',
+          updatedAt: '2026-12-21T14:30:01.000Z',
+        },
+      ],
+    });
+  });
+
+  it('isolates emails strictly to the active customer and numbers them #1..#3 newest-first by default', () => {
+    render(<CustomerMailboxPanel customer={customerA} />);
+
+    // Other customer's email never bleeds in
+    expect(screen.queryByText('SECRET OTHER CUSTOMER MAIL')).not.toBeInTheDocument();
+
+    // All 3 emails of customer A appear, ordered #3 -> #2 -> #1 (newest on top)
+    const cards = screen.getAllByTestId(/customer-email-card-/);
+    expect(cards.map((el) => el.getAttribute('data-testid'))).toEqual([
+      'customer-email-card-3',
+      'customer-email-card-2',
+      'customer-email-card-1',
+    ]);
+
+    expect(screen.getByText('#3')).toBeInTheDocument();
+    expect(screen.getByText('#2')).toBeInTheDocument();
+    expect(screen.getByText('#1')).toBeInTheDocument();
+
+    // Toggling sort order flips display to #1 -> #2 -> #3 while preserving sequence numbers
+    fireEvent.click(screen.getByLabelText('E-posta sıralama yönünü değiştir'));
+    const ascCards = screen.getAllByTestId(/customer-email-card-/);
+    expect(ascCards.map((el) => el.getAttribute('data-testid'))).toEqual([
+      'customer-email-card-1',
+      'customer-email-card-2',
+      'customer-email-card-3',
+    ]);
+  });
+
+  it('preserves true #sequenceNumber when filtering by Gelen / Gönderilen and triggers Reply + Dosyalarda Aç', () => {
+    const onReply = vi.fn();
+    const onOpenFilesTab = vi.fn();
+
+    render(
+      <CustomerMailboxPanel
+        customer={customerA}
+        onReply={onReply}
+        onOpenFilesTab={onOpenFilesTab}
+      />,
+    );
+
+    // Filter to Outbound only -> only #2 remains, still numbered #2!
+    fireEvent.click(screen.getByRole('button', { name: /Gönderilen \(1\)/i }));
+    const outCards = screen.getAllByTestId(/customer-email-card-/);
+    expect(outCards).toHaveLength(1);
+    expect(outCards[0]).toHaveAttribute('data-testid', 'customer-email-card-2');
+
+    // Open linked outbound attachment in Teklif Belgeleri
+    fireEvent.click(
+      screen.getByLabelText('WMG_Offer_v1.pdf dosyasını müşteri dosyalarında görüntüle'),
+    );
+    expect(onOpenFilesTab).toHaveBeenCalledWith('our_docs');
+
+    // Switch back to All and click Reply on #3
+    fireEvent.click(screen.getByRole('button', { name: /Tümü \(3\)/i }));
+    fireEvent.click(screen.getByLabelText('#3 numaralı e-postayı yanıtla'));
+    expect(onReply).toHaveBeenCalledTimes(1);
+    expect(onReply.mock.calls[0][0].sequenceNumber).toBe(3);
+
+    const sequenced = sequenceCustomerEmails(sampleEmails, 'cus_a');
+    const draft = buildEmailReplyDraft(sequenced[0], customerA, 'Süleyman İsmail');
+    expect(draft.to).toBe('miroslav@wmg.bg');
+    expect(draft.subject).toBe('Re: Plovdiv Steel Hangar Inquiry');
+    expect(draft.body).toContain('#1');
+  });
+
+  it('hides write actions (Scan, Compose, Reply) for VIEWER role', () => {
+    useCrmStore.setState({
+      user: {
+        ...adminUser,
+        role: 'VIEWER',
+        canViewCosts: false,
+      },
+    });
+
+    render(
+      <CustomerMailboxPanel
+        customer={customerA}
+        onComposeNew={vi.fn()}
+        onReply={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('#3')).toBeInTheDocument();
+    expect(
+      screen.queryByLabelText('Bu müşteri için gelen ve gönderilen Gmail iletilerini şimdi tara'),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText('WMG Construction müşterisine yeni e-posta gönder'),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('#3 numaralı e-postayı yanıtla')).not.toBeInTheDocument();
+  });
+});

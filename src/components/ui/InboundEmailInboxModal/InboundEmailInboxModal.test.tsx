@@ -169,7 +169,7 @@ describe('InboundEmailInboxModal', () => {
           country: 'Çekya',
         }),
       );
-      expect(openCustomer).toHaveBeenCalledWith('cus_new', false, 'client_files');
+      expect(openCustomer).toHaveBeenCalledWith('cus_new', false, 'emails');
     });
   });
 
@@ -213,7 +213,7 @@ describe('InboundEmailInboxModal', () => {
 
     await waitFor(() => {
       expect(linkInboundEmail).toHaveBeenCalledWith('inb_pending_1', 'cus_existing');
-      expect(openCustomer).toHaveBeenCalledWith('cus_existing', false, 'client_files');
+      expect(openCustomer).toHaveBeenCalledWith('cus_existing', false, 'emails');
     });
   });
 

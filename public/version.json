@@ -1,10 +1,10 @@
 {
   "version": "1.3.16",
   "releasedAt": "2026-12-22",
-  "title": "K CRM v1.3.16 — Gelen E-posta, Otomatik Ek Dosya & Aday Kutusu",
+  "title": "K CRM v1.3.16 — Müşteri E-posta Kutusu (#1, #2 Sıralı), Otomatik Ek Dosya & Aday Kutusu",
   "highlights": [
-    "Kayıtlı müşterilerden gelen e-postaların metni Müşteri Notları'na, PDF/DWG/görsel ekleri ise Müşteri Dosyaları'na (Google Drive) otomatik kaydedilir",
-    "Kayıtlı olmayan yeni adreslerden gelen e-postalar spam karışmaması için Aday Kutusu'na düşer; tek tıkla yeni müşteri açılır veya mevcut müşteriye bağlanır",
-    "Renkli & kare sabit müşteri kartları, Ekip Sohbeti emoji/sabitleme ve masaüstü fare kaydırma iyileştirmeleri dahil"
+    "Her müşteri kartında Notlar'ın yanında ayrı E-postalar sekmesi: gelen ve gönderilen tüm mailler tarih ve #1, #2 sıra numarasıyla Notlar'a karışmadan takip edilir",
+    "Gelen e-postalardaki PDF, DWG, DXF ve görsel ekleri otomatik olarak müşterinin Google Drive klasörüne ve Müşteri Dosyaları sekmesine kaydedilir",
+    "Kayıtsız adresler için Aday Kutusu + 9 kart rengi, küçük kare sabit müşteriler ve Ekip Sohbeti emoji/sabitleme iyileştirmeleri dahil"
   ]
 }

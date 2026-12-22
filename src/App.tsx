@@ -141,9 +141,11 @@ export function App() {
           q?.includes('chat=1'),
           q?.includes('tab=tasks')
             ? 'tasks'
-            : q?.includes('tab=client_files')
-              ? 'client_files'
-              : 'notes',
+            : q?.includes('tab=emails')
+              ? 'emails'
+              : q?.includes('tab=client_files')
+                ? 'client_files'
+                : 'notes',
         );
       } else if (route === '/inbound-inbox') {
         useCrmStore.getState().setInboundInboxOpen(true);

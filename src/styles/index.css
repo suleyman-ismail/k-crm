@@ -67,6 +67,15 @@ body {
   color: var(--brand-orange-text);
 }
 
+.kcrm-no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.kcrm-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

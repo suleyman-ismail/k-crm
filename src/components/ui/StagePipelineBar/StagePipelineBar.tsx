@@ -153,7 +153,7 @@ export function StagePipelineBar({
             el.scrollLeft += e.deltaY;
           }
         }}
-        className="overflow-x-auto pb-1"
+        className="kcrm-no-scrollbar overflow-x-auto pb-1"
       >
         <ol className="flex min-w-max items-center gap-1 sm:w-full sm:min-w-0">
           {activeStages.map((st, idx) => {

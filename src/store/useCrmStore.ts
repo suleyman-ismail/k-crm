@@ -9,6 +9,7 @@ import type {
   Customer,
   CustomerCardColor,
   CustomerDetailTab,
+  CustomerEmailRecord,
   CustomerMessage,
   CustomerProject,
   CustomerStage,
@@ -98,6 +99,7 @@ interface CrmStoreState {
   quoteTemplates: QuoteTemplate[];
   customerProjects: CustomerProject[];
   inboundEmails: InboundEmailItem[];
+  customerEmails: CustomerEmailRecord[];
   workspaceItems: WorkspaceItem[];
   itemComments: ItemComment[];
   pricingItems: PricingItem[];
@@ -429,6 +431,7 @@ function extractSnapshot(state: CrmStoreState): BootstrapPayload | null {
     quoteTemplates: state.quoteTemplates,
     customerProjects: state.customerProjects,
     inboundEmails: state.inboundEmails,
+    customerEmails: state.customerEmails,
     workspaceItems: persistableWorkspaceItems,
     itemComments: persistableItemComments,
     pricingItems: state.pricingItems,
@@ -482,6 +485,12 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
                 : c,
             ),
             selectedCustomerId: s.selectedCustomerId === tempId ? realId : s.selectedCustomerId,
+            customerProjects: s.customerProjects.map((p) =>
+              p.customerId === tempId ? { ...p, customerId: realId } : p,
+            ),
+            customerEmails: s.customerEmails.map((em) =>
+              em.customerId === tempId ? { ...em, customerId: realId } : em,
+            ),
             workspaceItems: s.workspaceItems.map((w) =>
               w.customerId === tempId ? { ...w, customerId: realId } : w,
             ),
@@ -634,6 +643,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
     quoteTemplates: bootCache?.payload.quoteTemplates ?? [],
     customerProjects: bootCache?.payload.customerProjects ?? [],
     inboundEmails: bootCache?.payload.inboundEmails ?? [],
+    customerEmails: bootCache?.payload.customerEmails ?? [],
     workspaceItems: bootCache?.payload.workspaceItems ?? [],
     itemComments: bootCache?.payload.itemComments ?? [],
     pricingItems: bootCache?.payload.pricingItems ?? [],
@@ -870,6 +880,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
           if (cached) {
             set({
               ...cached.payload,
+              customerEmails: cached.payload.customerEmails ?? [],
               customerTags:
                 cached.payload.customerTags && cached.payload.customerTags.length > 0
                   ? cached.payload.customerTags
@@ -937,6 +948,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
             quoteTemplates: data.quoteTemplates ?? s.quoteTemplates,
             customerProjects: data.customerProjects ?? s.customerProjects,
             inboundEmails: data.inboundEmails ?? s.inboundEmails,
+            customerEmails: data.customerEmails ?? s.customerEmails,
             workspaceItems: data.workspaceItems ?? s.workspaceItems,
             itemComments: data.itemComments ?? s.itemComments,
             pricingItems: data.pricingItems ?? s.pricingItems,
@@ -967,6 +979,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
             quoteTemplates: data.quoteTemplates ?? [],
             customerProjects: data.customerProjects ?? [],
             inboundEmails: data.inboundEmails ?? [],
+            customerEmails: data.customerEmails ?? [],
             workspaceItems: data.workspaceItems ?? [],
             itemComments: data.itemComments ?? [],
             pricingItems: data.pricingItems ?? [],
@@ -1048,6 +1061,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
         quoteTemplates: [],
         customerProjects: [],
         inboundEmails: [],
+        customerEmails: [],
         workspaceItems: [],
         itemComments: [],
         pricingItems: [],
@@ -1405,6 +1419,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
         inboundEmails: s.inboundEmails.map((e) =>
           e.matchedCustomerId === id ? { ...e, matchedCustomerId: '' } : e,
         ),
+        customerEmails: s.customerEmails.filter((em) => em.customerId !== id),
         workspaceItems: s.workspaceItems.filter((w) => w.customerId !== id),
         itemComments: s.itemComments.filter((c) => c.customerId !== id),
         pricingItems: s.pricingItems.filter((p) => p.customerId !== id),
@@ -2016,7 +2031,20 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
           saved.length > 0
             ? [...saved, ...s.workspaceItems.filter((w) => !savedIds.has(w.id))]
             : s.workspaceItems;
+        const nextCustomerEmails = result.emailRecord
+          ? [
+              result.emailRecord,
+              ...s.customerEmails.filter((em) => em.id !== result.emailRecord!.id),
+            ]
+          : s.customerEmails;
+        const nextCustomers = result.sentAt
+          ? s.customers.map((c) =>
+              c.id === input.customerId ? { ...c, updatedAt: result.sentAt } : c,
+            )
+          : s.customers;
         return {
+          customers: nextCustomers,
+          customerEmails: nextCustomerEmails,
           activityLogs: nextActivityLogs,
           workspaceItems: nextWorkspaceItems,
         };
@@ -2106,10 +2134,14 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
       set({ inboundSyncing: true });
       try {
         const res = await crmApi.syncInboundEmailsNow();
-        if (res.inboundEmails) {
-          set({ inboundEmails: res.inboundEmails });
+        if (res.inboundEmails || res.customerEmails) {
+          set((s) => ({
+            inboundEmails: res.inboundEmails ?? s.inboundEmails,
+            customerEmails: res.customerEmails ?? s.customerEmails,
+          }));
         }
-        if (res.matchedCount > 0 || res.candidateCount > 0) {
+        const outboundCount = res.outboundCount ?? 0;
+        if (res.matchedCount > 0 || outboundCount > 0 || res.candidateCount > 0) {
           await get().hydrate(true, false);
         } else {
           persistStateSnapshot(get());
@@ -2117,10 +2149,13 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
         triggerHaptic('light');
         if (!res.gmailAvailable && res.warning) {
           get().pushToast('info', res.warning);
-        } else if (res.matchedCount > 0 || res.candidateCount > 0) {
+        } else if (res.matchedCount > 0 || outboundCount > 0 || res.candidateCount > 0) {
           const parts: string[] = [];
           if (res.matchedCount > 0) {
-            parts.push(`${res.matchedCount} müşteri e-postası kartına işlendi`);
+            parts.push(`${res.matchedCount} gelen e-posta müşteri kutusuna eklendi`);
+          }
+          if (outboundCount > 0) {
+            parts.push(`${outboundCount} gönderilen Gmail e-postası eklendi`);
           }
           if (res.attachmentsSaved > 0) {
             parts.push(`${res.attachmentsSaved} ek dosya Drive'a kaydedildi`);
@@ -2130,7 +2165,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
           }
           get().pushToast('success', parts.join(' · '));
         } else {
-          get().pushToast('info', 'Yeni gelen müşteri e-postası bulunmadı.');
+          get().pushToast('info', 'Yeni gelen veya gönderilen müşteri e-postası bulunmadı.');
         }
         return res;
       } finally {
@@ -2148,12 +2183,16 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
         const nextInbound = s.inboundEmails.map((item) =>
           item.id === res.inboundEmail.id ? res.inboundEmail : item,
         );
+        const nextCustomerEmails = res.emailRecord
+          ? [res.emailRecord, ...s.customerEmails.filter((em) => em.id !== res.emailRecord!.id)]
+          : s.customerEmails;
         const nextActivityLogs = res.activityLog
           ? [res.activityLog, ...s.activityLogs.filter((a) => a.id !== res.activityLog!.id)]
           : s.activityLogs;
         return {
           customers: nextCustomers,
           inboundEmails: nextInbound,
+          customerEmails: nextCustomerEmails,
           workspaceItems: [...res.savedItems, ...s.workspaceItems.filter((w) => !savedIds.has(w.id))],
           activityLogs: nextActivityLogs,
         };
@@ -2175,6 +2214,9 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
       set((s) => {
         const savedIds = new Set(res.savedItems.map((w) => w.id));
         const now = res.inboundEmail.processedAt || new Date().toISOString();
+        const nextCustomerEmails = res.emailRecord
+          ? [res.emailRecord, ...s.customerEmails.filter((em) => em.id !== res.emailRecord!.id)]
+          : s.customerEmails;
         return {
           customers: s.customers.map((c) =>
             c.id === customerId ? { ...c, updatedAt: now } : c,
@@ -2182,6 +2224,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
           inboundEmails: s.inboundEmails.map((item) =>
             item.id === res.inboundEmail.id ? res.inboundEmail : item,
           ),
+          customerEmails: nextCustomerEmails,
           workspaceItems: [...res.savedItems, ...s.workspaceItems.filter((w) => !savedIds.has(w.id))],
           activityLogs: res.activityLog
             ? [res.activityLog, ...s.activityLogs.filter((a) => a.id !== res.activityLog!.id)]
@@ -2193,7 +2236,9 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
       const attCount = res.savedItems.filter((w) => w.bucket === 'client_file').length;
       get().pushToast(
         'success',
-        `E-posta müşteriye bağlandı${attCount > 0 ? ` (${attCount} ek dosya kaydedildi)` : ''}.`,
+        `E-posta müşterinin E-postalar kutusuna aktarıldı${
+          attCount > 0 ? ` (${attCount} ek dosya kaydedildi)` : ''
+        }.`,
       );
       return res;
     },
