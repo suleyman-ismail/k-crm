@@ -21,6 +21,7 @@ import {
   Sparkles,
   UserCog,
   UserPlus,
+  Users,
   X,
 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal/Modal';
@@ -88,6 +89,9 @@ export function AdminSettingsView({
   const pushToast = useCrmStore((s) => s.pushToast);
 
   const isAdmin = canManageUsers(user);
+  const [settingsTab, setSettingsTab] = useState<'account' | 'notifications' | 'team' | 'system'>(
+    'account',
+  );
 
   // Add new user form
   const [newUsername, setNewUsername] = useState('');
@@ -428,7 +432,57 @@ export function AdminSettingsView({
         </button>
       </div>
 
+      {/* Tidy Settings Section Tabs (no features removed) */}
+      <nav
+        role="tablist"
+        aria-label="Ayarlar sekmeleri"
+        className="flex flex-wrap gap-1.5 rounded-2xl border border-zinc-200 bg-zinc-50 p-1.5 dark:border-zinc-800 dark:bg-zinc-900/70"
+      >
+        {(
+          [
+            { id: 'account', label: 'Hesap', icon: UserCog },
+            {
+              id: 'notifications',
+              label: 'Bildirimler',
+              icon: BellRing,
+              dot:
+                pushState === 'granted'
+                  ? 'bg-emerald-500'
+                  : pushState === 'denied'
+                    ? 'bg-rose-500'
+                    : 'bg-zinc-400',
+            },
+            { id: 'team', label: 'Ekip', icon: Users },
+            { id: 'system', label: 'Sistem', icon: CloudUpload },
+          ] as const
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const active = settingsTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setSettingsTab(tab.id)}
+              className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition sm:flex-none ${
+                active
+                  ? 'bg-[#1D1D1D] text-white shadow-xs dark:bg-[#F39211] dark:text-[#1D1D1D]'
+                  : 'text-zinc-700 hover:bg-zinc-200/70 dark:text-zinc-300 dark:hover:bg-zinc-800'
+              }`}
+            >
+              <Icon className={`h-3.5 w-3.5 ${active ? 'text-[#F39211] dark:text-[#1D1D1D]' : ''}`} />
+              <span>{tab.label}</span>
+              {'dot' in tab && (
+                <span aria-hidden="true" className={`h-2 w-2 rounded-full ${tab.dot}`} />
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
       {/* Own Account Profile Settings (Available to Every User) */}
+      {settingsTab === 'account' && (
       <section className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
         <div className="flex items-center gap-2">
           <UserCog className="h-5 w-5 text-[#F39211]" />
@@ -540,9 +594,10 @@ export function AdminSettingsView({
           </div>
         </form>
       </section>
+      )}
 
       {/* Team & Role Management (Admin / Super Admin Only) */}
-      {isAdmin && (
+      {settingsTab === 'team' && isAdmin && (
         <section className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
           <div className="flex items-center gap-2">
             <Shield className="h-5 w-5 text-[#F39211]" />
@@ -816,7 +871,7 @@ export function AdminSettingsView({
       )}
 
       {/* Team Directory for Non-Admin Users */}
-      {!isAdmin && users.filter((u) => u.active && u.id !== user?.id).length > 0 && (
+      {settingsTab === 'team' && !isAdmin && users.filter((u) => u.active && u.id !== user?.id).length > 0 && (
         <section
           aria-label="Ekip WhatsApp rehberi"
           className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900"
@@ -887,6 +942,7 @@ export function AdminSettingsView({
       )}
 
       {/* Own Password Change (All Signed-In Users) */}
+      {settingsTab === 'account' && (
       <section className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
         <div className="flex items-center gap-2">
           <Lock className="h-5 w-5 text-[#F39211]" />
@@ -938,10 +994,11 @@ export function AdminSettingsView({
           </div>
         </form>
       </section>
+      )}
 
       {/* Mobile PWA Install & Lock-Screen Push Notifications */}
-      <div className="grid gap-4 lg:grid-cols-2">
-        <section className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+      {settingsTab === 'notifications' && (
+      <section className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Smartphone className="h-5 w-5 text-[#F39211]" />
@@ -1014,8 +1071,10 @@ export function AdminSettingsView({
             <p>2. Ana ekrandaki <strong>K CRM</strong> ikonundan girip yukarıdaki <strong>Bildirimleri Aç</strong> butonuna basın.</p>
           </div>
         </section>
+      )}
 
         {/* Google Drive Sync & Automatic Nightly Backup */}
+      {settingsTab === 'system' && (
         <section className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
           <div className="flex items-center gap-2">
             <CloudUpload className="h-5 w-5 text-emerald-600" />
@@ -1084,9 +1143,10 @@ export function AdminSettingsView({
             </div>
           </div>
         </section>
-      </div>
+      )}
 
       {/* Changelog History */}
+      {settingsTab === 'system' && (
       <section className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
         <div className="flex items-center gap-2">
           <Sparkles className="h-4 w-4 text-[#F39211]" />
@@ -1111,6 +1171,7 @@ export function AdminSettingsView({
           </div>
         ))}
       </section>
+      )}
 
       {/* Edit Team Member Profile Modal */}
       <Modal

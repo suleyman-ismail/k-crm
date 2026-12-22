@@ -1,6 +1,6 @@
-// K CRM (Kadnar Group) Service Worker v1.3.23
+// K CRM (Kadnar Group) Service Worker v1.3.24
 // Cache-first for immutable Vite hashed assets & versioned icons/manifest + network-first (no-cache) HTML navigation + RFC 8291 encrypted & tickle fallback VAPID Web Push receiver
-const CACHE_NAME = 'k-crm-v1.3.23';
+const CACHE_NAME = 'k-crm-v1.3.24';
 const CORE_SHELL = [
   './',
   'index.html',
@@ -243,17 +243,23 @@ self.addEventListener('push', (event) => {
         // Ignore client broadcast errors
       }
 
+      const compactText = (raw, maxLen) => {
+        const cleaned = String(raw || '').replace(/\s+/g, ' ').trim();
+        if (cleaned.length <= maxLen) return cleaned;
+        return `${cleaned.slice(0, Math.max(0, maxLen - 1)).trim()}…`;
+      };
+
       const baseOpts = {
         icon: 'icon-192.png',
         badge: 'icon-192.png',
-        vibrate: [140, 60, 140],
+        vibrate: [90, 40, 90],
         renotify: true,
       };
 
       if (notifications.length === 0) {
-        await self.registration.showNotification('K CRM — Kadnar Group', {
+        await self.registration.showNotification('K CRM', {
           ...baseOpts,
-          body: 'Yeni bir ekip mesajı, müşteri veya takvim bildiriminiz var.',
+          body: 'Yeni bildiriminiz var.',
           tag: 'k-crm-general',
           data: { route: '/general-chat' },
         });
@@ -261,9 +267,9 @@ self.addEventListener('push', (event) => {
       }
 
       for (const item of notifications) {
-        await self.registration.showNotification(item.title || 'K CRM', {
+        await self.registration.showNotification(compactText(item.title || 'K CRM', 60), {
           ...baseOpts,
-          body: item.body || '',
+          body: compactText(item.body || '', 90),
           tag: item.id || 'k-crm-item',
           data: { route: item.linkPath || '/' },
         });

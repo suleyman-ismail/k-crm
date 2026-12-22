@@ -404,7 +404,7 @@ export function usePwaUpdates(vapidPublicKey: string, userId?: string | null) {
         if ('serviceWorker' in navigator) {
           const reg = await navigator.serviceWorker.ready;
           await reg.showNotification('K CRM Test Bildirimi', {
-            body: 'Ekip mesajları ve yorumlar bu cihazda anında bildirim verecek.',
+            body: 'Bildirimler aktif.',
             icon: 'icon-192.png',
             badge: 'icon-192.png',
             tag: `kcrm-test-${Date.now()}`,
@@ -430,9 +430,20 @@ export function usePwaUpdates(vapidPublicKey: string, userId?: string | null) {
         };
       }
       if (res.sentCount > 0) {
+        const statusLabel = res.statuses.length ? `HTTP ${res.statuses.join(', ')}` : 'HTTP 201';
+        if (res.encryptedCount > 0) {
+          return {
+            ok: true,
+            message: `Test bildirimi ${res.sentCount} cihaza şifreli gönderildi (${statusLabel}).`,
+          };
+        }
+        const errPart =
+          res.encryptErrors && res.encryptErrors.length > 0
+            ? ` · ${res.encryptErrors[0]}`
+            : '';
         return {
           ok: true,
-          message: `Test bildirimi ${res.sentCount} cihazınıza gönderildi! Birkaç saniye içinde ekranınıza düşecek.`,
+          message: `Test bildirimi şifresiz yedekle gönderildi (${statusLabel}${errPart}).`,
         };
       }
       return {

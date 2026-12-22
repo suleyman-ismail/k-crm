@@ -1,9 +1,10 @@
 {
-  "version": "1.3.23",
+  "version": "1.3.24",
   "releasedAt": "2026-12-22",
-  "title": "K CRM v1.3.23 — Satır İçi E-posta Notları & Doğru Bildirim Yönlendirmesi",
+  "title": "K CRM v1.3.24 — Kompakt Bildirimler, Push Teşhisi & Sade Ayarlar",
   "highlights": [
-    "E-postalara bırakılan ekip içi notlar (ör. Teklif maili, İlk gelen mail) artık kapalı mail satırında başlığın hemen yanında küçük etiket olarak görünür",
-    "E-posta notu bildirimleri arka uçta E-posta Notu başlığıyla oluşturulur ve tıklandığında doğrudan E-postalar sekmesini açar"
+    "Gelen telefon bildirimleri artık tek satırda sade ve kompakt başlık/özetle görünür (kısa metin sınırı ve hafif titreşim)",
+    "Push gönderimi güvenli ikili Blob yapısına alındı; Test Bildirimi sonucu şifreleme durumu, HTTP kodu ve varsa hata nedenini açıkça gösterir ve tabloda pushDelivered alanını günceller",
+    "Yönetim & Ayarlar sayfası hiçbir özellik kaldırılmadan Hesap, Bildirimler, Ekip ve Sistem sekmelerine toplandı"
   ]
 }

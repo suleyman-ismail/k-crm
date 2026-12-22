@@ -4406,7 +4406,7 @@ function handleSendTestPush_(ss, actor) {
     id: notifId,
     type: 'system',
     title: 'K CRM Test Bildirimi',
-    body: 'Telefon bildirimleri aktif! Ekip mesajları anında bu ekrana düşecek.',
+    body: 'Bildirimler aktif.',
     linkPath: '/general-chat',
     createdAt: now,
   };
@@ -4429,12 +4429,16 @@ function handleSendTestPush_(ss, actor) {
   let failedCount = 0;
   let encryptedCount = 0;
   const statuses = [];
+  const encryptErrors = [];
   const staleSubIds = [];
 
   userSubs.forEach(function (s) {
     try {
       const res = sendWebPushMessage_(s, notifPayload);
       statuses.push(res.status || 0);
+      if (res.encryptError) {
+        encryptErrors.push(String(res.encryptError).slice(0, 120));
+      }
       if (res.ok) {
         sentCount++;
         if (res.encrypted) encryptedCount++;
@@ -4447,8 +4451,13 @@ function handleSendTestPush_(ss, actor) {
     } catch (e) {
       failedCount++;
       statuses.push(0);
+      encryptErrors.push(String(e && e.message ? e.message : e).slice(0, 120));
     }
   });
+
+  if (sentCount > 0) {
+    updateRowById_(ss, 'notifications', notifId, { pushDelivered: true });
+  }
 
   staleSubIds.forEach(function (subId) {
     deleteRowByField_(ss, 'push_subscriptions', 'id', subId);
@@ -4460,6 +4469,7 @@ function handleSendTestPush_(ss, actor) {
     failedCount: failedCount,
     encryptedCount: encryptedCount,
     statuses: statuses,
+    encryptErrors: encryptErrors,
   };
 }
 
@@ -4812,20 +4822,23 @@ function sendWebPushMessage_(sub, payloadObj) {
   const p256dh = String((sub && sub.p256dh) || '').trim();
   const auth = String((sub && sub.auth) || '').trim();
   let encryptedSignedBytes = null;
+  let encryptError = '';
   if (p256dh && auth && payloadObj) {
     try {
       encryptedSignedBytes = encryptWebPushPayload_(p256dh, auth, JSON.stringify(payloadObj));
     } catch (e) {
       encryptedSignedBytes = null;
+      encryptError = String(e && e.message ? e.message : e).slice(0, 120);
     }
   }
 
   let res;
   if (encryptedSignedBytes) {
+    const payloadBlob = Utilities.newBlob(encryptedSignedBytes, 'application/octet-stream');
     res = UrlFetchApp.fetch(endpoint, {
       method: 'post',
       contentType: 'application/octet-stream',
-      payload: encryptedSignedBytes,
+      payload: payloadBlob,
       muteHttpExceptions: true,
       headers: {
         'Content-Encoding': 'aes128gcm',
@@ -4853,6 +4866,7 @@ function sendWebPushMessage_(sub, payloadObj) {
     status: code,
     stale: code === 404 || code === 410,
     encrypted: Boolean(encryptedSignedBytes),
+    encryptError: encryptError,
   };
 }
 

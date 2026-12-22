@@ -2253,7 +2253,10 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
       uaPub: Buffer,
       authSecret: Buffer,
     ) => {
-      const body = Buffer.from((signedPayload as number[]).map((b) => b & 0xff));
+      const rawBytes = Array.isArray(signedPayload)
+        ? signedPayload
+        : (signedPayload as { getBytes: () => number[] }).getBytes();
+      const body = Buffer.from(rawBytes.map((b) => b & 0xff));
       const salt = body.subarray(0, 16);
       const idlen = body[20];
       const asPub = body.subarray(21, 21 + idlen);
@@ -2411,6 +2414,7 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
       sentCount: 1,
       failedCount: 0,
       encryptedCount: 1,
+      encryptErrors: [],
     });
     const testPlain = decryptAes128Gcm(pushFetchCalls[0].payload, busraEcdh, busraPub, busraAuth);
     expect(testPlain.title).toBe('K CRM Test Bildirimi');

@@ -305,6 +305,7 @@ export interface TestPushResult {
   failedCount: number;
   encryptedCount: number;
   statuses: number[];
+  encryptErrors?: string[];
 }
 
 export interface ChangelogRelease {

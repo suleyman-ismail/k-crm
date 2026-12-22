@@ -12,7 +12,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.3.23';
+export const APP_VERSION = '1.3.24';
 export const GENERAL_CHAT_ID = '__team_general__';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
@@ -266,6 +266,16 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.3.24',
+    releasedAt: '2026-12-22',
+    title: 'K CRM v1.3.24 — Kompakt Bildirimler, Push Teşhisi & Sade Ayarlar',
+    highlights: [
+      'Gelen telefon bildirimleri artık tek satırda sade ve kompakt başlık/özetle görünür (kısa metin sınırı ve hafif titreşim)',
+      'Push gönderimi güvenli ikili Blob yapısına alındı; Test Bildirimi sonucu şifreleme durumu, HTTP kodu ve varsa hata nedenini açıkça gösterir ve tabloda pushDelivered alanını günceller',
+      'Yönetim & Ayarlar sayfası hiçbir özellik kaldırılmadan Hesap, Bildirimler, Ekip ve Sistem sekmelerine toplandı',
+    ],
+  },
   {
     version: '1.3.23',
     releasedAt: '2026-12-22',
