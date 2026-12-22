@@ -12,7 +12,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.3.25';
+export const APP_VERSION = '1.3.26';
 export const GENERAL_CHAT_ID = '__team_general__';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
@@ -266,6 +266,16 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.3.26',
+    releasedAt: '2026-12-22',
+    title: 'K CRM v1.3.26 — Kompakt & Düzenli Ayarlar',
+    highlights: [
+      'Ayarlar sayfasındaki uzun formlar (Parola Değiştir, Yeni Üye Ekle, API Bağlantısı, iPhone adımları ve eski sürümler) varsayılan olarak katlanarak tek bakışta kompakt hale getirildi',
+      'Ekip satırlarındaki ikincil işlemler "Diğer" menüsüne toplandı; yönetici olmayan kullanıcılar için boş ekip durumu eklendi',
+      'Sekme erişilebilirliği (tabpanel / aria-controls) iyileştirildi',
+    ],
+  },
   {
     version: '1.3.25',
     releasedAt: '2026-12-22',

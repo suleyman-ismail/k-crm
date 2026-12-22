@@ -2,6 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import {
   BellRing,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   CloudUpload,
   Copy,
   Dices,
@@ -104,6 +106,11 @@ export function AdminSettingsView({
   const [newCanViewCosts, setNewCanViewCosts] = useState(false);
   const [userFormErr, setUserFormErr] = useState('');
   const [creatingUser, setCreatingUser] = useState(false);
+  const [addUserOpen, setAddUserOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [expandedMemberId, setExpandedMemberId] = useState<string | null>(null);
+  const [apiUrlOpen, setApiUrlOpen] = useState(false);
+  const [showAllChangelog, setShowAllChangelog] = useState(false);
 
   // Ephemeral in-memory invite card shown right after user creation or password reset
   const [inviteCard, setInviteCard] = useState<PendingInviteCard | null>(null);
@@ -225,6 +232,7 @@ export function AdminSettingsView({
       setNewPhone('');
       setNewRole('SALES');
       setNewCanViewCosts(false);
+      setAddUserOpen(false);
     } catch (err) {
       setUserFormErr(err instanceof Error ? err.message : 'Kullanıcı oluşturulamadı.');
     } finally {
@@ -433,10 +441,10 @@ export function AdminSettingsView({
       </div>
 
       {/* Tidy Settings Section Tabs (no features removed) */}
-      <nav
+      <div
         role="tablist"
         aria-label="Ayarlar sekmeleri"
-        className="flex flex-wrap gap-1.5 rounded-2xl border border-zinc-200 bg-zinc-50 p-1.5 dark:border-zinc-800 dark:bg-zinc-900/70"
+        className="flex gap-1 rounded-2xl border border-zinc-200 bg-zinc-50 p-1 dark:border-zinc-800 dark:bg-zinc-900/70"
       >
         {(
           [
@@ -461,39 +469,41 @@ export function AdminSettingsView({
           return (
             <button
               key={tab.id}
+              id={`settings-tab-${tab.id}`}
               type="button"
               role="tab"
               aria-selected={active}
+              aria-controls={`settings-panel-${tab.id}`}
               onClick={() => setSettingsTab(tab.id)}
-              className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition sm:flex-none ${
+              className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-bold transition sm:flex-none sm:px-3.5 ${
                 active
                   ? 'bg-[#1D1D1D] text-white shadow-xs dark:bg-[#F39211] dark:text-[#1D1D1D]'
                   : 'text-zinc-700 hover:bg-zinc-200/70 dark:text-zinc-300 dark:hover:bg-zinc-800'
               }`}
             >
-              <Icon className={`h-3.5 w-3.5 ${active ? 'text-[#F39211] dark:text-[#1D1D1D]' : ''}`} />
-              <span>{tab.label}</span>
+              <Icon className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-[#F39211] dark:text-[#1D1D1D]' : ''}`} />
+              <span className="truncate">{tab.label}</span>
               {'dot' in tab && (
-                <span aria-hidden="true" className={`h-2 w-2 rounded-full ${tab.dot}`} />
+                <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${tab.dot}`} />
               )}
             </button>
           );
         })}
-      </nav>
+      </div>
 
       {/* Own Account Profile Settings (Available to Every User) */}
       {settingsTab === 'account' && (
-      <section className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+      <section
+        id="settings-panel-account"
+        role="tabpanel"
+        aria-labelledby="settings-tab-account"
+        className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900"
+      >
         <div className="flex items-center gap-2">
-          <UserCog className="h-5 w-5 text-[#F39211]" />
-          <div>
-            <h2 className="text-base font-bold text-zinc-900 dark:text-white">
-              Hesap Bilgilerim
-            </h2>
-            <p className="text-xs text-zinc-500">
-              Uygulamada görünen adınızı, giriş kullanıcı adınızı (@etiket) ve e-posta adresinizi güncelleyin.
-            </p>
-          </div>
+          <UserCog className="h-4 w-4 text-[#F39211]" />
+          <h2 className="text-sm font-bold text-zinc-900 dark:text-white">
+            Hesap Bilgilerim
+          </h2>
         </div>
 
         <form onSubmit={handleSaveOwnProfile} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -598,17 +608,28 @@ export function AdminSettingsView({
 
       {/* Team & Role Management (Admin / Super Admin Only) */}
       {settingsTab === 'team' && isAdmin && (
-        <section className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
-          <div className="flex items-center gap-2">
-            <Shield className="h-5 w-5 text-[#F39211]" />
-            <div>
-              <h2 className="text-base font-bold text-zinc-900 dark:text-white">
-                Ekip Üyeleri &amp; Admin Yetkilendirme
+        <section
+          id="settings-panel-team"
+          role="tabpanel"
+          aria-labelledby="settings-tab-team"
+          className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Shield className="h-4 w-4 text-[#F39211]" />
+              <h2 className="text-sm font-bold text-zinc-900 dark:text-white">
+                Ekip ({users.length})
               </h2>
-              <p className="text-xs text-zinc-500">
-                Yeni kullanıcı adı/parola oluşturun, istediğiniz kişiyi Admin yapın veya alış maliyeti yetkisini yönetin.
-              </p>
             </div>
+            <button
+              type="button"
+              onClick={() => setAddUserOpen((v) => !v)}
+              aria-expanded={addUserOpen}
+              className="kcrm-orange-btn inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs"
+            >
+              <UserPlus className="h-3.5 w-3.5" />
+              {addUserOpen ? 'Formu Kapat' : 'Yeni Üye'}
+            </button>
           </div>
 
           {inviteCard && (
@@ -665,7 +686,8 @@ export function AdminSettingsView({
             </div>
           )}
 
-          <form onSubmit={handleCreateUser} className="space-y-3 rounded-xl bg-zinc-50 p-4 dark:bg-zinc-950">
+          {addUserOpen && (
+          <form onSubmit={handleCreateUser} className="space-y-3 rounded-xl bg-zinc-50 p-3.5 dark:bg-zinc-950">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="inline-flex items-center gap-1.5 text-xs font-bold text-zinc-800 dark:text-zinc-200">
                 <UserPlus className="h-4 w-4 text-[#F39211]" /> Yeni Ekip Üyesi Ekle
@@ -755,41 +777,71 @@ export function AdminSettingsView({
               </button>
             </div>
           </form>
+          )}
 
-          <div className="space-y-2">
-            {users.map((u) => (
+          <div className="divide-y divide-zinc-200 overflow-hidden rounded-xl border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
+            {users.map((u) => {
+              const actionsOpen = expandedMemberId === u.id;
+              return (
               <div
                 key={u.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200 p-3 text-xs dark:border-zinc-800"
+                className="bg-white p-3 text-xs dark:bg-zinc-900"
               >
-                <div>
-                  <p className="font-bold text-zinc-900 dark:text-white">
-                    {u.fullName}{' '}
-                    <span className="font-normal text-zinc-500">(@{u.username})</span>
-                  </p>
-                  <p className="text-[11px] text-zinc-500">
-                    {ROLE_LABELS[u.role]} · {u.canViewCosts ? 'Maliyet Yetkili' : 'Maliyet Gizli'}
-                    {u.phone ? ` · ${u.phone}` : ''}
-                    {!u.active ? ' · PASİF' : ''}
-                  </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate font-bold text-zinc-900 dark:text-white">
+                      {u.fullName}{' '}
+                      <span className="font-normal text-zinc-500">(@{u.username})</span>
+                    </p>
+                    <p className="text-[11px] text-zinc-500">
+                      {ROLE_LABELS[u.role]} · {u.canViewCosts ? 'Maliyet ✓' : 'Maliyet gizli'}
+                      {u.phone ? ` · ${u.phone}` : ''}
+                      {!u.active ? ' · PASİF' : ''}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    {u.phone && u.id !== user?.id && (
+                      <a
+                        href={buildWhatsAppUrl(
+                          u.phone,
+                          `Merhaba ${u.fullName.split(' ')[0]}, K CRM üzerinden yazıyorum:`,
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`${u.fullName} ile WhatsApp sohbeti aç`}
+                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-emerald-700"
+                      >
+                        <MessageCircle className="h-3.5 w-3.5" />
+                        <span className="hidden sm:inline">WhatsApp</span>
+                      </a>
+                    )}
+                    {(u.role !== 'SUPER_ADMIN' || user?.role === 'SUPER_ADMIN') && (
+                      <button
+                        type="button"
+                        onClick={() => openEditUserModal(u)}
+                        aria-label={`${u.fullName} profilini düzenle`}
+                        className="inline-flex items-center gap-1 rounded-lg border border-zinc-300 px-2.5 py-1 text-[11px] font-semibold hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                      >
+                        <Pencil className="h-3.5 w-3.5 text-[#F39211]" />
+                        <span className="hidden sm:inline">Düzenle</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setExpandedMemberId(actionsOpen ? null : u.id)}
+                      aria-expanded={actionsOpen}
+                      aria-label={`${u.fullName} diğer işlemler`}
+                      className="inline-flex items-center gap-1 rounded-lg border border-zinc-300 px-2 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                    >
+                      <span>Diğer</span>
+                      {actionsOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                    </button>
+                  </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  {u.phone && u.id !== user?.id && (
-                    <a
-                      href={buildWhatsAppUrl(
-                        u.phone,
-                        `Merhaba ${u.fullName.split(' ')[0]}, K CRM üzerinden yazıyorum:`,
-                      )}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={`${u.fullName} ile WhatsApp sohbeti aç`}
-                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-emerald-700"
-                    >
-                      <MessageCircle className="h-3.5 w-3.5" />
-                      WhatsApp
-                    </a>
-                  )}
+                {actionsOpen && (
+                <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-zinc-100 pt-2.5 dark:border-zinc-800">
                   <button
                     type="button"
                     onClick={() => void handleCopyQuickLink(u.fullName, u.username)}
@@ -799,18 +851,6 @@ export function AdminSettingsView({
                     <Copy className="h-3.5 w-3.5" />
                     Davet Linki
                   </button>
-
-                  {(u.role !== 'SUPER_ADMIN' || user?.role === 'SUPER_ADMIN') && (
-                    <button
-                      type="button"
-                      onClick={() => openEditUserModal(u)}
-                      aria-label={`${u.fullName} profilini düzenle`}
-                      className="inline-flex items-center gap-1 rounded-lg border border-zinc-300 px-2.5 py-1 text-[11px] font-semibold hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
-                    >
-                      <Pencil className="h-3.5 w-3.5 text-[#F39211]" />
-                      Düzenle
-                    </button>
-                  )}
 
                   {u.role !== 'SUPER_ADMIN' && (
                     <>
@@ -864,30 +904,35 @@ export function AdminSettingsView({
                     </>
                   )}
                 </div>
+                )}
               </div>
-            ))}
+              );
+            })}
           </div>
         </section>
       )}
 
       {/* Team Directory for Non-Admin Users */}
-      {settingsTab === 'team' && !isAdmin && users.filter((u) => u.active && u.id !== user?.id).length > 0 && (
+      {settingsTab === 'team' && !isAdmin && (
         <section
+          id="settings-panel-team"
+          role="tabpanel"
+          aria-labelledby="settings-tab-team"
           aria-label="Ekip WhatsApp rehberi"
-          className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900"
+          className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900"
         >
           <div className="flex items-center gap-2">
-            <MessageCircle className="h-5 w-5 text-emerald-600" />
-            <div>
-              <h2 className="text-base font-bold text-zinc-900 dark:text-white">
-                Ekip Rehberi (WhatsApp)
-              </h2>
-              <p className="text-xs text-zinc-500">
-                Ekip arkadaşlarınıza tek dokunuşla WhatsApp üzerinden ulaşın.
-              </p>
-            </div>
+            <MessageCircle className="h-4 w-4 text-emerald-600" />
+            <h2 className="text-sm font-bold text-zinc-900 dark:text-white">
+              Ekip Rehberi
+            </h2>
           </div>
-          <div className="space-y-2">
+          {users.filter((u) => u.active && u.id !== user?.id).length === 0 ? (
+            <p className="text-xs text-zinc-500">
+              Henüz başka aktif ekip üyesi bulunmuyor.
+            </p>
+          ) : (
+          <div className="divide-y divide-zinc-200 overflow-hidden rounded-xl border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
             {users
               .filter((u) => u.active && u.id !== user?.id)
               .map((u) => {
@@ -895,7 +940,7 @@ export function AdminSettingsView({
                 return (
                   <div
                     key={u.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-200 p-3 text-xs dark:border-zinc-800"
+                    className="flex flex-wrap items-center justify-between gap-2 bg-white p-3 text-xs dark:bg-zinc-900"
                   >
                     <div>
                       <p className="font-bold text-zinc-900 dark:text-white">
@@ -938,24 +983,31 @@ export function AdminSettingsView({
                 );
               })}
           </div>
+          )}
         </section>
       )}
 
       {/* Own Password Change (All Signed-In Users) */}
       {settingsTab === 'account' && (
-      <section className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="flex items-center gap-2">
-          <Lock className="h-5 w-5 text-[#F39211]" />
-          <div>
-            <h2 className="text-sm font-bold text-zinc-900 dark:text-white">
-              Kendi Parolamı Değiştir
-            </h2>
-            <p className="text-xs text-zinc-500">
-              Parolanızı değiştirdiğinizde güvenlik gereği diğer cihazlardaki oturumlarınız otomatik kapanır.
-            </p>
-          </div>
-        </div>
-        <form onSubmit={handleChangeOwnPassword} className="grid gap-2.5 sm:grid-cols-3">
+      <section className="rounded-2xl border border-zinc-200 bg-white shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+        <button
+          type="button"
+          onClick={() => setPasswordOpen((v) => !v)}
+          aria-expanded={passwordOpen}
+          className="flex w-full items-center justify-between gap-2 p-4 text-left"
+        >
+          <span className="flex items-center gap-2 text-sm font-bold text-zinc-900 dark:text-white">
+            <Lock className="h-4 w-4 text-[#F39211]" />
+            Kendi Parolamı Değiştir
+          </span>
+          {passwordOpen ? (
+            <ChevronUp className="h-4 w-4 text-zinc-500" />
+          ) : (
+            <ChevronDown className="h-4 w-4 text-zinc-500" />
+          )}
+        </button>
+        {passwordOpen && (
+        <form onSubmit={handleChangeOwnPassword} className="grid gap-2.5 border-t border-zinc-100 p-4 pt-3 sm:grid-cols-3 dark:border-zinc-800">
           <PasswordInput
             value={currentPwd}
             onChange={setCurrentPwd}
@@ -983,7 +1035,10 @@ export function AdminSettingsView({
           {ownPwdErr && (
             <p className="sm:col-span-3 text-xs font-semibold text-rose-600">{ownPwdErr}</p>
           )}
-          <div className="sm:col-span-3 flex justify-end">
+          <div className="sm:col-span-3 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[11px] text-zinc-500">
+              Diğer cihazlardaki oturumlarınız güvenlik gereği kapatılır.
+            </p>
             <button
               type="submit"
               disabled={changingOwnPwd}
@@ -993,17 +1048,23 @@ export function AdminSettingsView({
             </button>
           </div>
         </form>
+        )}
       </section>
       )}
 
       {/* Mobile PWA Install & Lock-Screen Push Notifications */}
       {settingsTab === 'notifications' && (
-      <section className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+      <section
+        id="settings-panel-notifications"
+        role="tabpanel"
+        aria-labelledby="settings-tab-notifications"
+        className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900"
+      >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Smartphone className="h-5 w-5 text-[#F39211]" />
+              <Smartphone className="h-4 w-4 text-[#F39211]" />
               <h2 className="text-sm font-bold text-zinc-900 dark:text-white">
-                Telefon Kurulumu &amp; Push Bildirimleri
+                Bildirimler &amp; Telefon Kurulumu
               </h2>
             </div>
             <span
@@ -1025,19 +1086,18 @@ export function AdminSettingsView({
             </span>
           </div>
 
-          <p className="text-xs text-zinc-600 dark:text-zinc-400">
-            Genel Ekip Sohbeti, müşteri kartı sohbetleri ve belge/not yorumlarında mesajı yazan hariç
-            tüm aktif ekibin telefonuna anında kilit ekranı bildirimi düşer.
+          <p className="text-xs text-zinc-500">
+            Sohbet mesajları, @etiketlemeler ve not yorumları telefonunuza anında düşer.
           </p>
 
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => void handlePushClick()}
-              className="kcrm-orange-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs"
+              className="kcrm-orange-btn inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs"
             >
-              <BellRing className="h-4 w-4" />
-              {pushState === 'granted' ? 'Bildirimler Aktif (Yenile)' : 'Telefon Bildirimlerini Aç'}
+              <BellRing className="h-3.5 w-3.5" />
+              {pushState === 'granted' ? 'Aktif (Yenile)' : 'Bildirimleri Aç'}
             </button>
 
             <button
@@ -1047,52 +1107,71 @@ export function AdminSettingsView({
               aria-label="Bu cihaza test bildirimi gönder"
               className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs font-bold text-zinc-800 hover:bg-zinc-50 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-200 dark:hover:bg-zinc-800"
             >
-              <BellRing className="h-4 w-4 text-[#F39211]" />
-              {testingPush ? 'Gönderiliyor...' : 'Test Bildirimi Gönder'}
+              <BellRing className="h-3.5 w-3.5 text-[#F39211]" />
+              {testingPush ? 'Gönderiliyor...' : 'Test Gönder'}
             </button>
 
             {canInstallPwa && (
               <button
                 type="button"
                 onClick={() => void onInstallPwa()}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#1D1D1D] px-4 py-2 text-xs font-bold text-white hover:bg-zinc-800"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#1D1D1D] px-3.5 py-2 text-xs font-bold text-white hover:bg-zinc-800"
               >
-                <Download className="h-4 w-4 text-[#F39211]" />
-                Telefona Uygulama Olarak İndir
+                <Download className="h-3.5 w-3.5 text-[#F39211]" />
+                Uygulamayı İndir
               </button>
             )}
           </div>
 
-          <div className="space-y-1 rounded-xl bg-zinc-50 p-3 text-xs text-zinc-700 dark:bg-zinc-950 dark:text-zinc-300">
-            <p className="font-bold text-zinc-900 dark:text-white">
-              iPhone (iOS) Kurulum &amp; Bildirim Adımları:
-            </p>
-            <p>1. Safari&apos;de alttaki <strong>Paylaş</strong> simgesine dokunup <strong>&quot;Ana Ekrana Ekle&quot;</strong> seçin.</p>
-            <p>2. Ana ekrandaki <strong>K CRM</strong> ikonundan girip yukarıdaki <strong>Bildirimleri Aç</strong> butonuna basın.</p>
-          </div>
+          <details className="rounded-xl bg-zinc-50 px-3 py-2 text-xs text-zinc-700 dark:bg-zinc-950 dark:text-zinc-300">
+            <summary className="cursor-pointer font-semibold text-zinc-800 dark:text-zinc-200">
+              iPhone (iOS) kurulum adımları
+            </summary>
+            <div className="mt-2 space-y-1 text-[11px] text-zinc-600 dark:text-zinc-400">
+              <p>1. Safari&apos;de <strong>Paylaş</strong> → <strong>&quot;Ana Ekrana Ekle&quot;</strong> seçin.</p>
+              <p>2. Ana ekrandaki <strong>K CRM</strong> ikonundan girip <strong>Bildirimleri Aç</strong>&apos;a basın.</p>
+            </div>
+          </details>
         </section>
       )}
 
         {/* Google Drive Sync & Automatic Nightly Backup */}
       {settingsTab === 'system' && (
-        <section className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
-          <div className="flex items-center gap-2">
-            <CloudUpload className="h-5 w-5 text-emerald-600" />
-            <h2 className="text-sm font-bold text-zinc-900 dark:text-white">
-              Google Drive Bağlantısı &amp; Otomatik Yedekleme
-            </h2>
+        <section
+          id="settings-panel-system"
+          role="tabpanel"
+          aria-labelledby="settings-tab-system"
+          className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <CloudUpload className="h-4 w-4 text-emerald-600" />
+              <h2 className="text-sm font-bold text-zinc-900 dark:text-white">
+                Google Drive Yedekleme
+              </h2>
+            </div>
+            {isAdmin && (
+              <button
+                type="button"
+                disabled={backingUp}
+                onClick={() => void handleBackupNow()}
+                className="kcrm-orange-btn inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs disabled:opacity-60"
+              >
+                <CloudUpload className="h-3.5 w-3.5" />
+                {backingUp ? 'Yedekleniyor...' : 'Şimdi Yedekle'}
+              </button>
+            )}
           </div>
 
-          <div className="space-y-1 rounded-xl bg-zinc-50 p-3 text-xs dark:bg-zinc-950">
-            <p className="font-semibold text-zinc-800 dark:text-zinc-200">
-              Plan: {backupStatus.autoSchedule}
-            </p>
-            <p className="text-zinc-500">
-              Son Yedek:{' '}
-              {backupStatus.lastBackupAt
-                ? new Date(backupStatus.lastBackupAt).toLocaleString('tr-TR')
-                : 'Henüz yedek alınmadı'}
-            </p>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-zinc-50 px-3 py-2.5 text-xs dark:bg-zinc-950">
+            <span className="text-zinc-600 dark:text-zinc-300">
+              {backupStatus.autoSchedule} · Son:{' '}
+              <strong>
+                {backupStatus.lastBackupAt
+                  ? new Date(backupStatus.lastBackupAt).toLocaleString('tr-TR')
+                  : 'Henüz yok'}
+              </strong>
+            </span>
             {backupStatus.lastBackupUrl && (
               <a
                 href={backupStatus.lastBackupUrl}
@@ -1100,70 +1179,80 @@ export function AdminSettingsView({
                 rel="noreferrer"
                 className="kcrm-orange-text inline-flex items-center gap-1 font-semibold hover:underline"
               >
-                Son Drive Yedeğini Aç <ExternalLink className="h-3.5 w-3.5" />
+                Aç <ExternalLink className="h-3.5 w-3.5" />
               </a>
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {isAdmin && (
-              <button
-                type="button"
-                disabled={backingUp}
-                onClick={() => void handleBackupNow()}
-                className="kcrm-orange-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs disabled:opacity-60"
-              >
-                <CloudUpload className="h-4 w-4" />
-                {backingUp ? 'Yedekleniyor...' : 'Şimdi Yedekle'}
-              </button>
+          <div className="border-t border-zinc-100 pt-2.5 dark:border-zinc-800">
+            <button
+              type="button"
+              onClick={() => setApiUrlOpen((v) => !v)}
+              aria-expanded={apiUrlOpen}
+              className="flex w-full items-center justify-between text-xs font-semibold text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <Link2 className="h-3.5 w-3.5" /> Gelişmiş: API Bağlantısı
+              </span>
+              {apiUrlOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+            </button>
+            {apiUrlOpen && (
+              <div className="mt-2 flex gap-2">
+                <input
+                  id="settings-gas-url"
+                  type="url"
+                  value={gasUrl}
+                  onChange={(e) => setGasUrl(e.target.value)}
+                  aria-label="Apps Script Web App URL"
+                  placeholder="https://script.google.com/macros/s/.../exec"
+                  className="flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs dark:border-zinc-700 dark:bg-zinc-950"
+                />
+                <button
+                  type="button"
+                  disabled={testingUrl}
+                  onClick={() => void handleSaveGasUrl()}
+                  className="rounded-xl bg-[#1D1D1D] px-3.5 py-2 text-xs font-bold text-white hover:bg-zinc-800"
+                >
+                  {testingUrl ? '...' : 'Kaydet'}
+                </button>
+              </div>
             )}
-          </div>
-
-          <div className="space-y-1.5 border-t border-zinc-200 pt-3 dark:border-zinc-800">
-            <label htmlFor="settings-gas-url" className="inline-flex items-center gap-1 text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-              <Link2 className="h-3.5 w-3.5" /> Apps Script Web App URL
-            </label>
-            <div className="flex gap-2">
-              <input
-                id="settings-gas-url"
-                type="url"
-                value={gasUrl}
-                onChange={(e) => setGasUrl(e.target.value)}
-                placeholder="https://script.google.com/macros/s/.../exec"
-                className="flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs dark:border-zinc-700 dark:bg-zinc-950"
-              />
-              <button
-                type="button"
-                disabled={testingUrl}
-                onClick={() => void handleSaveGasUrl()}
-                className="rounded-xl bg-[#1D1D1D] px-3.5 py-2 text-xs font-bold text-white hover:bg-zinc-800"
-              >
-                {testingUrl ? '...' : 'Kaydet'}
-              </button>
-            </div>
           </div>
         </section>
       )}
 
-      {/* Changelog History */}
+      {/* Changelog History (latest shown, older collapsed) */}
       {settingsTab === 'system' && (
-      <section className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="flex items-center gap-2">
-          <Sparkles className="h-4 w-4 text-[#F39211]" />
-          <h2 className="text-sm font-bold text-zinc-900 dark:text-white">
-            Sürüm &amp; Güncelleme Geçmişi
-          </h2>
+      <section className="space-y-2.5 rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-[#F39211]" />
+            <h2 className="text-sm font-bold text-zinc-900 dark:text-white">
+              Sürüm Geçmişi
+            </h2>
+          </div>
+          {CHANGELOG_RELEASES.length > 1 && (
+            <button
+              type="button"
+              onClick={() => setShowAllChangelog((v) => !v)}
+              aria-expanded={showAllChangelog}
+              className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2.5 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            >
+              <span>{showAllChangelog ? 'Daralt' : `Tümü (${CHANGELOG_RELEASES.length})`}</span>
+              {showAllChangelog ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+            </button>
+          )}
         </div>
-        {CHANGELOG_RELEASES.map((rel) => (
-          <div key={rel.version} className="space-y-2 rounded-xl bg-zinc-50 p-3.5 dark:bg-zinc-950">
+        {(showAllChangelog ? CHANGELOG_RELEASES : CHANGELOG_RELEASES.slice(0, 1)).map((rel) => (
+          <div key={rel.version} className="space-y-1.5 rounded-xl bg-zinc-50 p-3 dark:bg-zinc-950">
             <div className="flex items-center justify-between text-xs">
               <span className="font-bold text-zinc-900 dark:text-white">{rel.title}</span>
-              <span className="text-zinc-500">{rel.releasedAt}</span>
+              <span className="shrink-0 text-[11px] text-zinc-500">{rel.releasedAt}</span>
             </div>
-            <ul className="space-y-1 text-xs text-zinc-600 dark:text-zinc-400">
+            <ul className="space-y-1 text-[11px] text-zinc-600 dark:text-zinc-400">
               {rel.highlights.map((h, i) => (
                 <li key={i} className="flex items-start gap-1.5">
-                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#F39211]" />
+                  <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0 text-[#F39211]" />
                   <span>{h}</span>
                 </li>
               ))}
