@@ -1,11 +1,10 @@
 {
-  "version": "1.3.19",
+  "version": "1.3.22",
   "releasedAt": "2026-12-22",
-  "title": "K CRM v1.3.19 — Sade & Toplu Görünüm (Etiketler Görünür)",
+  "title": "K CRM v1.3.22 — Kompakt Notlar, E-posta Baloncukları & Mobil Cila",
   "highlights": [
-    "Üst çubuktaki Yenile, Tema ve Ayarlar düğmeleri tek Profil açılır menüsüne toplandı; sağda yalnızca Ara, Genel Sohbet, Bildirimler ve Profil kaldı",
-    "Müşteri penceresindeki 9 sekme önde en sık kullanılan 5 sekme + yanında 'Diğer ▾' menüsü olacak şekilde düzenlendi",
-    "Müşteri listesi ve pano kartlarında etiketler görünür kalırken ikincil aksiyonlar tek '⋯' menüsünde birleştirildi",
-    "Ana panoda süreç dağılımı, ülke/kayıp özeti ve ekip WhatsApp rehberi katlanabilir 'Daha Fazla Analiz' bölümüne alındı"
+    "Müşteri Notları artık kapalıyken tek satır başlık ve kısa özet olarak listelenir; dokununca tam metin, renk seçici, yorum baloncukları ve düzenleme açılır",
+    "E-postalar sekmesindeki her iletiye ekip içi yorum baloncuğu (Not Bırak) eklenebilir; müşteriye gönderilmez ve satır üzerinde yorum sayısı görünür",
+    "Mobil ve klavye cilası: dar mobilde e-posta tarihi kapalı satırda görünür, süreç ilerleme noktalarının dokunma alanı büyüdü ve Escape yalnızca açık süreç menüsünü kapatır"
   ]
 }
