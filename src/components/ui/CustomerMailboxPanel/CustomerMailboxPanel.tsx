@@ -14,6 +14,8 @@ import {
   Reply,
   Search,
   Send,
+  ShieldAlert,
+  ShieldCheck,
   Trash2,
 } from 'lucide-react';
 import {
@@ -57,6 +59,7 @@ export function CustomerMailboxPanel({
   const deleteItemComment = useCrmStore((s) => s.deleteItemComment);
   const inboundSyncing = useCrmStore((s) => s.inboundSyncing);
   const syncInboundEmailsNow = useCrmStore((s) => s.syncInboundEmailsNow);
+  const markEmailNotSpam = useCrmStore((s) => s.markEmailNotSpam);
   const pushToast = useCrmStore((s) => s.pushToast);
 
   const writable = canWrite(user);
@@ -404,6 +407,15 @@ export function CustomerMailboxPanel({
                   </span>
 
                   <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
+                    {email.isSpam && (
+                      <span
+                        title="Bu e-posta Gmail'de Spam klasöründeydi"
+                        className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-800 dark:bg-rose-950/70 dark:text-rose-200"
+                      >
+                        <ShieldAlert className="h-2.5 w-2.5" aria-hidden="true" />
+                        <span>Spam</span>
+                      </span>
+                    )}
                     <span className="min-w-0 truncate text-xs font-bold text-zinc-900 sm:text-[13px] dark:text-white">
                       {email.subject || '(Konusuz E-posta)'}
                     </span>
@@ -509,6 +521,17 @@ export function CustomerMailboxPanel({
                       </div>
 
                       <div className="flex flex-wrap items-center gap-1.5">
+                        {writable && email.isSpam && (
+                          <button
+                            type="button"
+                            onClick={() => void markEmailNotSpam('email', email.id)}
+                            aria-label={`#${email.sequenceNumber} numaralı e-postayı spam değil olarak işaretle`}
+                            className="inline-flex items-center gap-1 rounded-xl border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800 transition hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200"
+                          >
+                            <ShieldCheck className="h-3.5 w-3.5" />
+                            <span>Spam Değil</span>
+                          </button>
+                        )}
                         {/* E-posta İçi Yorum Baloncuğu */}
                         <button
                           type="button"

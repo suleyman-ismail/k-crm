@@ -117,6 +117,7 @@ const ACTION_AFFECTED_DOMAINS = {
   approveInboundEmail: ['inboundEmails', 'customerEmails', 'customers', 'workspaceItems', 'activityLogs', 'notifications'],
   linkInboundEmail: ['inboundEmails', 'customerEmails', 'customers', 'workspaceItems', 'activityLogs'],
   dismissInboundEmail: ['inboundEmails'],
+  markEmailNotSpam: ['inboundEmails', 'customerEmails'],
   webhookCreateLead: ['customers', 'workspaceItems', 'activityLogs', 'notifications'],
 };
 const VALID_ROLES = ['SUPER_ADMIN', 'ADMIN', 'SALES', 'VIEWER'];
@@ -183,8 +184,8 @@ const SHEET_SCHEMAS = {
   customers: ['id', 'companyName', 'contactName', 'phone', 'email', 'country', 'city', 'address', 'productGroup', 'stage', 'rejectionReason', 'includesInstallation', 'assignedTo', 'driveFolderId', 'driveFolderUrl', 'createdBy', 'createdAt', 'updatedAt', 'tagsJson', 'cardColor', 'pinned', 'pinnedAt'],
   quote_templates: ['id', 'name', 'productGroup', 'modelName', 'language', 'headerTitle', 'introText', 'technicalSpecs', 'paymentTerms', 'deliveryTerms', 'validityDays', 'footerNote', 'letterheadDataUrl', 'letterheadFileName', 'letterheadDriveFileId', 'letterheadUrl', 'createdBy', 'createdAt', 'updatedAt'],
   customer_projects: ['id', 'customerId', 'projectName', 'productGroup', 'modelName', 'country', 'city', 'deliveryAddress', 'stage', 'estimatedValueEur', 'includesInstallation', 'notes', 'createdBy', 'createdAt', 'updatedAt'],
-  inbound_emails: ['id', 'gmailMessageId', 'threadId', 'fromName', 'fromEmail', 'toEmail', 'subject', 'snippet', 'attachmentsJson', 'status', 'matchedCustomerId', 'receivedAt', 'processedAt'],
-  customer_emails: ['id', 'customerId', 'gmailMessageId', 'threadId', 'direction', 'source', 'fromName', 'fromEmail', 'toEmail', 'ccEmail', 'subject', 'bodyText', 'attachmentsJson', 'sentByUserId', 'occurredAt', 'createdAt'],
+  inbound_emails: ['id', 'gmailMessageId', 'threadId', 'fromName', 'fromEmail', 'toEmail', 'subject', 'snippet', 'attachmentsJson', 'status', 'matchedCustomerId', 'receivedAt', 'processedAt', 'isSpam'],
+  customer_emails: ['id', 'customerId', 'gmailMessageId', 'threadId', 'direction', 'source', 'fromName', 'fromEmail', 'toEmail', 'ccEmail', 'subject', 'bodyText', 'attachmentsJson', 'sentByUserId', 'occurredAt', 'createdAt', 'isSpam'],
   workspace_items: ['id', 'customerId', 'bucket', 'title', 'content', 'color', 'pinned', 'fileName', 'mimeType', 'fileSize', 'driveFileId', 'driveUrl', 'versionLabel', 'createdBy', 'createdAt', 'updatedAt'],
   item_comments: ['id', 'itemId', 'customerId', 'authorId', 'body', 'createdAt'],
   pricing_items: ['id', 'customerId', 'itemName', 'unit', 'quantity', 'supplierName', 'costPrice', 'costCurrency', 'sellPrice', 'sellCurrency', 'fxUsdToEur', 'fxTryToEur', 'notes', 'updatedAt'],
@@ -618,6 +619,8 @@ function dispatchMutation_(ss, actor, action, payload, token) {
       return handleLinkInboundEmail_(ss, actor, payload);
     case 'dismissInboundEmail':
       return handleDismissInboundEmail_(ss, actor, payload);
+    case 'markEmailNotSpam':
+      return handleMarkEmailNotSpam_(ss, actor, payload);
     case 'markCustomerMessagesRead':
       return handleMarkMessagesRead_(ss, actor, payload);
     case 'saveTask':
@@ -2542,6 +2545,7 @@ function serializeInboundEmailRow_(row) {
     matchedCustomerId: String(row.matchedCustomerId || ''),
     receivedAt: String(row.receivedAt || ''),
     processedAt: String(row.processedAt || ''),
+    isSpam: toBool_(row.isSpam),
   };
 }
 
@@ -2584,6 +2588,7 @@ function serializeCustomerEmailRow_(row) {
     sentByUserId: String(row.sentByUserId || ''),
     occurredAt: String(row.occurredAt || row.createdAt || ''),
     createdAt: String(row.createdAt || row.occurredAt || ''),
+    isSpam: toBool_(row.isSpam),
   };
 }
 
@@ -2616,6 +2621,7 @@ function appendCustomerEmailRecord_(ss, fields) {
     sentByUserId: String(fields.sentByUserId || '').trim().slice(0, 64),
     occurredAt: String(fields.occurredAt || nowIso),
     createdAt: String(fields.createdAt || nowIso),
+    isSpam: toBool_(fields.isSpam),
   };
   appendRow_(ss, 'customer_emails', row);
   return serializeCustomerEmailRow_(row);
@@ -3122,6 +3128,7 @@ function syncInboundEmailsInternal_(ss, opts) {
 
     const baseQuery = '(to:kadnargroup.com OR deliveredto:kadnargroup.com OR from:kadnargroup.com OR label:"Kadnar Group" OR label:"Kadnar Prefab") newer_than:14d -in:chats';
     addThreads(GmailApp.search(baseQuery, 0, maxThreads) || []);
+    addThreads(GmailApp.search('in:spam ' + baseQuery, 0, Math.min(maxThreads, 15)) || []);
 
     // Also catch both incoming replies AND outgoing Gmail/phone replies exchanged with registered CRM customers
     for (let bi = 0; bi < recentCustomerEmails.length; bi += 12) {
@@ -3130,6 +3137,7 @@ function syncInboundEmailsInternal_(ss, opts) {
       const joined = batch.join(' OR ');
       const customerQuery = '(from:(' + joined + ') OR to:(' + joined + ')) newer_than:14d -in:chats';
       addThreads(GmailApp.search(customerQuery, 0, Math.min(maxThreads, 15)) || []);
+      addThreads(GmailApp.search('in:spam ' + customerQuery, 0, Math.min(maxThreads, 10)) || []);
     }
   } catch (err) {
     const msg = String(err && err.message ? err.message : err);
@@ -3183,8 +3191,12 @@ function syncInboundEmailsInternal_(ss, opts) {
     if (!thread) continue;
     let threadId = '';
     let hasKadnarLabel = false;
+    let isSpamThread = false;
     try {
       threadId = String(thread.getId() || '');
+      if (typeof thread.isInSpam === 'function') {
+        isSpamThread = Boolean(thread.isInSpam());
+      }
       const labels = thread.getLabels() || [];
       for (let li = 0; li < labels.length; li++) {
         const lname = String(labels[li].getName() || '').trim().toLowerCase();
@@ -3397,6 +3409,7 @@ function syncInboundEmailsInternal_(ss, opts) {
           sentByUserId: '',
           occurredAt: msgDateIso,
           createdAt: nowIso,
+          isSpam: isSpamThread,
         });
         existingCustomerEmails.push(createdInb);
 
@@ -3409,7 +3422,7 @@ function syncInboundEmailsInternal_(ss, opts) {
           ss,
           matchedCustomer.id,
           'email_sync',
-          'Gelen E-posta',
+          isSpamThread ? 'Gelen E-posta (Spam)' : 'Gelen E-posta',
           sender.email + ' adresinden e-posta alındı — Konu: ' + (rawSubject || '(Konusuz)') + attNote,
         );
 
@@ -3424,7 +3437,7 @@ function syncInboundEmailsInternal_(ss, opts) {
         if (targetIds.length > 0) {
           notifyTeam_(ss, '', targetIds, {
             type: 'system',
-            title: 'Yeni Müşteri E-postası: ' + matchedCustomer.companyName,
+            title: (isSpamThread ? 'Yeni Müşteri E-postası (Spam): ' : 'Yeni Müşteri E-postası: ') + matchedCustomer.companyName,
             body:
               (rawSubject || 'Yeni mesaj') +
               (extracted.savedNames.length > 0 ? ' (' + extracted.savedNames.length + ' ek dosya)' : ''),
@@ -3447,6 +3460,7 @@ function syncInboundEmailsInternal_(ss, opts) {
           matchedCustomerId: matchedCustomer.id,
           receivedAt: msgDateIso,
           processedAt: nowIso,
+          isSpam: isSpamThread,
         });
         recordProcessedId(msgId);
         matchedCount++;
@@ -3465,6 +3479,7 @@ function syncInboundEmailsInternal_(ss, opts) {
           matchedCustomerId: '',
           receivedAt: msgDateIso,
           processedAt: nowIso,
+          isSpam: isSpamThread,
         });
         recordProcessedId(msgId);
         candidateCount++;
@@ -3785,6 +3800,49 @@ function handleDismissInboundEmail_(ss, actor, payload) {
     inboundEmail: serializeInboundEmailRow_(
       Object.assign({}, row, { status: 'dismissed', processedAt: nowIso }),
     ),
+  };
+}
+
+function handleMarkEmailNotSpam_(ss, actor, payload) {
+  requireWrite_(actor);
+  const kind = String((payload && payload.kind) || '').trim();
+  const id = String((payload && payload.id) || '').trim();
+  if (!id) throw new Error('E-posta kaydı kimliği gereklidir.');
+  if (kind !== 'candidate' && kind !== 'email') {
+    throw new Error('Geçersiz e-posta türü.');
+  }
+
+  const moveThreadOutOfSpam = function (threadId) {
+    if (!threadId || typeof GmailApp === 'undefined' || !GmailApp) return false;
+    try {
+      if (typeof GmailApp.getThreadById !== 'function') return false;
+      const th = GmailApp.getThreadById(threadId);
+      if (th && typeof th.moveToInbox === 'function') {
+        th.moveToInbox();
+        return true;
+      }
+    } catch (eMove) {}
+    return false;
+  };
+
+  if (kind === 'candidate') {
+    const row = readTable_(ss, 'inbound_emails').find(function (r) { return r.id === id; });
+    if (!row) throw new Error('Aday e-posta kaydı bulunamadı.');
+    updateRowById_(ss, 'inbound_emails', id, { isSpam: false });
+    const movedInGmail = moveThreadOutOfSpam(String(row.threadId || ''));
+    return {
+      movedInGmail: movedInGmail,
+      inboundEmail: serializeInboundEmailRow_(Object.assign({}, row, { isSpam: false })),
+    };
+  }
+
+  const emailRow = readTable_(ss, 'customer_emails').find(function (r) { return r.id === id; });
+  if (!emailRow) throw new Error('E-posta kaydı bulunamadı.');
+  updateRowById_(ss, 'customer_emails', id, { isSpam: false });
+  const movedInGmail = moveThreadOutOfSpam(String(emailRow.threadId || ''));
+  return {
+    movedInGmail: movedInGmail,
+    customerEmail: serializeCustomerEmailRow_(Object.assign({}, emailRow, { isSpam: false })),
   };
 }
 

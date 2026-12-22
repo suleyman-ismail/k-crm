@@ -304,6 +304,7 @@ interface CrmStoreState {
   approveInboundEmail: (input: ApproveInboundEmailInput) => Promise<InboundEmailResolutionResult>;
   linkInboundEmail: (id: string, customerId: string) => Promise<InboundEmailResolutionResult>;
   dismissInboundEmail: (id: string) => Promise<void>;
+  markEmailNotSpam: (kind: 'candidate' | 'email', id: string) => Promise<void>;
 }
 
 const initialDark =
@@ -2265,6 +2266,29 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
       }));
       persistStateSnapshot(get());
       get().pushToast('info', 'Aday e-posta arşivlendi.');
+    },
+
+    markEmailNotSpam: async (kind, id) => {
+      const res = await crmApi.markEmailNotSpam(kind, id);
+      if (res.inboundEmail) {
+        const updated = res.inboundEmail;
+        set((s) => ({
+          inboundEmails: s.inboundEmails.map((item) => (item.id === updated.id ? updated : item)),
+        }));
+      }
+      if (res.customerEmail) {
+        const updated = res.customerEmail;
+        set((s) => ({
+          customerEmails: s.customerEmails.map((em) => (em.id === updated.id ? updated : em)),
+        }));
+      }
+      persistStateSnapshot(get());
+      get().pushToast(
+        'success',
+        res.movedInGmail
+          ? 'Spam işareti kaldırıldı ve Gmail gelen kutusuna taşındı.'
+          : 'Spam işareti kaldırıldı.',
+      );
     },
   };
 });

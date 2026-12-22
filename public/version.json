@@ -1,10 +1,10 @@
 {
-  "version": "1.3.26",
+  "version": "1.3.27",
   "releasedAt": "2026-12-22",
-  "title": "K CRM v1.3.26 — Kompakt & Düzenli Ayarlar",
+  "title": "K CRM v1.3.27 — Gmail Spam Taraması, Otomatik Müşteri Eşleme & Spam Sekmesi",
   "highlights": [
-    "Ayarlar sayfasındaki uzun formlar (Parola Değiştir, Yeni Üye Ekle, API Bağlantısı, iPhone adımları ve eski sürümler) varsayılan olarak katlanarak tek bakışta kompakt hale getirildi",
-    "Ekip satırlarındaki ikincil işlemler 'Diğer' menüsüne toplandı; yönetici olmayan kullanıcılar için boş ekip durumu eklendi",
-    "Sekme erişilebilirliği (tabpanel / aria-controls) iyileştirildi"
+    "Gmail Spam klasörüne düşen kadnargroup.com ve kayıtlı müşteri mailleri otomatik taranır (Çöp Kutusu taranmaz)",
+    "Kayıtlı müşterilerin Spam'a düşen cevapları doğrudan müşteri kartındaki E-postalar sekmesine Spam rozetiyle eklenir",
+    "Yeni/bilinmeyen adreslerin Spam mailleri Gelen E-postalar içindeki ayrı Spam sekmesinde toplanır ve tek tıkla Spam Değil ile Gmail gelen kutusuna taşınır"
   ]
 }

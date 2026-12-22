@@ -319,4 +319,24 @@ describe('CustomerMailboxPanel', () => {
       screen.getByText('Bu e-postaya ekip içi baloncuk notları bırakın (müşteriye gönderilmez).'),
     ).toBeInTheDocument();
   });
+
+  it('shows Spam badge and Spam Değil button for customer replies that landed in Gmail Spam', () => {
+    const markEmailNotSpam = vi.fn().mockResolvedValue(undefined);
+    useCrmStore.setState({
+      markEmailNotSpam,
+      customerEmails: useCrmStore.getState().customerEmails.map((em) =>
+        em.id === 'eml_3' ? { ...em, isSpam: true } : em,
+      ),
+    });
+
+    render(<CustomerMailboxPanel customer={customerA} />);
+
+    // Badge is visible on the collapsed row
+    expect(screen.getByText('Spam')).toBeInTheDocument();
+
+    // Expand and click Spam Değil
+    fireEvent.click(screen.getByRole('button', { name: /#3.*Re: Plovdiv Steel Hangar Inquiry/i }));
+    fireEvent.click(screen.getByLabelText('#3 numaralı e-postayı spam değil olarak işaretle'));
+    expect(markEmailNotSpam).toHaveBeenCalledWith('email', 'eml_3');
+  });
 });

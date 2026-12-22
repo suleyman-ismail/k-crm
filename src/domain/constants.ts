@@ -12,7 +12,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.3.26';
+export const APP_VERSION = '1.3.27';
 export const GENERAL_CHAT_ID = '__team_general__';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
@@ -266,6 +266,16 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.3.27',
+    releasedAt: '2026-12-22',
+    title: 'K CRM v1.3.27 — Gmail Spam Taraması, Otomatik Müşteri Eşleme & Spam Sekmesi',
+    highlights: [
+      'Gmail Spam klasörüne düşen kadnargroup.com ve kayıtlı müşteri mailleri otomatik taranır (Çöp Kutusu taranmaz)',
+      'Kayıtlı müşterilerin Spam\'a düşen cevapları doğrudan müşteri kartındaki E-postalar sekmesine Spam rozetiyle eklenir',
+      'Yeni/bilinmeyen adreslerin Spam mailleri Gelen E-postalar içindeki ayrı Spam sekmesinde toplanır ve tek tıkla Spam Değil ile Gmail gelen kutusuna taşınır',
+    ],
+  },
   {
     version: '1.3.26',
     releasedAt: '2026-12-22',

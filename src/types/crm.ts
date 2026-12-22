@@ -478,6 +478,7 @@ export interface CustomerEmailRecord {
   sentByUserId: string;
   occurredAt: string;
   createdAt: string;
+  isSpam?: boolean;
 }
 
 export type InboundEmailStatus = 'pending' | 'matched' | 'approved' | 'linked' | 'dismissed';
@@ -504,6 +505,7 @@ export interface InboundEmailItem {
   matchedCustomerId: string;
   receivedAt: string;
   processedAt: string;
+  isSpam?: boolean;
 }
 
 export interface ApproveInboundEmailInput {

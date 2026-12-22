@@ -10,6 +10,8 @@ import {
   Paperclip,
   RefreshCw,
   Search,
+  ShieldAlert,
+  ShieldCheck,
   UserPlus,
 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal/Modal';
@@ -24,7 +26,7 @@ import {
 import { useCrmStore } from '@/store/useCrmStore';
 import type { InboundEmailItem, ProductGroup } from '@/types/crm';
 
-type InboxSection = 'pending' | 'history';
+type InboxSection = 'pending' | 'spam' | 'history';
 
 function matchesCustomerLinkQuery(
   c: {
@@ -56,6 +58,7 @@ export function InboundEmailInboxModal() {
   const approveInboundEmail = useCrmStore((s) => s.approveInboundEmail);
   const linkInboundEmail = useCrmStore((s) => s.linkInboundEmail);
   const dismissInboundEmail = useCrmStore((s) => s.dismissInboundEmail);
+  const markEmailNotSpam = useCrmStore((s) => s.markEmailNotSpam);
   const openCustomer = useCrmStore((s) => s.openCustomer);
   const pushToast = useCrmStore((s) => s.pushToast);
 
@@ -87,7 +90,15 @@ export function InboundEmailInboxModal() {
   const pendingItems = useMemo(
     () =>
       [...inboundEmails]
-        .filter((item) => item.status === 'pending')
+        .filter((item) => item.status === 'pending' && !item.isSpam)
+        .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt)),
+    [inboundEmails],
+  );
+
+  const spamItems = useMemo(
+    () =>
+      [...inboundEmails]
+        .filter((item) => item.status === 'pending' && Boolean(item.isSpam))
         .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt)),
     [inboundEmails],
   );
@@ -224,6 +235,18 @@ export function InboundEmailInboxModal() {
     }
   };
 
+  const handleMarkNotSpam = async (item: InboundEmailItem) => {
+    if (!writable || busyId) return;
+    setBusyId(item.id);
+    try {
+      await markEmailNotSpam('candidate', item.id);
+    } catch (err) {
+      pushToast('error', err instanceof Error ? err.message : 'Spam işareti kaldırılamadı.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const formatDateLabel = (iso: string): string => {
     if (!iso) return '';
     return iso.replace('T', ' ').slice(0, 16);
@@ -291,6 +314,25 @@ export function InboundEmailInboxModal() {
 
             <button
               type="button"
+              onClick={() => setSection('spam')}
+              aria-pressed={section === 'spam'}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                section === 'spam'
+                  ? 'bg-[#1D1D1D] text-white dark:bg-[#F39211] dark:text-[#1D1D1D]'
+                  : 'text-zinc-700 hover:bg-zinc-200/70 dark:text-zinc-300 dark:hover:bg-zinc-800'
+              }`}
+            >
+              <ShieldAlert className="h-3.5 w-3.5" />
+              <span>Spam</span>
+              {spamItems.length > 0 && (
+                <span className="rounded-full bg-rose-100 px-1.5 py-0.2 text-[10px] font-extrabold text-rose-800 dark:bg-rose-950/70 dark:text-rose-200">
+                  {spamItems.length}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={() => setSection('history')}
               aria-pressed={section === 'history'}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
@@ -318,24 +360,40 @@ export function InboundEmailInboxModal() {
           )}
         </div>
 
-        {/* Pending Candidates Section */}
-        {section === 'pending' && (
+        {/* Pending & Spam Candidates Section */}
+        {(section === 'pending' || section === 'spam') && (
           <div className="space-y-3">
-            {pendingItems.length === 0 ? (
+            {(section === 'spam' ? spamItems : pendingItems).length === 0 ? (
               <div className="rounded-2xl border border-dashed border-zinc-300 bg-zinc-50/70 p-6 text-center dark:border-zinc-800 dark:bg-zinc-900/50">
-                <Mail className="mx-auto h-8 w-8 text-zinc-400" />
-                <p className="mt-2 text-sm font-bold text-zinc-800 dark:text-zinc-100">
-                  Onay bekleyen yeni aday e-posta yok
-                </p>
-                <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
-                  kadnargroup.com e-posta kutunuz her 10 dakikada bir otomatik taranır. Kayıtlı
-                  müşterilerin gelen ve gönderilen mailleri doğrudan kendi kartlarındaki{' '}
-                  <strong>E-postalar</strong> sekmesine (#1, #2 sıra nolu), ek dosyaları ise{' '}
-                  <strong>Müşteri Dosyaları</strong> sekmesine düşer.
-                </p>
+                {section === 'spam' ? (
+                  <>
+                    <ShieldAlert className="mx-auto h-8 w-8 text-zinc-400" />
+                    <p className="mt-2 text-sm font-bold text-zinc-800 dark:text-zinc-100">
+                      Spam klasöründe bekleyen aday e-posta yok
+                    </p>
+                    <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
+                      Kayıtlı müşterilerden Spam&apos;a düşen cevaplar doğrudan o müşterinin kartındaki{' '}
+                      <strong>E-postalar</strong> sekmesine <strong>Spam</strong> rozetiyle düşer;
+                      yeni adresler burada ayrı tutulur.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <Mail className="mx-auto h-8 w-8 text-zinc-400" />
+                    <p className="mt-2 text-sm font-bold text-zinc-800 dark:text-zinc-100">
+                      Onay bekleyen yeni aday e-posta yok
+                    </p>
+                    <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
+                      kadnargroup.com e-posta kutunuz her 10 dakikada bir otomatik taranır. Kayıtlı
+                      müşterilerin gelen ve gönderilen mailleri doğrudan kendi kartlarındaki{' '}
+                      <strong>E-postalar</strong> sekmesine (#1, #2 sıra nolu), ek dosyaları ise{' '}
+                      <strong>Müşteri Dosyaları</strong> sekmesine düşer.
+                    </p>
+                  </>
+                )}
               </div>
             ) : (
-              pendingItems.map((item) => {
+              (section === 'spam' ? spamItems : pendingItems).map((item) => {
                 const isExpanded = expandedBodyId === item.id;
                 const isApproving = activeAction?.id === item.id && activeAction.mode === 'approve';
                 const isLinking = activeAction?.id === item.id && activeAction.mode === 'link';
@@ -352,8 +410,14 @@ export function InboundEmailInboxModal() {
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
-                        <h3 className="break-words text-sm font-extrabold text-zinc-900 dark:text-white">
-                          {item.subject || '(Konusuz E-posta)'}
+                        <h3 className="flex flex-wrap items-center gap-1.5 break-words text-sm font-extrabold text-zinc-900 dark:text-white">
+                          {item.isSpam && (
+                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-800 dark:bg-rose-950/70 dark:text-rose-200">
+                              <ShieldAlert className="h-3 w-3" aria-hidden="true" />
+                              Spam
+                            </span>
+                          )}
+                          <span>{item.subject || '(Konusuz E-posta)'}</span>
                         </h3>
                         <p className="mt-0.5 break-all text-xs font-semibold text-zinc-700 dark:text-zinc-300">
                           {item.fromName ? `${item.fromName} · ` : ''}
@@ -439,6 +503,19 @@ export function InboundEmailInboxModal() {
                           >
                             <Link2 className="h-3.5 w-3.5 text-sky-600" />
                             <span>Mevcut Müşteriye Bağla</span>
+                          </button>
+                        )}
+
+                        {item.isSpam && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleMarkNotSpam(item)}
+                            aria-label={`${item.fromEmail} adresini spam değil olarak işaretle`}
+                            className="inline-flex items-center gap-1 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-60 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200"
+                          >
+                            <ShieldCheck className="h-3.5 w-3.5" />
+                            <span>Spam Değil</span>
                           </button>
                         )}
 

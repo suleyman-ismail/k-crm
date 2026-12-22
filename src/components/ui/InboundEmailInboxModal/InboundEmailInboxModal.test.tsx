@@ -268,4 +268,45 @@ describe('InboundEmailInboxModal', () => {
     ).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Gelen e-postaları şimdi tara')).not.toBeInTheDocument();
   });
+
+  it('separates spam candidates into the Spam tab and supports one-click Spam Değil rescue', async () => {
+    const markEmailNotSpam = vi.fn().mockResolvedValue(undefined);
+    useCrmStore.setState({
+      markEmailNotSpam,
+      inboundEmails: [
+        ...useCrmStore.getState().inboundEmails,
+        {
+          id: 'inb_spam_1',
+          gmailMessageId: 'gm_spam_1',
+          threadId: 'th_spam_1',
+          fromName: 'New Lead',
+          fromEmail: 'lead@spamtest.example',
+          toEmail: 'export@kadnargroup.com',
+          subject: 'Container quote request (spam)',
+          snippet: 'Need 5 flat-pack containers.',
+          attachments: [],
+          status: 'pending',
+          matchedCustomerId: '',
+          receivedAt: '2026-12-22T15:00:00.000Z',
+          processedAt: '2026-12-22T15:00:05.000Z',
+          isSpam: true,
+        },
+      ],
+    });
+
+    render(<InboundEmailInboxModal />);
+
+    // Spam item does NOT pollute the normal Onay Bekleyenler tab
+    expect(screen.queryByText('Container quote request (spam)')).not.toBeInTheDocument();
+
+    // Switch to Spam tab
+    fireEvent.click(screen.getByRole('button', { name: /Spam/i }));
+    expect(screen.getByText('Container quote request (spam)')).toBeInTheDocument();
+
+    // Mark as not spam
+    fireEvent.click(screen.getByLabelText('lead@spamtest.example adresini spam değil olarak işaretle'));
+    await waitFor(() => {
+      expect(markEmailNotSpam).toHaveBeenCalledWith('candidate', 'inb_spam_1');
+    });
+  });
 });

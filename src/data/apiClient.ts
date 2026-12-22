@@ -1996,6 +1996,38 @@ export const crmApi = {
     return { inboundEmail: updated };
   },
 
+  async markEmailNotSpam(
+    kind: 'candidate' | 'email',
+    id: string,
+  ): Promise<{ movedInGmail?: boolean; inboundEmail?: InboundEmailItem; customerEmail?: CustomerEmailRecord }> {
+    if (getConfiguredApiUrl()) {
+      return postGas('markEmailNotSpam', { kind, id });
+    }
+    const db = readLocalDb();
+    const actor = getLocalActor(db);
+    if (actor.role === 'VIEWER') {
+      throw new Error('İzleyici rolü e-posta durumunu değiştiremez.');
+    }
+    if (kind === 'candidate') {
+      const list = db.inboundEmails ?? [];
+      const idx = list.findIndex((item) => item.id === id);
+      if (idx === -1) throw new Error('Aday e-posta kaydı bulunamadı.');
+      const updated: InboundEmailItem = { ...list[idx], isSpam: false };
+      list[idx] = updated;
+      db.inboundEmails = list;
+      writeLocalDb(db);
+      return { movedInGmail: false, inboundEmail: updated };
+    }
+    const emails = db.customerEmails ?? [];
+    const idx = emails.findIndex((em) => em.id === id);
+    if (idx === -1) throw new Error('E-posta kaydı bulunamadı.');
+    const updated: CustomerEmailRecord = { ...emails[idx], isSpam: false };
+    emails[idx] = updated;
+    db.customerEmails = emails;
+    writeLocalDb(db);
+    return { movedInGmail: false, customerEmail: updated };
+  },
+
   exportLocalSnapshotJson(): string {
     const db = readLocalDb();
     return JSON.stringify(
