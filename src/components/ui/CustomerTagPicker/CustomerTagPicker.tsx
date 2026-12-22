@@ -1,8 +1,64 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Plus, Tag, X } from 'lucide-react';
-import { CUSTOMER_TAG_COLORS, getCustomerTagColorMeta } from '@/domain/constants';
-import type { CustomerTag, CustomerTagColor } from '@/types/crm';
+import { Check, Palette, Pin, PinOff, Plus, Tag, X } from 'lucide-react';
+import {
+  CUSTOMER_CARD_COLORS,
+  CUSTOMER_TAG_COLORS,
+  getCustomerTagColorMeta,
+} from '@/domain/constants';
+import type { CustomerCardColor, CustomerTag, CustomerTagColor } from '@/types/crm';
+
+interface CustomerCardColorSwatchesProps {
+  value?: CustomerCardColor;
+  onChange: (color: CustomerCardColor) => void;
+  size?: 'sm' | 'md';
+}
+
+export function CustomerCardColorSwatches({
+  value = 'default',
+  onChange,
+  size = 'sm',
+}: CustomerCardColorSwatchesProps) {
+  const dim = size === 'sm' ? 'h-5 w-5' : 'h-6.5 w-6.5';
+  return (
+    <div
+      role="radiogroup"
+      aria-label="Müşteri kart rengi"
+      className="flex flex-wrap items-center gap-1.5"
+    >
+      {CUSTOMER_CARD_COLORS.map((meta) => {
+        const active = (value ?? 'default') === meta.id;
+        return (
+          <button
+            key={meta.id}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            aria-label={`Kart rengi: ${meta.label}`}
+            title={meta.label}
+            onClick={(e) => {
+              e.stopPropagation();
+              onChange(meta.id);
+            }}
+            style={{ backgroundColor: meta.swatch }}
+            className={`${dim} relative flex items-center justify-center rounded-full border transition focus-visible:outline-2 focus-visible:outline-[#F39211] ${
+              active
+                ? 'scale-110 border-[#1D1D1D] ring-2 ring-[#F39211] dark:border-white'
+                : 'border-zinc-300 hover:scale-105 dark:border-zinc-600'
+            }`}
+          >
+            {active && (
+              <Check
+                aria-hidden="true"
+                className="h-3 w-3 stroke-[3] text-zinc-900"
+              />
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 interface CustomerTagChipsProps {
   tagIds?: string[];
@@ -35,7 +91,7 @@ export function CustomerTagChips({
         return (
           <span
             key={tag.id}
-            className={`inline-flex max-w-[150px] items-center gap-1 rounded-md border font-semibold ${meta.pillClass} ${
+            className={`inline-flex max-w-[140px] items-center gap-1 rounded-md border font-semibold ${meta.pillClass} ${
               size === 'sm' ? 'px-2 py-0.5 text-[11px]' : 'px-1.5 py-0.5 text-[10px] leading-tight'
             }`}
           >
@@ -76,7 +132,11 @@ interface CustomerTagPickerProps {
   writable: boolean;
   triggerVariant?: 'button' | 'icon';
   align?: 'responsive' | 'start' | 'end';
+  cardColor?: CustomerCardColor;
+  pinned?: boolean;
   onChangeTags: (nextTagIds: string[]) => void;
+  onChangeCardColor?: (nextColor: CustomerCardColor) => void;
+  onTogglePin?: () => void;
   onCreateTag: (label: string, color: CustomerTagColor) => Promise<CustomerTag | null>;
   onDeleteTag?: (tagId: string) => void;
 }
@@ -87,7 +147,11 @@ interface CustomerTagPanelProps {
   title?: string;
   selectedTagIds?: string[];
   catalog: CustomerTag[];
+  cardColor?: CustomerCardColor;
+  pinned?: boolean;
   onChangeTags: (nextTagIds: string[]) => void;
+  onChangeCardColor?: (nextColor: CustomerCardColor) => void;
+  onTogglePin?: () => void;
   onCreateTag: (label: string, color: CustomerTagColor) => Promise<CustomerTag | null>;
   onDeleteTag?: (tagId: string) => void;
   onClose: () => void;
@@ -97,7 +161,11 @@ function CustomerTagPanel({
   title = 'Müşteri Etiketleri',
   selectedTagIds = [],
   catalog,
+  cardColor = 'default',
+  pinned = false,
   onChangeTags,
+  onChangeCardColor,
+  onTogglePin,
   onCreateTag,
   onDeleteTag,
   onClose,
@@ -166,6 +234,52 @@ function CustomerTagPanel({
         </button>
       </div>
 
+      {/* Quick Pin & Full Card Color Controls */}
+      {(onTogglePin || onChangeCardColor) && (
+        <div className="mb-2.5 space-y-2 rounded-xl border border-zinc-100 bg-zinc-50/80 p-2 dark:border-zinc-800 dark:bg-zinc-950/60">
+          {onTogglePin && (
+            <button
+              type="button"
+              aria-pressed={pinned}
+              onClick={() => onTogglePin()}
+              className={`flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition ${
+                pinned
+                  ? 'border-[#F39211] bg-amber-100 text-amber-950 dark:border-[#F39211] dark:bg-amber-950/70 dark:text-amber-200'
+                  : 'border-zinc-200 bg-white text-zinc-800 hover:border-[#F39211] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100'
+              }`}
+            >
+              <span className="inline-flex items-center gap-1.5">
+                {pinned ? (
+                  <PinOff className="h-3.5 w-3.5 text-[#F39211]" />
+                ) : (
+                  <Pin className="h-3.5 w-3.5 text-[#F39211]" />
+                )}
+                <span>{pinned ? 'Sabitlemeyi Kaldır' : 'Başa Tuttur (Küçük Kare)'}</span>
+              </span>
+              {pinned && (
+                <span className="rounded bg-[#F39211] px-1.5 py-0.5 text-[10px] font-extrabold text-[#1D1D1D]">
+                  Sabit
+                </span>
+              )}
+            </button>
+          )}
+
+          {onChangeCardColor && (
+            <div>
+              <p className="mb-1.5 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                <Palette className="h-3 w-3 text-[#F39211]" />
+                <span>Kart Rengi (Tüm Kart)</span>
+              </p>
+              <CustomerCardColorSwatches
+                value={cardColor}
+                onChange={onChangeCardColor}
+                size="sm"
+              />
+            </div>
+          )}
+        </div>
+      )}
+
       {limitWarning && (
         <p
           role="status"
@@ -175,7 +289,7 @@ function CustomerTagPanel({
         </p>
       )}
 
-      <div className="max-h-56 space-y-1 overflow-y-auto pe-0.5">
+      <div className="max-h-48 space-y-1 overflow-y-auto pe-0.5">
         {catalog.map((tag) => {
           const selected = validSelectedTagIds.includes(tag.id);
           const meta = getCustomerTagColorMeta(tag.color);
@@ -305,7 +419,11 @@ export function CustomerTagPicker({
   writable,
   triggerVariant = 'button',
   align = 'responsive',
+  cardColor,
+  pinned,
   onChangeTags,
+  onChangeCardColor,
+  onTogglePin,
   onCreateTag,
   onDeleteTag,
 }: CustomerTagPickerProps) {
@@ -349,7 +467,8 @@ export function CustomerTagPicker({
       const bottomReserve = window.innerWidth < 768 ? 76 : 16;
       const spaceBelow = window.innerHeight - rect.bottom - bottomReserve;
       const spaceAbove = rect.top - 16;
-      setOpenUpward(spaceBelow < 320 && spaceAbove > spaceBelow);
+      const neededHeight = onTogglePin || onChangeCardColor ? 410 : 320;
+      setOpenUpward(spaceBelow < neededHeight && spaceAbove > spaceBelow);
     } else {
       setOpenUpward(false);
     }
@@ -372,7 +491,7 @@ export function CustomerTagPicker({
           aria-haspopup="dialog"
           aria-expanded={open}
           aria-label="Müşteri etiketlerini düzenle"
-          title="Etiket Ekle / Düzenle"
+          title="Etiket ve Kart Rengi"
           onClick={toggleOpen}
           className={`flex h-7 w-7 items-center justify-center rounded-lg border transition ${
             validSelectedTagIds.length > 0
@@ -405,12 +524,16 @@ export function CustomerTagPicker({
           onClick={(e) => e.stopPropagation()}
           onContextMenu={(e) => e.stopPropagation()}
           onTouchStart={(e) => e.stopPropagation()}
-          className={`absolute ${alignClass} ${verticalClass} z-40 w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-zinc-200 bg-white p-2.5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900`}
+          className={`absolute ${alignClass} ${verticalClass} z-40 w-68 max-w-[calc(100vw-2rem)] rounded-xl border border-zinc-200 bg-white p-2.5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900`}
         >
           <CustomerTagPanel
             selectedTagIds={selectedTagIds}
             catalog={catalog}
+            cardColor={cardColor}
+            pinned={pinned}
             onChangeTags={onChangeTags}
+            onChangeCardColor={onChangeCardColor}
+            onTogglePin={onTogglePin}
             onCreateTag={onCreateTag}
             onDeleteTag={onDeleteTag}
             onClose={() => setOpen(false)}
@@ -426,7 +549,11 @@ interface CustomerTagContextMenuProps {
   anchor: { x: number; y: number };
   selectedTagIds?: string[];
   catalog: CustomerTag[];
+  cardColor?: CustomerCardColor;
+  pinned?: boolean;
   onChangeTags: (nextTagIds: string[]) => void;
+  onChangeCardColor?: (nextColor: CustomerCardColor) => void;
+  onTogglePin?: () => void;
   onCreateTag: (label: string, color: CustomerTagColor) => Promise<CustomerTag | null>;
   onDeleteTag?: (tagId: string) => void;
   onClose: () => void;
@@ -437,12 +564,17 @@ export function CustomerTagContextMenu({
   anchor,
   selectedTagIds = [],
   catalog,
+  cardColor = 'default',
+  pinned = false,
   onChangeTags,
+  onChangeCardColor,
+  onTogglePin,
   onCreateTag,
   onDeleteTag,
   onClose,
 }: CustomerTagContextMenuProps) {
   const openedAtRef = useRef<number>(Date.now());
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const [viewport, setViewport] = useState(() => ({
     width: typeof window !== 'undefined' ? window.innerWidth : 1024,
     height: typeof window !== 'undefined' ? window.innerHeight : 768,
@@ -455,20 +587,28 @@ export function CustomerTagContextMenu({
         onClose();
       }
     };
+    const onPointerDown = (event: MouseEvent) => {
+      if (Date.now() - openedAtRef.current < 400) return;
+      if (dialogRef.current && event.target instanceof Node && !dialogRef.current.contains(event.target)) {
+        onClose();
+      }
+    };
     const onResize = () => {
       setViewport({ width: window.innerWidth, height: window.innerHeight });
     };
     document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('mousedown', onPointerDown);
     window.addEventListener('resize', onResize);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('mousedown', onPointerDown);
       window.removeEventListener('resize', onResize);
     };
   }, [onClose]);
 
   const isDesktop = viewport.width >= 640;
-  const menuWidth = 280;
-  const menuEstHeight = 380;
+  const menuWidth = 288;
+  const menuEstHeight = onTogglePin || onChangeCardColor ? 470 : 380;
   const left = Math.min(Math.max(12, anchor.x), Math.max(12, viewport.width - menuWidth - 12));
   const top = Math.min(Math.max(12, anchor.y), Math.max(12, viewport.height - menuEstHeight - 12));
 
@@ -480,7 +620,7 @@ export function CustomerTagContextMenu({
 
   const menuNode = (
     <div
-      className="fixed inset-0 z-[100] bg-black/30 backdrop-blur-[1px] sm:bg-transparent sm:backdrop-blur-none"
+      className="fixed inset-0 z-[100] bg-black/30 backdrop-blur-[1px] sm:pointer-events-none sm:bg-transparent sm:backdrop-blur-none"
       onClick={handleBackdropClick}
       onContextMenu={(e) => {
         e.preventDefault();
@@ -488,8 +628,9 @@ export function CustomerTagContextMenu({
       }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
-        aria-modal="true"
+        aria-modal={!isDesktop || undefined}
         aria-label={`${customerName} etiketlerini düzenle`}
         onClick={(e) => e.stopPropagation()}
         onContextMenu={(e) => e.stopPropagation()}
@@ -497,8 +638,8 @@ export function CustomerTagContextMenu({
         style={isDesktop ? { left, top, width: menuWidth } : undefined}
         className={
           isDesktop
-            ? 'fixed max-h-[calc(100vh-1.5rem)] overflow-y-auto rounded-xl border border-zinc-200 bg-white p-3 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900'
-            : 'fixed inset-x-0 bottom-0 max-h-[85vh] overflow-y-auto rounded-t-2xl border-t border-zinc-200 bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl dark:border-zinc-700 dark:bg-zinc-900'
+            ? 'pointer-events-auto fixed max-h-[calc(100vh-1.5rem)] overflow-y-auto rounded-xl border border-zinc-200 bg-white p-3 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900'
+            : 'pointer-events-auto fixed inset-x-0 bottom-0 max-h-[85vh] overflow-y-auto rounded-t-2xl border-t border-zinc-200 bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl dark:border-zinc-700 dark:bg-zinc-900'
         }
       >
         {!isDesktop && (
@@ -508,7 +649,11 @@ export function CustomerTagContextMenu({
           title={customerName}
           selectedTagIds={selectedTagIds}
           catalog={catalog}
+          cardColor={cardColor}
+          pinned={pinned}
           onChangeTags={onChangeTags}
+          onChangeCardColor={onChangeCardColor}
+          onTogglePin={onTogglePin}
           onCreateTag={onCreateTag}
           onDeleteTag={onDeleteTag}
           onClose={onClose}

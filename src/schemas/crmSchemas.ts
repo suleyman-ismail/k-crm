@@ -40,6 +40,18 @@ export const customerTagColorSchema = z.enum([
   'slate',
 ]);
 
+export const customerCardColorSchema = z.enum([
+  'default',
+  'amber',
+  'emerald',
+  'sky',
+  'violet',
+  'rose',
+  'cyan',
+  'sand',
+  'slate',
+]);
+
 export const customerTagSchema = z.object({
   id: z.string().trim().min(1).max(48),
   label: z.string().trim().min(1, 'Etiket adı gereklidir').max(32, 'Etiket adı en fazla 32 karakter olabilir'),
@@ -122,6 +134,8 @@ export const customerInputSchema = z.object({
   rejectionReason: z.string().trim().max(300).default(''),
   includesInstallation: z.boolean().default(false),
   tags: z.array(z.string().trim().min(1).max(48)).max(12).default([]),
+  cardColor: customerCardColorSchema.default('default'),
+  pinned: z.boolean().default(false),
   assignedTo: z.string().trim().default(''),
 });
 

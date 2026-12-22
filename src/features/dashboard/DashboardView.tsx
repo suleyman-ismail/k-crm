@@ -10,6 +10,7 @@ import {
   Globe2,
   MessageCircle,
   Phone,
+  Pin,
   Plus,
   TrendingUp,
   UserX,
@@ -19,7 +20,13 @@ import {
   CustomerTagChips,
   CustomerTagContextMenu,
 } from '@/components/ui/CustomerTagPicker/CustomerTagPicker';
-import { CALENDAR_TYPE_META, getStageDef, ROLE_LABELS } from '@/domain/constants';
+import { PinnedCustomerSquareGrid } from '@/components/ui/PinnedCustomerSquareGrid/PinnedCustomerSquareGrid';
+import {
+  CALENDAR_TYPE_META,
+  getCustomerCardColorMeta,
+  getStageDef,
+  ROLE_LABELS,
+} from '@/domain/constants';
 import {
   computeLossAnalytics,
   getActivePipelineStages,
@@ -49,6 +56,8 @@ export function DashboardView({ onOpenExcelImport }: DashboardViewProps) {
   const managementJournal = useCrmStore((s) => s.managementJournal);
   const openCustomer = useCrmStore((s) => s.openCustomer);
   const updateCustomerTags = useCrmStore((s) => s.updateCustomerTags);
+  const updateCustomerCardColor = useCrmStore((s) => s.updateCustomerCardColor);
+  const toggleCustomerPin = useCrmStore((s) => s.toggleCustomerPin);
   const createCustomerTag = useCrmStore((s) => s.createCustomerTag);
   const deleteCustomerTag = useCrmStore((s) => s.deleteCustomerTag);
   const setActiveTab = useCrmStore((s) => s.setActiveTab);
@@ -113,6 +122,14 @@ export function DashboardView({ onOpenExcelImport }: DashboardViewProps) {
   const tagMenuCustomer = useMemo(
     () => (tagMenuTarget ? customers.find((c) => c.id === tagMenuTarget.customerId) ?? null : null),
     [customers, tagMenuTarget],
+  );
+
+  const pinnedCustomers = useMemo(
+    () =>
+      [...customers.filter((c) => c.pinned)].sort((a, b) =>
+        (b.pinnedAt || b.updatedAt).localeCompare(a.pinnedAt || a.updatedAt),
+      ),
+    [customers],
   );
 
   const activeDeals = customers.filter((c) => isActivePipelineStage(c.stage));
@@ -251,6 +268,22 @@ export function DashboardView({ onOpenExcelImport }: DashboardViewProps) {
           </p>
         </div>
       </div>
+
+      {/* Pinned Customers Compact Square Grid on Home Dashboard */}
+      {pinnedCustomers.length > 0 && (
+        <PinnedCustomerSquareGrid
+          customers={pinnedCustomers}
+          customerTags={customerTags}
+          users={users}
+          currentUserId={user?.id}
+          customerMessages={customerMessages}
+          tasks={tasks}
+          writable={writable}
+          onOpenCustomer={(id, openChat) => openCustomer(id, openChat)}
+          onTogglePin={(id) => void toggleCustomerPin(id)}
+          onOpenCardMenu={(customerId, anchor) => setTagMenuTarget({ customerId, anchor })}
+        />
+      )}
 
       {/* Stale Quotes Alert Card (3+ days without activity in quote_sent) */}
       {staleQuotes.length > 0 && (
@@ -525,6 +558,8 @@ export function DashboardView({ onOpenExcelImport }: DashboardViewProps) {
             <div className="space-y-2">
               {customers.slice(0, 5).map((c) => {
                 const st = getStageDef(c.stage);
+                const colorMeta = getCustomerCardColorMeta(c.cardColor);
+                const hasCustomColor = Boolean(c.cardColor && c.cardColor !== 'default');
                 return (
                   <button
                     key={c.id}
@@ -539,13 +574,25 @@ export function DashboardView({ onOpenExcelImport }: DashboardViewProps) {
                     onTouchEnd={cancelLongPress}
                     onTouchCancel={cancelLongPress}
                     style={{ WebkitTouchCallout: 'none' }}
-                    className="flex w-full select-none items-center justify-between gap-2 rounded-xl border border-zinc-100 bg-zinc-50/80 px-3 py-2.5 text-start transition hover:border-[#F39211] dark:border-zinc-800 dark:bg-zinc-800/40"
+                    className={`flex w-full select-none items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-start transition hover:border-[#F39211] ${
+                      hasCustomColor
+                        ? colorMeta.surfaceClass
+                        : 'border-zinc-100 bg-zinc-50/80 dark:border-zinc-800 dark:bg-zinc-800/40'
+                    }`}
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold text-zinc-900 dark:text-white">
-                        {c.companyName}
-                      </p>
-                      <p className="truncate text-[11px] text-zinc-500">
+                      <div className="flex items-center gap-1.5">
+                        <p className="truncate text-sm font-semibold text-zinc-900 dark:text-white">
+                          {c.companyName}
+                        </p>
+                        {c.pinned && (
+                          <Pin
+                            aria-label="Başa tutturuldu"
+                            className="h-3 w-3 shrink-0 fill-[#F39211] text-[#F39211]"
+                          />
+                        )}
+                      </div>
+                      <p className="truncate text-[11px] text-zinc-600 dark:text-zinc-300">
                         {[c.contactName, c.city, c.country].filter(Boolean).join(' · ')}
                       </p>
                       {(c.tags?.length ?? 0) > 0 && (
@@ -654,7 +701,11 @@ export function DashboardView({ onOpenExcelImport }: DashboardViewProps) {
           anchor={tagMenuTarget.anchor}
           selectedTagIds={tagMenuCustomer.tags}
           catalog={customerTags}
+          cardColor={tagMenuCustomer.cardColor}
+          pinned={Boolean(tagMenuCustomer.pinned)}
           onChangeTags={(next) => void updateCustomerTags(tagMenuCustomer.id, next)}
+          onChangeCardColor={(color) => void updateCustomerCardColor(tagMenuCustomer.id, color)}
+          onTogglePin={() => void toggleCustomerPin(tagMenuCustomer.id)}
           onCreateTag={createCustomerTag}
           onDeleteTag={deleteCustomerTag}
           onClose={() => setTagMenuTarget(null)}

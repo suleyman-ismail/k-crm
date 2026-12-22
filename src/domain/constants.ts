@@ -2,6 +2,7 @@ import type {
   CalendarEventType,
   CardColor,
   ChangelogRelease,
+  CustomerCardColor,
   CustomerStage,
   CustomerTag,
   CustomerTagColor,
@@ -11,7 +12,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.3.14';
+export const APP_VERSION = '1.3.15';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
   { value: 'm²', label: 'm²' },
@@ -114,6 +115,122 @@ export function getCustomerTagColorMeta(color: CustomerTagColor): CustomerTagCol
   return CUSTOMER_TAG_COLORS.find((c) => c.id === color) ?? CUSTOMER_TAG_COLORS[0];
 }
 
+export interface CustomerCardColorMeta {
+  id: CustomerCardColor;
+  label: string;
+  swatch: string;
+  surfaceClass: string;
+  heroClass: string;
+}
+
+export const CUSTOMER_CARD_COLORS: CustomerCardColorMeta[] = [
+  {
+    id: 'default',
+    label: 'Varsayılan',
+    swatch: '#FFFFFF',
+    surfaceClass: '',
+    heroClass: 'border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900',
+  },
+  {
+    id: 'amber',
+    label: 'Kehribar',
+    swatch: '#FBBF24',
+    surfaceClass:
+      'border-amber-300 bg-amber-100/90 hover:bg-amber-100 dark:border-amber-700/80 dark:bg-amber-950/60 dark:hover:bg-amber-950/80',
+    heroClass: 'border-amber-300 bg-amber-50/90 dark:border-amber-700/80 dark:bg-amber-950/45',
+  },
+  {
+    id: 'emerald',
+    label: 'Zümrüt',
+    swatch: '#34D399',
+    surfaceClass:
+      'border-emerald-300 bg-emerald-100/85 hover:bg-emerald-100 dark:border-emerald-700/80 dark:bg-emerald-950/60 dark:hover:bg-emerald-950/80',
+    heroClass: 'border-emerald-300 bg-emerald-50/90 dark:border-emerald-700/80 dark:bg-emerald-950/45',
+  },
+  {
+    id: 'sky',
+    label: 'Buz Mavisi',
+    swatch: '#38BDF8',
+    surfaceClass:
+      'border-sky-300 bg-sky-100/85 hover:bg-sky-100 dark:border-sky-700/80 dark:bg-sky-950/60 dark:hover:bg-sky-950/80',
+    heroClass: 'border-sky-300 bg-sky-50/90 dark:border-sky-700/80 dark:bg-sky-950/45',
+  },
+  {
+    id: 'violet',
+    label: 'Lavanta',
+    swatch: '#A78BFA',
+    surfaceClass:
+      'border-violet-300 bg-violet-100/85 hover:bg-violet-100 dark:border-violet-700/80 dark:bg-violet-950/60 dark:hover:bg-violet-950/80',
+    heroClass: 'border-violet-300 bg-violet-50/90 dark:border-violet-700/80 dark:bg-violet-950/45',
+  },
+  {
+    id: 'rose',
+    label: 'Mercan',
+    swatch: '#FB7185',
+    surfaceClass:
+      'border-rose-300 bg-rose-100/85 hover:bg-rose-100 dark:border-rose-700/80 dark:bg-rose-950/60 dark:hover:bg-rose-950/80',
+    heroClass: 'border-rose-300 bg-rose-50/90 dark:border-rose-700/80 dark:bg-rose-950/45',
+  },
+  {
+    id: 'cyan',
+    label: 'Turkuaz',
+    swatch: '#22D3EE',
+    surfaceClass:
+      'border-cyan-300 bg-cyan-100/85 hover:bg-cyan-100 dark:border-cyan-700/80 dark:bg-cyan-950/60 dark:hover:bg-cyan-950/80',
+    heroClass: 'border-cyan-300 bg-cyan-50/90 dark:border-cyan-700/80 dark:bg-cyan-950/45',
+  },
+  {
+    id: 'sand',
+    label: 'Kum Beji',
+    swatch: '#FDBA74',
+    surfaceClass:
+      'border-orange-300 bg-orange-100/85 hover:bg-orange-100 dark:border-orange-700/80 dark:bg-orange-950/55 dark:hover:bg-orange-950/75',
+    heroClass: 'border-orange-300 bg-orange-50/90 dark:border-orange-700/80 dark:bg-orange-950/45',
+  },
+  {
+    id: 'slate',
+    label: 'Antrasit Gri',
+    swatch: '#94A3B8',
+    surfaceClass:
+      'border-slate-300 bg-slate-200/85 hover:bg-slate-200 dark:border-slate-600 dark:bg-slate-800/85 dark:hover:bg-slate-800',
+    heroClass: 'border-slate-300 bg-slate-100/90 dark:border-slate-600 dark:bg-slate-800/75',
+  },
+];
+
+export function getCustomerCardColorMeta(color?: CustomerCardColor): CustomerCardColorMeta {
+  if (!color) return CUSTOMER_CARD_COLORS[0];
+  return CUSTOMER_CARD_COLORS.find((c) => c.id === color) ?? CUSTOMER_CARD_COLORS[0];
+}
+
+export const QUICK_CHAT_REACTIONS = ['👍', '✅', '🔥', '❤️', '🙏', '👀'] as const;
+
+export const TEAM_CHAT_EMOJIS = [
+  '👍',
+  '✅',
+  '🔥',
+  '❤️',
+  '🙏',
+  '👀',
+  '👏',
+  '🤝',
+  '📦',
+  '🚢',
+  '🏗️',
+  '📄',
+  '💰',
+  '⚠️',
+  '⏳',
+  '🎯',
+  '📞',
+  '🚀',
+  '⭐',
+  '📌',
+  '🛠️',
+  '📊',
+  '😊',
+  '😉',
+] as const;
+
 export const LOGISTICS_OWNER_META: Record<
   LogisticsResponsibility,
   {
@@ -148,6 +265,16 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.3.15',
+    releasedAt: '2026-12-22',
+    title: 'K CRM v1.3.15 — Renkli & Kare Sabit Müşteri Kartları, Emoji Sohbet ve Kaydırma İyileştirmeleri',
+    highlights: [
+      'Müşteri kartlarının tamamını 9 farklı renkle boyayabilir ve önemli müşterileri üstte küçük kare kutucuklar halinde (bilgi ve etiketleriyle) başa tutturabilirsiniz',
+      'Ekip Sohbetine emoji seçici, mesajlara hızlı emoji tepkisi bırakma ve önemli mesajları sohbetin başına tutturma eklendi',
+      'Bilgisayarda fare tekerleğiyle sayfa/balon kaydırma, Kanban Pano tut-sürükle kaydırma ve tekrarlayan sürüm bildirimi düzeltildi',
+    ],
+  },
   {
     version: '1.3.14',
     releasedAt: '2026-12-22',

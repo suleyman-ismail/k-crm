@@ -26,8 +26,6 @@ html {
   color: #1D1D1D;
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
-  overflow-x: clip;
-  overscroll-behavior-y: contain;
 }
 
 body {
@@ -36,6 +34,9 @@ body {
   min-height: 100%;
   background-color: var(--brand-canvas);
   color: #1D1D1D;
+}
+
+#root {
   overflow-x: clip;
 }
 

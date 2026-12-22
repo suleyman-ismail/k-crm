@@ -7,6 +7,7 @@ import {
   Search,
   X,
 } from 'lucide-react';
+import { lockBodyScroll } from '@/domain/bodyScrollLock';
 import { getStageDef } from '@/domain/constants';
 import { useCrmStore } from '@/store/useCrmStore';
 
@@ -43,8 +44,12 @@ export function QuickSearchModal() {
       setSelectedIndex(0);
       return;
     }
+    const releaseScrollLock = lockBodyScroll();
     const t = window.setTimeout(() => inputRef.current?.focus(), 20);
-    return () => window.clearTimeout(t);
+    return () => {
+      releaseScrollLock();
+      window.clearTimeout(t);
+    };
   }, [open]);
 
   const customerMap = useMemo(() => {
@@ -63,8 +68,11 @@ export function QuickSearchModal() {
     const q = normTr(query);
     const items: SearchResultItem[] = [];
 
-    // Customers
-    for (const c of customers) {
+    // Customers (pinned first when query is empty)
+    const orderedCustomers = q
+      ? customers
+      : [...customers].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
+    for (const c of orderedCustomers) {
       const stage = getStageDef(c.stage).label;
       const hay = normTr(
         `${c.companyName} ${c.contactName} ${c.country} ${c.city} ${c.phone} ${c.email} ${stage}`,
@@ -73,7 +81,7 @@ export function QuickSearchModal() {
         items.push({
           id: `cus:${c.id}`,
           category: 'Müşteri',
-          title: c.companyName,
+          title: c.pinned ? `📌 ${c.companyName}` : c.companyName,
           subtitle: `${c.country}${c.city ? ` / ${c.city}` : ''} · ${stage}`,
           onSelect: () => openCustomer(c.id),
         });

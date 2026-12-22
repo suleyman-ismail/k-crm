@@ -1,4 +1,4 @@
-import { Check, RefreshCw, Sparkles } from 'lucide-react';
+import { Check, RefreshCw, Sparkles, X } from 'lucide-react';
 import type { ChangelogRelease } from '@/types/crm';
 import { Modal } from '@/components/ui/Modal/Modal';
 
@@ -6,6 +6,7 @@ interface WhatsNewModalProps {
   release: ChangelogRelease | null;
   updateReady: boolean;
   onDismiss: () => void;
+  onDismissBanner?: () => void;
   onApplyUpdate: () => void;
 }
 
@@ -13,6 +14,7 @@ export function WhatsNewModal({
   release,
   updateReady,
   onDismiss,
+  onDismissBanner,
   onApplyUpdate,
 }: WhatsNewModalProps) {
   return (
@@ -23,14 +25,26 @@ export function WhatsNewModal({
             <Sparkles className="h-4 w-4 text-[#F39211]" />
             <span>K CRM için yeni güncelleme hazır.</span>
           </div>
-          <button
-            type="button"
-            onClick={onApplyUpdate}
-            className="kcrm-orange-btn inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Hemen Güncelle
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onApplyUpdate}
+              className="kcrm-orange-btn inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Hemen Güncelle
+            </button>
+            {onDismissBanner && (
+              <button
+                type="button"
+                onClick={onDismissBanner}
+                aria-label="Güncelleme bildirimini kapat"
+                className="rounded-lg p-1 text-zinc-400 hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
         </div>
       )}
 

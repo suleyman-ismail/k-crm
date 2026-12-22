@@ -1,0 +1,330 @@
+import { useEffect, useRef, type MouseEvent, type TouchEvent } from 'react';
+import {
+  MapPin,
+  MessageCircle,
+  MessageSquare,
+  Palette,
+  Pin,
+  Wrench,
+} from 'lucide-react';
+import { CustomerTagChips } from '@/components/ui/CustomerTagPicker/CustomerTagPicker';
+import { QuickStageMenu } from '@/components/ui/QuickStageMenu/QuickStageMenu';
+import {
+  PRODUCT_GROUP_LABELS,
+  getCustomerCardColorMeta,
+  getStageDef,
+} from '@/domain/constants';
+import { getUnreadCustomerChatCount } from '@/domain/permissions';
+import { buildWhatsAppUrl } from '@/domain/pricing';
+import { isLostStage } from '@/domain/stages';
+import type {
+  Customer,
+  CustomerMessage,
+  CustomerStage,
+  CustomerTag,
+  CustomerTask,
+  LostCustomerStage,
+  UserProfile,
+} from '@/types/crm';
+
+export interface PinnedCustomerSquareGridProps {
+  customers: Customer[];
+  customerTags: CustomerTag[];
+  users: UserProfile[];
+  currentUserId?: string;
+  customerMessages: CustomerMessage[];
+  tasks: CustomerTask[];
+  writable: boolean;
+  title?: string;
+  onOpenCustomer: (customerId: string, openChat?: boolean) => void;
+  onTogglePin?: (customerId: string) => void;
+  onOpenCardMenu?: (customerId: string, anchor: { x: number; y: number }) => void;
+  onChangeStage?: (customerId: string, stage: CustomerStage) => void;
+  onRequestLost?: (customer: Customer, lossType?: LostCustomerStage) => void;
+}
+
+export function PinnedCustomerSquareGrid({
+  customers,
+  customerTags,
+  users,
+  currentUserId,
+  customerMessages,
+  tasks,
+  writable,
+  title = 'Başa Tutturulan Müşteriler',
+  onOpenCustomer,
+  onTogglePin,
+  onOpenCardMenu,
+  onChangeStage,
+  onRequestLost,
+}: PinnedCustomerSquareGridProps) {
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const suppressClickUntilRef = useRef<number>(0);
+
+  const cancelLongPress = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    longPressOriginRef.current = null;
+  };
+
+  useEffect(() => cancelLongPress, []);
+
+  if (customers.length === 0) return null;
+
+  const handleContextMenu = (e: MouseEvent, customerId: string) => {
+    if (!writable || !onOpenCardMenu) return;
+    e.preventDefault();
+    cancelLongPress();
+    onOpenCardMenu(customerId, { x: e.clientX, y: e.clientY });
+  };
+
+  const handleTouchStart = (e: TouchEvent, customerId: string) => {
+    if (!writable || !onOpenCardMenu || e.touches.length !== 1) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('a, button, input, textarea, select, [role="dialog"], [data-no-longpress]')) {
+      return;
+    }
+    cancelLongPress();
+    const touch = e.touches[0];
+    const x = touch.clientX;
+    const y = touch.clientY;
+    longPressOriginRef.current = { x, y };
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressTimerRef.current = null;
+      longPressOriginRef.current = null;
+      suppressClickUntilRef.current = Date.now() + 500;
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(15);
+      }
+      onOpenCardMenu(customerId, { x, y });
+    }, 450);
+  };
+
+  const handleTouchMove = (e: TouchEvent) => {
+    if (longPressTimerRef.current === null || !longPressOriginRef.current || e.touches.length !== 1) {
+      return;
+    }
+    const touch = e.touches[0];
+    if (
+      Math.hypot(
+        touch.clientX - longPressOriginRef.current.x,
+        touch.clientY - longPressOriginRef.current.y,
+      ) > 10
+    ) {
+      cancelLongPress();
+    }
+  };
+
+  return (
+    <section
+      aria-label={title}
+      className="space-y-2.5"
+    >
+      <div className="flex items-center justify-between gap-2 px-0.5">
+        <div className="flex items-center gap-1.5">
+          <Pin className="h-3.5 w-3.5 fill-[#F39211] text-[#F39211]" />
+          <h2 className="text-xs font-extrabold uppercase tracking-wider text-zinc-800 dark:text-zinc-200">
+            {title}
+          </h2>
+          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-extrabold text-amber-950 dark:bg-amber-950/70 dark:text-amber-200">
+            {customers.length}
+          </span>
+        </div>
+        {writable && onOpenCardMenu && (
+          <span className="hidden text-[11px] text-zinc-500 sm:inline dark:text-zinc-400">
+            Sağ tıkla: kart rengi &amp; etiket
+          </span>
+        )}
+      </div>
+
+      <div
+        data-testid="pinned-customers-square-grid"
+        className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5"
+      >
+        {customers.map((c) => {
+          const stageDef = getStageDef(c.stage);
+          const colorMeta = getCustomerCardColorMeta(c.cardColor);
+          const hasCustomColor = Boolean(c.cardColor && c.cardColor !== 'default');
+          const lost = isLostStage(c.stage);
+          const completed = c.stage === 'completed';
+          const unread = getUnreadCustomerChatCount(customerMessages, c.id, currentUserId);
+          const openTaskCount = tasks.filter((t) => t.customerId === c.id && !t.completed).length;
+          const owner = users.find((u) => u.id === c.assignedTo);
+          const locationText = [c.city, c.country].filter(Boolean).join(', ');
+
+          const cardToneClass = hasCustomColor
+            ? colorMeta.surfaceClass
+            : lost
+              ? 'border-rose-200 bg-rose-50/60 hover:bg-rose-50 dark:border-rose-900/70 dark:bg-rose-950/25 dark:hover:bg-rose-950/40'
+              : completed
+                ? 'border-emerald-200 bg-emerald-50/55 hover:bg-emerald-50 dark:border-emerald-900/70 dark:bg-emerald-950/20 dark:hover:bg-emerald-950/35'
+                : 'border-amber-200/95 bg-white hover:border-[#F39211] hover:bg-amber-50/40 dark:border-zinc-700/90 dark:bg-[#16171A] dark:hover:border-[#F39211]';
+
+          return (
+            <article
+              key={c.id}
+              data-testid={`pinned-square-card-${c.id}`}
+              onContextMenu={(e) => handleContextMenu(e, c.id)}
+              onTouchStart={(e) => handleTouchStart(e, c.id)}
+              onTouchMove={handleTouchMove}
+              onTouchEnd={cancelLongPress}
+              onTouchCancel={cancelLongPress}
+              style={{ borderInlineStartColor: stageDef.dotColor, WebkitTouchCallout: 'none' }}
+              className={`group flex min-h-[192px] select-none flex-col justify-between rounded-2xl border border-s-4 p-2.5 shadow-xs transition sm:min-h-[214px] ${cardToneClass}`}
+            >
+              {/* Top Row: Stage Badge + Unpin Quick Control */}
+              <div
+                data-no-longpress="true"
+                className="flex items-center justify-between gap-1.5"
+              >
+                <div className="min-w-0 flex-1">
+                  {onChangeStage && onRequestLost ? (
+                    <QuickStageMenu
+                      customer={c}
+                      writable={writable}
+                      labelVariant="short"
+                      align="start"
+                      onSelectStage={(stage) => onChangeStage(c.id, stage)}
+                      onSelectLost={(lossType) => onRequestLost(c, lossType)}
+                    />
+                  ) : (
+                    <span
+                      className={`inline-flex max-w-full truncate rounded-lg px-2 py-0.5 text-[10px] font-bold ${stageDef.badgeClass}`}
+                    >
+                      {stageDef.shortLabel}
+                    </span>
+                  )}
+                </div>
+
+                {writable && onTogglePin && (
+                  <button
+                    type="button"
+                    aria-label={`${c.companyName} sabitlemesini kaldır`}
+                    title="Sabitlemeyi kaldır"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onTogglePin(c.id);
+                    }}
+                    className="flex h-6.5 w-6.5 shrink-0 items-center justify-center rounded-lg border border-[#F39211]/60 bg-amber-50/90 text-[#D97706] transition hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/70 dark:text-[#F39211]"
+                  >
+                    <Pin className="h-3 w-3 fill-current" />
+                  </button>
+                )}
+              </div>
+
+              {/* Center Clickable Body: Company, Contact/Location, Product, Tags */}
+              <button
+                type="button"
+                onClick={() => {
+                  if (Date.now() < suppressClickUntilRef.current) return;
+                  onOpenCustomer(c.id);
+                }}
+                className="my-2 flex min-w-0 flex-1 flex-col justify-start gap-1 text-start focus-visible:outline-2 focus-visible:outline-[#F39211]"
+              >
+                <div className="flex items-start justify-between gap-1">
+                  <h3 className="line-clamp-2 break-words text-xs font-extrabold leading-snug text-zinc-950 group-hover:text-[#B45309] dark:text-white dark:group-hover:text-[#F39211] sm:text-[13px]">
+                    {c.companyName}
+                  </h3>
+                  {c.includesInstallation && (
+                    <span
+                      title="Montaj Dahil"
+                      className="mt-0.5 inline-flex shrink-0 items-center rounded-full bg-indigo-100/90 p-1 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200"
+                    >
+                      <Wrench className="h-2.5 w-2.5" />
+                    </span>
+                  )}
+                </div>
+
+                {(c.contactName || locationText) && (
+                  <p className="flex items-center gap-1 truncate text-[11px] font-medium text-zinc-700 dark:text-zinc-200">
+                    {locationText && (
+                      <MapPin className="h-2.5 w-2.5 shrink-0 text-[#D97706] dark:text-[#F39211]" />
+                    )}
+                    <span className="truncate">
+                      {[c.contactName, locationText].filter(Boolean).join(' · ')}
+                    </span>
+                  </p>
+                )}
+
+                <p className="truncate text-[10px] font-medium text-zinc-600 dark:text-zinc-300">
+                  {PRODUCT_GROUP_LABELS[c.productGroup].split('(')[0].trim()}
+                </p>
+
+                {(c.tags?.length ?? 0) > 0 && (
+                  <div className="mt-auto pt-1">
+                    <CustomerTagChips
+                      tagIds={c.tags}
+                      catalog={customerTags}
+                      maxVisible={2}
+                    />
+                  </div>
+                )}
+              </button>
+
+              {/* Bottom Compact Action Strip */}
+              <div
+                data-no-longpress="true"
+                className="flex items-center justify-between gap-1 border-t border-black/10 pt-1.5 dark:border-white/10"
+              >
+                <div className="flex items-center gap-1">
+                  <a
+                    href={buildWhatsAppUrl(c.phone)}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={`${c.companyName} ile WhatsApp üzerinden yazış`}
+                    title="WhatsApp"
+                    className="inline-flex h-6.5 w-6.5 items-center justify-center rounded-lg bg-emerald-600 text-white transition hover:bg-emerald-700"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => onOpenCustomer(c.id, true)}
+                    aria-label={`${c.companyName} ekip sohbetini aç`}
+                    title="Ekip Sohbeti"
+                    className="relative inline-flex h-6.5 w-6.5 items-center justify-center rounded-lg border border-black/10 bg-white/85 text-zinc-800 transition hover:bg-white dark:border-white/15 dark:bg-zinc-900/85 dark:text-zinc-100"
+                  >
+                    <MessageSquare className="h-3 w-3 text-[#F39211]" />
+                    {unread > 0 && (
+                      <span className="absolute -end-1 -top-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-[#F39211] px-0.5 text-[9px] font-extrabold text-[#1D1D1D]">
+                        {unread}
+                      </span>
+                    )}
+                  </button>
+                  {writable && onOpenCardMenu && (
+                    <button
+                      type="button"
+                      aria-label={`${c.companyName} kart rengi ve etiketlerini düzenle`}
+                      title="Kart rengi ve etiketler"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        onOpenCardMenu(c.id, { x: rect.left, y: rect.bottom + 6 });
+                      }}
+                      className="inline-flex h-6.5 w-6.5 items-center justify-center rounded-lg border border-black/10 bg-white/85 text-zinc-700 transition hover:border-[#F39211] hover:text-zinc-950 dark:border-white/15 dark:bg-zinc-900/85 dark:text-zinc-200 dark:hover:border-[#F39211]"
+                    >
+                      <Palette className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
+
+                {openTaskCount > 0 ? (
+                  <span className="truncate rounded-full bg-amber-200/85 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-950 dark:bg-amber-950/80 dark:text-amber-200">
+                    {openTaskCount} görev
+                  </span>
+                ) : owner ? (
+                  <span className="truncate text-[10px] font-semibold text-zinc-700 dark:text-zinc-300">
+                    {owner.fullName.split(' ')[0]}
+                  </span>
+                ) : null}
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}

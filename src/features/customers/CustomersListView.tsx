@@ -7,6 +7,8 @@ import {
   MapPin,
   MessageCircle,
   MessageSquare,
+  Palette,
+  Pin,
   Plus,
   Search,
   Wrench,
@@ -17,10 +19,12 @@ import {
   CustomerTagPicker,
 } from '@/components/ui/CustomerTagPicker/CustomerTagPicker';
 import { LossReasonModal } from '@/components/ui/LossReasonModal/LossReasonModal';
+import { PinnedCustomerSquareGrid } from '@/components/ui/PinnedCustomerSquareGrid/PinnedCustomerSquareGrid';
 import { QuickStageMenu } from '@/components/ui/QuickStageMenu/QuickStageMenu';
 import {
   PRODUCT_GROUP_LABELS,
   STAGE_DEFINITIONS,
+  getCustomerCardColorMeta,
   getStageDef,
 } from '@/domain/constants';
 import { isLostStage } from '@/domain/stages';
@@ -55,6 +59,8 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
   const openCustomer = useCrmStore((s) => s.openCustomer);
   const updateCustomerStage = useCrmStore((s) => s.updateCustomerStage);
   const updateCustomerTags = useCrmStore((s) => s.updateCustomerTags);
+  const updateCustomerCardColor = useCrmStore((s) => s.updateCustomerCardColor);
+  const toggleCustomerPin = useCrmStore((s) => s.toggleCustomerPin);
   const createCustomerTag = useCrmStore((s) => s.createCustomerTag);
   const deleteCustomerTag = useCrmStore((s) => s.deleteCustomerTag);
   const setNewCustomerModalOpen = useCrmStore((s) => s.setNewCustomerModalOpen);
@@ -223,6 +229,19 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
     });
   }, [customers, customerTags, query, stageFilter, countryFilter, effectiveTagFilter, onlyInstallation]);
 
+  const pinnedCustomers = useMemo(
+    () =>
+      [...filtered.filter((c) => c.pinned)].sort((a, b) =>
+        (b.pinnedAt || b.updatedAt).localeCompare(a.pinnedAt || a.updatedAt),
+      ),
+    [filtered],
+  );
+
+  const regularCustomers = useMemo(
+    () => filtered.filter((c) => !c.pinned),
+    [filtered],
+  );
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -232,8 +251,8 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
             {filtered.length} / {customers.length} müşteri gösteriliyor
             {writable && (
               <>
-                <span className="hidden sm:inline"> · Sağ tıkla: etiket ekle</span>
-                <span className="sm:hidden"> · Basılı tut: etiket ekle</span>
+                <span className="hidden sm:inline"> · Sağ tıkla: renk, sabitleme &amp; etiket</span>
+                <span className="sm:hidden"> · Basılı tut: renk, sabitleme &amp; etiket</span>
               </>
             )}
           </p>
@@ -367,6 +386,24 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
         </div>
       </div>
 
+      {/* Pinned Customers Compact Square Showcase */}
+      {pinnedCustomers.length > 0 && (
+        <PinnedCustomerSquareGrid
+          customers={pinnedCustomers}
+          customerTags={customerTags}
+          users={users}
+          currentUserId={currentUser?.id}
+          customerMessages={customerMessages}
+          tasks={tasks}
+          writable={writable}
+          onOpenCustomer={(id, openChat) => openCustomer(id, openChat)}
+          onTogglePin={(id) => void toggleCustomerPin(id)}
+          onOpenCardMenu={openTagContextMenu}
+          onChangeStage={handleQuickStageChange}
+          onRequestLost={(customer, lossType) => setLossTarget({ customer, lossType })}
+        />
+      )}
+
       {/* Customers Content: Empty / Board / List */}
       {filtered.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-zinc-300 bg-white py-14 text-center dark:border-zinc-700 dark:bg-zinc-900">
@@ -390,25 +427,35 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
           onChangeStage={handleQuickStageChange}
           onRequestLost={(customer, lossType) => setLossTarget({ customer, lossType })}
           onOpenTagMenu={openTagContextMenu}
+          onTogglePin={(id) => void toggleCustomerPin(id)}
         />
-      ) : (
+      ) : regularCustomers.length > 0 ? (
         <div className="space-y-2.5">
-          {filtered.map((c, idx) => {
+          {pinnedCustomers.length > 0 && (
+            <h2 className="px-0.5 text-xs font-extrabold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+              Diğer Müşteriler ({regularCustomers.length})
+            </h2>
+          )}
+          {regularCustomers.map((c, idx) => {
             const unread = getUnreadCustomerChatCount(customerMessages, c.id, currentUser?.id);
             const openTaskCount = tasks.filter((t) => t.customerId === c.id && !t.completed).length;
             const owner = users.find((u) => u.id === c.assignedTo);
             const lost = isLostStage(c.stage);
             const completed = c.stage === 'completed';
             const stageDef = getStageDef(c.stage);
+            const colorMeta = getCustomerCardColorMeta(c.cardColor);
+            const hasCustomColor = Boolean(c.cardColor && c.cardColor !== 'default');
             const locationText = [c.city, c.country].filter(Boolean).join(', ');
 
-            const cardToneClass = lost
-              ? 'border-rose-200/90 bg-rose-50/45 hover:bg-rose-50/80 dark:border-rose-900/60 dark:bg-rose-950/20 dark:hover:bg-rose-950/35'
-              : completed
-                ? 'border-emerald-200/90 bg-emerald-50/40 hover:bg-emerald-50/75 dark:border-emerald-900/60 dark:bg-emerald-950/15 dark:hover:bg-emerald-950/30'
-                : idx % 2 === 0
-                  ? 'border-zinc-200/95 bg-white hover:bg-amber-50/45 dark:border-zinc-700/80 dark:bg-[#16171A] dark:hover:bg-zinc-800/70'
-                  : 'border-zinc-300/85 bg-[#F8F9FB] hover:bg-amber-50/45 dark:border-zinc-700/75 dark:bg-[#1D2026] dark:hover:bg-zinc-800/70';
+            const cardToneClass = hasCustomColor
+              ? colorMeta.surfaceClass
+              : lost
+                ? 'border-rose-200/90 bg-rose-50/45 hover:bg-rose-50/80 dark:border-rose-900/60 dark:bg-rose-950/20 dark:hover:bg-rose-950/35'
+                : completed
+                  ? 'border-emerald-200/90 bg-emerald-50/40 hover:bg-emerald-50/75 dark:border-emerald-900/60 dark:bg-emerald-950/15 dark:hover:bg-emerald-950/30'
+                  : idx % 2 === 0
+                    ? 'border-zinc-200/95 bg-white hover:bg-amber-50/45 dark:border-zinc-700/80 dark:bg-[#16171A] dark:hover:bg-zinc-800/70'
+                    : 'border-zinc-300/85 bg-[#F8F9FB] hover:bg-amber-50/45 dark:border-zinc-700/75 dark:bg-[#1D2026] dark:hover:bg-zinc-800/70';
 
             return (
               <div
@@ -517,13 +564,47 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
                   </div>
 
                   <div className="flex shrink-0 items-center gap-1">
+                    {writable && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => void toggleCustomerPin(c.id)}
+                          aria-label={`${c.companyName} müşterisini başa tuttur`}
+                          title="Başa Tuttur (Küçük Kare)"
+                          className="flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-200 bg-white/85 text-zinc-600 transition hover:border-[#F39211] hover:text-[#D97706] dark:border-zinc-700 dark:bg-zinc-800/90 dark:text-zinc-300 dark:hover:border-[#F39211] dark:hover:text-[#F39211]"
+                        >
+                          <Pin className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            openTagContextMenu(c.id, { x: rect.left, y: rect.bottom + 6 });
+                          }}
+                          aria-label={`${c.companyName} kart rengini seç`}
+                          title="Kart Rengi Seç"
+                          className={`flex h-7 w-7 items-center justify-center rounded-lg border transition ${
+                            hasCustomColor
+                              ? 'border-[#F39211] bg-white/90 text-[#D97706] dark:bg-zinc-900 dark:text-[#F39211]'
+                              : 'border-zinc-200 bg-white/85 text-zinc-600 hover:border-[#F39211] hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800/90 dark:text-zinc-300 dark:hover:border-[#F39211]'
+                          }`}
+                        >
+                          <Palette className="h-3.5 w-3.5" />
+                        </button>
+                      </>
+                    )}
+
                     <CustomerTagPicker
                       selectedTagIds={c.tags}
                       catalog={customerTags}
                       writable={writable}
                       triggerVariant="icon"
                       align="end"
+                      cardColor={c.cardColor}
+                      pinned={Boolean(c.pinned)}
                       onChangeTags={(next) => void updateCustomerTags(c.id, next)}
+                      onChangeCardColor={(color) => void updateCustomerCardColor(c.id, color)}
+                      onTogglePin={() => void toggleCustomerPin(c.id)}
                       onCreateTag={createCustomerTag}
                       onDeleteTag={deleteCustomerTag}
                     />
@@ -568,7 +649,7 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
             );
           })}
         </div>
-      )}
+      ) : null}
 
       {tagMenuTarget && tagMenuCustomer && (
         <CustomerTagContextMenu
@@ -576,7 +657,11 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
           anchor={tagMenuTarget.anchor}
           selectedTagIds={tagMenuCustomer.tags}
           catalog={customerTags}
+          cardColor={tagMenuCustomer.cardColor}
+          pinned={Boolean(tagMenuCustomer.pinned)}
           onChangeTags={(next) => void updateCustomerTags(tagMenuCustomer.id, next)}
+          onChangeCardColor={(color) => void updateCustomerCardColor(tagMenuCustomer.id, color)}
+          onTogglePin={() => void toggleCustomerPin(tagMenuCustomer.id)}
           onCreateTag={createCustomerTag}
           onDeleteTag={deleteCustomerTag}
           onClose={() => setTagMenuTarget(null)}

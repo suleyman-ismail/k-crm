@@ -72,7 +72,7 @@ export function AppShell({ children }: AppShellProps) {
   });
 
   return (
-    <div className="min-h-dvh bg-[#F5F6F8] text-zinc-900 dark:bg-[#0D0E10] dark:text-zinc-100">
+    <div className="min-h-dvh overflow-x-clip bg-[#F5F6F8] text-zinc-900 dark:bg-[#0D0E10] dark:text-zinc-100">
       {/* Compact Top App Header */}
       <header className="sticky top-0 z-30 border-b border-zinc-200 bg-[#1D1D1D] text-white pt-safe dark:border-zinc-800">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-3 sm:gap-3 sm:px-6">

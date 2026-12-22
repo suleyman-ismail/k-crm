@@ -6,6 +6,7 @@ import type {
   BootstrapPayload,
   CalendarEvent,
   Customer,
+  CustomerCardColor,
   CustomerDetailTab,
   CustomerMessage,
   CustomerProject,
@@ -175,6 +176,8 @@ interface CrmStoreState {
     opts?: StageUpdateOptions,
   ) => Promise<void>;
   updateCustomerTags: (id: string, tags: string[]) => Promise<void>;
+  updateCustomerCardColor: (id: string, cardColor: CustomerCardColor) => Promise<void>;
+  toggleCustomerPin: (id: string, pinned?: boolean) => Promise<void>;
   createCustomerTag: (label: string, color: CustomerTagColor) => Promise<CustomerTag | null>;
   deleteCustomerTag: (tagId: string) => Promise<void>;
   deleteCustomer: (id: string) => Promise<void>;
@@ -209,6 +212,8 @@ interface CrmStoreState {
   ) => Promise<void>;
 
   sendCustomerMessage: (customerId: string, body: string, mentions: string[]) => Promise<void>;
+  toggleCustomerMessagePin: (messageId: string, pinned?: boolean) => Promise<void>;
+  toggleCustomerMessageReaction: (messageId: string, emoji: string) => Promise<void>;
   sendCustomerEmail: (input: SendCustomerEmailInput) => Promise<SendCustomerEmailResult>;
   markCustomerMessagesRead: (customerId: string) => Promise<void>;
 
@@ -328,6 +333,7 @@ function rejectTempIdWaiters(tempId: string, reason: string): void {
 
 export function resetAsyncRuntimeState(reason = 'Oturum sonlandırıldı.'): void {
   sessionEpoch += 1;
+  isFlushingQueue = false;
   if (retryTimer) {
     clearTimeout(retryTimer);
     retryTimer = null;
@@ -446,10 +452,20 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
 
     set((s) => {
       switch (entityKind) {
-        case 'customer':
+        case 'customer': {
+          const srv = serverData as Partial<Customer>;
           return {
             customers: s.customers.map((c) =>
-              c.id === tempId ? ({ ...c, ...(serverData as Partial<Customer>), id: realId }) : c,
+              c.id === tempId
+                ? {
+                    ...c,
+                    id: realId,
+                    driveFolderId: srv.driveFolderId ?? c.driveFolderId,
+                    driveFolderUrl: srv.driveFolderUrl ?? c.driveFolderUrl,
+                    createdBy: srv.createdBy ?? c.createdBy,
+                    createdAt: srv.createdAt ?? c.createdAt,
+                  }
+                : c,
             ),
             selectedCustomerId: s.selectedCustomerId === tempId ? realId : s.selectedCustomerId,
             workspaceItems: s.workspaceItems.map((w) =>
@@ -477,6 +493,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
               a.customerId === tempId ? { ...a, customerId: realId } : a,
             ),
           };
+        }
         case 'workspaceItem':
           return {
             workspaceItems: s.workspaceItems.map((w) =>
@@ -498,14 +515,20 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
               p.id === tempId ? ({ ...p, ...(serverData as Partial<PricingItem>), id: realId }) : p,
             ),
           };
-        case 'customerMessage':
+        case 'customerMessage': {
+          const srvMsg = serverData as Partial<CustomerMessage>;
           return {
             customerMessages: s.customerMessages.map((m) =>
               m.id === tempId
-                ? ({ ...m, ...(serverData as Partial<CustomerMessage>), id: realId })
+                ? {
+                    ...m,
+                    id: realId,
+                    createdAt: srvMsg.createdAt ?? m.createdAt,
+                  }
                 : m,
             ),
           };
+        }
         case 'task':
           return {
             tasks: s.tasks.map((t) =>
@@ -788,7 +811,9 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
           }
         }
       } finally {
-        isFlushingQueue = false;
+        if (sessionEpoch === flushEpoch) {
+          isFlushingQueue = false;
+        }
       }
 
       if (sessionEpoch !== flushEpoch || getStoredToken() !== token) return;
@@ -1068,6 +1093,9 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
         const tempId = secureUid('tmp_cus');
         const optimistic: Customer = {
           ...input,
+          cardColor: input.cardColor ?? 'default',
+          pinned: Boolean(input.pinned),
+          pinnedAt: input.pinned ? now : '',
           id: tempId,
           driveFolderId: '',
           driveFolderUrl: '',
@@ -1234,6 +1262,56 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
         enqueueRemoteMutation('updateCustomerTags', { id, tags: cleanTags });
       } else {
         await crmApi.updateCustomerTags(id, cleanTags);
+        await get().hydrate(true);
+      }
+    },
+
+    updateCustomerCardColor: async (id, cardColor) => {
+      triggerHaptic('light');
+      const now = new Date().toISOString();
+      set((s) => ({
+        customers: s.customers.map((c) =>
+          c.id === id ? { ...c, cardColor, updatedAt: now } : c,
+        ),
+      }));
+
+      if (getConfiguredApiUrl()) {
+        enqueueRemoteMutation('updateCustomerCardStyle', { id, cardColor });
+      } else {
+        await crmApi.updateCustomerCardStyle(id, { cardColor });
+        await get().hydrate(true);
+      }
+    },
+
+    toggleCustomerPin: async (id, pinned) => {
+      triggerHaptic('light');
+      const target = get().customers.find((c) => c.id === id);
+      if (!target) return;
+      const nextPinned = typeof pinned === 'boolean' ? pinned : !target.pinned;
+      const now = new Date().toISOString();
+      set((s) => ({
+        customers: s.customers.map((c) =>
+          c.id === id
+            ? {
+                ...c,
+                pinned: nextPinned,
+                pinnedAt: nextPinned ? now : '',
+                updatedAt: now,
+              }
+            : c,
+        ),
+      }));
+      get().pushToast(
+        'success',
+        nextPinned
+          ? `${target.companyName} başa tutturuldu.`
+          : `${target.companyName} sabitlemesi kaldırıldı.`,
+      );
+
+      if (getConfiguredApiUrl()) {
+        enqueueRemoteMutation('updateCustomerCardStyle', { id, pinned: nextPinned });
+      } else {
+        await crmApi.updateCustomerCardStyle(id, { pinned: nextPinned });
         await get().hydrate(true);
       }
     },
@@ -1602,6 +1680,10 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
         body: body.trim(),
         mentions,
         readBy: actor ? [actor.id] : [],
+        reactions: {},
+        pinned: false,
+        pinnedAt: '',
+        pinnedBy: '',
         createdAt: new Date().toISOString(),
       };
       set((s) => ({ customerMessages: [...s.customerMessages, optimistic] }));
@@ -1614,6 +1696,79 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
         );
       } else {
         await crmApi.sendCustomerMessage(customerId, body, mentions);
+        await get().hydrate(true);
+      }
+    },
+
+    toggleCustomerMessagePin: async (messageId, pinned) => {
+      triggerHaptic('light');
+      const actorId = get().user?.id ?? '';
+      const target = get().customerMessages.find((m) => m.id === messageId);
+      if (!target) return;
+      const nextPinned = typeof pinned === 'boolean' ? pinned : !target.pinned;
+      const now = new Date().toISOString();
+      set((s) => ({
+        customerMessages: s.customerMessages.map((m) =>
+          m.id === messageId
+            ? {
+                ...m,
+                pinned: nextPinned,
+                pinnedAt: nextPinned ? now : '',
+                pinnedBy: nextPinned ? actorId : '',
+              }
+            : m,
+        ),
+      }));
+      get().pushToast(
+        'info',
+        nextPinned ? 'Mesaj sohbetin başına tutturuldu.' : 'Mesaj sabitlemesi kaldırıldı.',
+      );
+
+      if (getConfiguredApiUrl()) {
+        enqueueRemoteMutation('toggleCustomerMessagePin', {
+          id: messageId,
+          pinned: nextPinned,
+        });
+      } else {
+        await crmApi.toggleCustomerMessagePin(messageId, nextPinned);
+        await get().hydrate(true);
+      }
+    },
+
+    toggleCustomerMessageReaction: async (messageId, emoji) => {
+      triggerHaptic('light');
+      const actorId = get().user?.id;
+      if (!actorId) return;
+      const target = get().customerMessages.find((m) => m.id === messageId);
+      if (!target) return;
+      const existingUsers = target.reactions?.[emoji] ?? [];
+      const active = !existingUsers.includes(actorId);
+      const nextReactions: Record<string, string[]> = { ...(target.reactions ?? {}) };
+      if (active) {
+        nextReactions[emoji] = [...existingUsers, actorId];
+      } else {
+        const filteredUsers = existingUsers.filter((uid) => uid !== actorId);
+        if (filteredUsers.length > 0) {
+          nextReactions[emoji] = filteredUsers;
+        } else {
+          delete nextReactions[emoji];
+        }
+      }
+
+      set((s) => ({
+        customerMessages: s.customerMessages.map((m) =>
+          m.id === messageId ? { ...m, reactions: nextReactions } : m,
+        ),
+      }));
+
+      if (getConfiguredApiUrl()) {
+        enqueueRemoteMutation('toggleCustomerMessageReaction', {
+          id: messageId,
+          emoji,
+          active,
+        });
+      } else {
+        await crmApi.toggleCustomerMessageReaction(messageId, emoji, active);
         await get().hydrate(true);
       }
     },

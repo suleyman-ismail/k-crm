@@ -192,6 +192,7 @@ export function App() {
         release={pwa.whatsNewRelease}
         updateReady={pwa.updateReady}
         onDismiss={pwa.dismissWhatsNew}
+        onDismissBanner={pwa.dismissUpdateBanner}
         onApplyUpdate={() => void pwa.applyUpdateNow()}
       />
 

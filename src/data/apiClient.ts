@@ -4,6 +4,7 @@ import type {
   BackupStatus,
   CalendarEvent,
   Customer,
+  CustomerCardColor,
   CustomerMessage,
   CustomerProject,
   CustomerStage,
@@ -649,6 +650,9 @@ export const crmApi = {
     const now = new Date().toISOString();
     const customer: Customer = {
       ...input,
+      cardColor: input.cardColor ?? 'default',
+      pinned: Boolean(input.pinned),
+      pinnedAt: input.pinned ? now : '',
       id: uid('cus'),
       assignedTo: input.assignedTo || actor.id,
       driveFolderId: '',
@@ -744,6 +748,35 @@ export const crmApi = {
       ...db.customers[idx],
       tags: [...new Set(tags.map((t) => t.trim()).filter(Boolean))].slice(0, 12),
       updatedAt: new Date().toISOString(),
+    };
+    writeLocalDb(db);
+  },
+
+  async updateCustomerCardStyle(
+    id: string,
+    input: { cardColor?: CustomerCardColor; pinned?: boolean },
+  ): Promise<void> {
+    if (getConfiguredApiUrl()) {
+      await postGas('updateCustomerCardStyle', { id, ...input });
+      return;
+    }
+    const db = readLocalDb();
+    getLocalActor(db);
+    const idx = db.customers.findIndex((c) => c.id === id);
+    if (idx === -1) throw new Error('Müşteri bulunamadı.');
+    const now = new Date().toISOString();
+    const prev = db.customers[idx];
+    const nextPinned = typeof input.pinned === 'boolean' ? input.pinned : Boolean(prev.pinned);
+    db.customers[idx] = {
+      ...prev,
+      ...(input.cardColor ? { cardColor: input.cardColor } : {}),
+      ...(typeof input.pinned === 'boolean'
+        ? {
+            pinned: nextPinned,
+            pinnedAt: nextPinned ? (prev.pinned && prev.pinnedAt ? prev.pinnedAt : now) : '',
+          }
+        : {}),
+      updatedAt: now,
     };
     writeLocalDb(db);
   },
@@ -1052,6 +1085,10 @@ export const crmApi = {
       body: body.trim(),
       mentions,
       readBy: [actor.id],
+      reactions: {},
+      pinned: false,
+      pinnedAt: '',
+      pinnedBy: '',
       createdAt: new Date().toISOString(),
     };
     db.customerMessages.push(msg);
@@ -1064,6 +1101,64 @@ export const crmApi = {
     });
     writeLocalDb(db);
     return msg;
+  },
+
+  async toggleCustomerMessagePin(id: string, pinned: boolean): Promise<void> {
+    if (getConfiguredApiUrl()) {
+      await postGas('toggleCustomerMessagePin', { id, pinned });
+      return;
+    }
+    const db = readLocalDb();
+    const actor = getLocalActor(db);
+    if (actor.role === 'VIEWER') {
+      throw new Error('İzleyici hesabıyla değişiklik yapılamaz.');
+    }
+    const idx = db.customerMessages.findIndex((m) => m.id === id);
+    if (idx === -1) throw new Error('Mesaj bulunamadı.');
+    const now = new Date().toISOString();
+    db.customerMessages[idx] = {
+      ...db.customerMessages[idx],
+      pinned,
+      pinnedAt: pinned ? now : '',
+      pinnedBy: pinned ? actor.id : '',
+    };
+    writeLocalDb(db);
+  },
+
+  async toggleCustomerMessageReaction(
+    id: string,
+    emoji: string,
+    active: boolean,
+  ): Promise<void> {
+    if (getConfiguredApiUrl()) {
+      await postGas('toggleCustomerMessageReaction', { id, emoji, active });
+      return;
+    }
+    const db = readLocalDb();
+    const actor = getLocalActor(db);
+    if (actor.role === 'VIEWER') {
+      throw new Error('İzleyici hesabıyla değişiklik yapılamaz.');
+    }
+    const idx = db.customerMessages.findIndex((m) => m.id === id);
+    if (idx === -1) throw new Error('Mesaj bulunamadı.');
+    const prev = db.customerMessages[idx];
+    const currentReactions: Record<string, string[]> = { ...(prev.reactions ?? {}) };
+    const users = new Set(currentReactions[emoji] ?? []);
+    if (active) {
+      users.add(actor.id);
+    } else {
+      users.delete(actor.id);
+    }
+    if (users.size > 0) {
+      currentReactions[emoji] = [...users];
+    } else {
+      delete currentReactions[emoji];
+    }
+    db.customerMessages[idx] = {
+      ...prev,
+      reactions: currentReactions,
+    };
+    writeLocalDb(db);
   },
 
   async markCustomerMessagesRead(customerId: string): Promise<void> {

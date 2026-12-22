@@ -157,6 +157,33 @@ describe('CustomerTagChips & CustomerTagPicker', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('supports pinning and selecting full-card color directly from CustomerTagContextMenu', () => {
+    const onTogglePin = vi.fn();
+    const onChangeCardColor = vi.fn();
+
+    render(
+      <CustomerTagContextMenu
+        customerName="Kadnar Color GmbH"
+        anchor={{ x: 160, y: 200 }}
+        selectedTagIds={[]}
+        catalog={DEFAULT_CUSTOMER_TAGS}
+        cardColor="default"
+        pinned={false}
+        onChangeTags={vi.fn()}
+        onChangeCardColor={onChangeCardColor}
+        onTogglePin={onTogglePin}
+        onCreateTag={vi.fn().mockResolvedValue(null)}
+        onClose={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Başa Tuttur \(Küçük Kare\)/i }));
+    expect(onTogglePin).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Kart rengi: Zümrüt' }));
+    expect(onChangeCardColor).toHaveBeenCalledWith('emerald');
+  });
+
   it('ignores immediate backdrop click right after long-press open, and stops popover contextMenu/touchStart bubbling', () => {
     const onClose = vi.fn();
     render(

@@ -803,7 +803,7 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
     const pingRes = callDoPost(ctx, { action: 'ping' });
     expect(pingRes.ok).toBe(true);
     expect((pingRes.data as { pong: boolean; version: string }).pong).toBe(true);
-    expect((pingRes.data as { version: string }).version).toBe('1.3.14');
+    expect((pingRes.data as { version: string }).version).toBe('1.3.15');
 
     // Warmup trigger handler works cleanly
     const warmup = (ctx.warmupKCRM as () => { ok: boolean; rev: number })();
@@ -1767,5 +1767,124 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
     const oneHourLater = new Date(fourDaysLater.getTime() + 3600000);
     const secondRun = runReminderDispatcher(oneHourLater);
     expect(secondRun.staleQuotesSent).toBe(0);
+  });
+
+  it('persists customer cardColor + pinned and message pinned + emoji reactions with RBAC and emoji validation', () => {
+    const { ctx } = createGasHarness();
+    const setupKCRM = ctx.setupKCRM as (u: string, p: string, f: string, e: string) => void;
+    setupKCRM('admin', 'AdminPass!23', 'Kadnar Admin', 'export@kadnargroup.com');
+
+    const adminToken = (
+      callDoPost(ctx, {
+        action: 'login',
+        payload: { username: 'admin', password: 'AdminPass!23' },
+      }).data as { token: string }
+    ).token;
+
+    callDoPost(ctx, {
+      action: 'createUser',
+      token: adminToken,
+      payload: {
+        username: 'viewer1',
+        password: 'ViewerPass1!',
+        fullName: 'İzleyici Üye',
+        email: 'viewer@kadnargroup.com',
+        role: 'VIEWER',
+        canViewCosts: false,
+      },
+    });
+
+    const viewerToken = (
+      callDoPost(ctx, {
+        action: 'login',
+        payload: { username: 'viewer1', password: 'ViewerPass1!' },
+      }).data as { token: string }
+    ).token;
+
+    const cust = callDoPost(ctx, {
+      action: 'createCustomer',
+      token: adminToken,
+      payload: {
+        companyName: 'Color Square Sp. z o.o.',
+        contactName: 'Piotr',
+        phone: '+48 500 100 200',
+        country: 'Polonya',
+        cardColor: 'violet',
+        pinned: true,
+      },
+    }).data as { id: string; cardColor: string; pinned: boolean };
+
+    expect(cust.cardColor).toBe('violet');
+    expect(cust.pinned).toBe(true);
+
+    // Viewer cannot change card style
+    const viewerStyleAttempt = callDoPost(ctx, {
+      action: 'updateCustomerCardStyle',
+      token: viewerToken,
+      payload: { id: cust.id, cardColor: 'rose', pinned: false },
+    });
+    expect(viewerStyleAttempt.ok).toBe(false);
+
+    // Admin updates cardColor while keeping pinned state intact
+    const styleUpdate = callDoPost(ctx, {
+      action: 'updateCustomerCardStyle',
+      token: adminToken,
+      payload: { id: cust.id, cardColor: 'emerald' },
+    });
+    expect(styleUpdate.ok).toBe(true);
+
+    const msg = callDoPost(ctx, {
+      action: 'sendCustomerMessage',
+      token: adminToken,
+      payload: {
+        customerId: cust.id,
+        body: 'Fiyat revizesi onaylandı 🚀',
+        mentions: [],
+      },
+    }).data as { id: string };
+
+    // Invalid / unapproved emoji string is rejected
+    const badEmoji = callDoPost(ctx, {
+      action: 'toggleCustomerMessageReaction',
+      token: adminToken,
+      payload: { id: msg.id, emoji: '<script>', active: true },
+    });
+    expect(badEmoji.ok).toBe(false);
+
+    // Valid reaction + idempotent replay + pin round-trip
+    const reactRes = callDoPost(ctx, {
+      action: 'toggleCustomerMessageReaction',
+      token: adminToken,
+      payload: { id: msg.id, emoji: '🔥', active: true },
+    });
+    expect(reactRes.ok).toBe(true);
+
+    const pinRes = callDoPost(ctx, {
+      action: 'toggleCustomerMessagePin',
+      token: adminToken,
+      payload: { id: msg.id, pinned: true },
+    });
+    expect(pinRes.ok).toBe(true);
+
+    const boot = callDoPost(ctx, {
+      action: 'bootstrap',
+      token: adminToken,
+      payload: {},
+    }).data as {
+      customers: Array<{ id: string; cardColor: string; pinned: boolean }>;
+      customerMessages: Array<{
+        id: string;
+        pinned: boolean;
+        reactions: Record<string, string[]>;
+      }>;
+    };
+
+    const bootCust = boot.customers.find((c) => c.id === cust.id)!;
+    expect(bootCust.cardColor).toBe('emerald');
+    expect(bootCust.pinned).toBe(true);
+
+    const bootMsg = boot.customerMessages.find((m) => m.id === msg.id)!;
+    expect(bootMsg.pinned).toBe(true);
+    expect(bootMsg.reactions['🔥']).toHaveLength(1);
   });
 });

@@ -12,19 +12,22 @@ import {
   Mail,
   MapPin,
   MessageCircle,
+  Palette,
   Phone,
+  Pin,
   StickyNote,
   Trash2,
 } from 'lucide-react';
 import { ConfirmModal } from '@/components/ui/ConfirmModal/ConfirmModal';
 import { CustomerEmailModal } from '@/components/ui/CustomerEmailModal/CustomerEmailModal';
 import {
+  CustomerCardColorSwatches,
   CustomerTagChips,
   CustomerTagPicker,
 } from '@/components/ui/CustomerTagPicker/CustomerTagPicker';
 import { LossReasonModal } from '@/components/ui/LossReasonModal/LossReasonModal';
 import { StagePipelineBar } from '@/components/ui/StagePipelineBar/StagePipelineBar';
-import { PRODUCT_GROUP_LABELS } from '@/domain/constants';
+import { getCustomerCardColorMeta, PRODUCT_GROUP_LABELS } from '@/domain/constants';
 import { buildFollowUpDueDate } from '@/domain/stages';
 import { buildWhatsAppUrl } from '@/domain/pricing';
 import { canManageUsers, canWrite } from '@/domain/permissions';
@@ -49,6 +52,8 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
   const updateCustomer = useCrmStore((s) => s.updateCustomer);
   const updateCustomerStage = useCrmStore((s) => s.updateCustomerStage);
   const updateCustomerTags = useCrmStore((s) => s.updateCustomerTags);
+  const updateCustomerCardColor = useCrmStore((s) => s.updateCustomerCardColor);
+  const toggleCustomerPin = useCrmStore((s) => s.toggleCustomerPin);
   const createCustomerTag = useCrmStore((s) => s.createCustomerTag);
   const deleteCustomerTag = useCrmStore((s) => s.deleteCustomerTag);
   const customerTags = useCrmStore((s) => s.customerTags);
@@ -184,6 +189,21 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
           {writable && (
             <button
               type="button"
+              aria-pressed={Boolean(customer.pinned)}
+              onClick={() => void toggleCustomerPin(customer.id)}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                customer.pinned
+                  ? 'border-[#F39211] bg-amber-100 text-amber-950 dark:bg-amber-950/70 dark:text-amber-200'
+                  : 'border-zinc-200 bg-white text-zinc-700 hover:border-[#F39211] hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200'
+              }`}
+            >
+              <Pin className={`h-3.5 w-3.5 text-[#F39211] ${customer.pinned ? 'fill-current' : ''}`} />
+              <span>{customer.pinned ? 'Başa Tutturuldu' : 'Başa Tuttur'}</span>
+            </button>
+          )}
+          {writable && (
+            <button
+              type="button"
               onClick={() => setEditOpen(true)}
               className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
             >
@@ -205,7 +225,9 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
       </div>
 
       {/* Customer Hero Profile Card */}
-      <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 sm:p-5 space-y-4">
+      <div
+        className={`rounded-2xl border p-4 shadow-xs sm:p-5 space-y-4 transition ${getCustomerCardColorMeta(customer.cardColor).heroClass}`}
+      >
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 space-y-1">
             <h1 className="text-xl font-extrabold text-zinc-900 dark:text-white sm:text-2xl">
@@ -242,11 +264,28 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
                 catalog={customerTags}
                 writable={writable}
                 align="start"
+                cardColor={customer.cardColor}
+                pinned={Boolean(customer.pinned)}
                 onChangeTags={(next) => void updateCustomerTags(customer.id, next)}
+                onChangeCardColor={(color) => void updateCustomerCardColor(customer.id, color)}
+                onTogglePin={() => void toggleCustomerPin(customer.id)}
                 onCreateTag={createCustomerTag}
                 onDeleteTag={deleteCustomerTag}
               />
             </div>
+            {writable && (
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300">
+                  <Palette className="h-3.5 w-3.5 text-[#F39211]" />
+                  Kart Rengi:
+                </span>
+                <CustomerCardColorSwatches
+                  value={customer.cardColor}
+                  onChange={(color) => void updateCustomerCardColor(customer.id, color)}
+                  size="sm"
+                />
+              </div>
+            )}
           </div>
 
           {/* Direct Contact Action Pills (WhatsApp Prominent!) */}
@@ -304,8 +343,16 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
         />
       </div>
 
-      {/* Workspace Navigation Tabs (Scrollable horizontally on mobile without overflow) */}
-      <div className="flex gap-1.5 overflow-x-auto pb-1">
+      {/* Workspace Navigation Tabs (Scrollable horizontally on mobile & mouse wheel) */}
+      <div
+        onWheel={(e) => {
+          const el = e.currentTarget;
+          if (el.scrollWidth > el.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+            el.scrollLeft += e.deltaY;
+          }
+        }}
+        className="flex gap-1.5 overflow-x-auto pb-1"
+      >
         {TABS.map((t) => {
           const Icon = t.icon;
           const active = tab === t.id;

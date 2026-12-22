@@ -147,6 +147,12 @@ export function StagePipelineBar({
       {/* Horizontal Visual Stepper (Active Path Only) */}
       <nav
         aria-label="Müşteri süreç ilerleme çubuğu"
+        onWheel={(e) => {
+          const el = e.currentTarget;
+          if (el.scrollWidth > el.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+            el.scrollLeft += e.deltaY;
+          }
+        }}
         className="overflow-x-auto pb-1"
       >
         <ol className="flex min-w-max items-center gap-1 sm:w-full sm:min-w-0">

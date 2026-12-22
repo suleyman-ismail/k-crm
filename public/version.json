@@ -1,10 +1,10 @@
 {
-  "version": "1.3.14",
+  "version": "1.3.15",
   "releasedAt": "2026-12-22",
-  "title": "K CRM v1.3.14 — Dosya Ekli E-posta & 3 Günlük Sessiz Teklif Uyarısı",
+  "title": "K CRM v1.3.15 — Masaüstü Fare Kaydırma & Güncelleme Bildirimi Düzeltmesi",
   "highlights": [
-    "Müşteri kartı, önizleme balonu ve dosya kartlarından tek tıkla @kadnargroup.com hesabıyla 15 MB'a kadar dosya ekli e-posta gönderimi",
-    "Hazır TR/EN B2B şablonları ve gönderimlerin otomatik olarak müşteri notları ile temas geçmişine işlenmesi",
-    "Teklif Gönderildi aşamasında 3+ gündür hareket görmeyen müşterileri Pano'da öne çıkarma ve telefona otomatik takip bildirimi"
+    "Bilgisayarda fare tekerleğiyle sayfa, sağ tık menüsü ve müşteri önizleme balonu kaydırma takılmaları giderildi",
+    "Kanban Pano görünümüne fareyle tutup sağa-sola sürükleyerek kaydırma ve Sola / Sağa kaydırma düğmeleri eklendi",
+    "Yeni sürüm penceresi ve üst güncelleme çubuğu kapatıldığında veya güncellendiğinde bir daha tekrar açılmaz"
   ]
 }

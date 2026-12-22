@@ -71,6 +71,17 @@ export type CustomerTagColor =
   | 'teal'
   | 'slate';
 
+export type CustomerCardColor =
+  | 'default'
+  | 'amber'
+  | 'emerald'
+  | 'sky'
+  | 'violet'
+  | 'rose'
+  | 'cyan'
+  | 'sand'
+  | 'slate';
+
 export interface CustomerTag {
   id: string;
   label: string;
@@ -103,6 +114,9 @@ export interface Customer {
   rejectionReason: string;
   includesInstallation: boolean;
   tags?: string[];
+  cardColor?: CustomerCardColor;
+  pinned?: boolean;
+  pinnedAt?: string;
   assignedTo: string;
   driveFolderId: string;
   driveFolderUrl: string;
@@ -188,6 +202,10 @@ export interface CustomerMessage {
   body: string;
   mentions: string[];
   readBy: string[];
+  reactions?: Record<string, string[]>;
+  pinned?: boolean;
+  pinnedAt?: string;
+  pinnedBy?: string;
   createdAt: string;
 }
 

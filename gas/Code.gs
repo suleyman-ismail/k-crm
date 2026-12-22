@@ -17,7 +17,7 @@
  *  4. Çıkan Web App URL'sini ve Logger'da görünen VAPID Public Key'i K CRM Ayarları veya GitHub Pages değişkenine girin.
  */
 
-const KCRM_VERSION = '1.3.14';
+const KCRM_VERSION = '1.3.15';
 const ROOT_FOLDER_NAME = 'Kadnar Group';
 const APP_FOLDER_NAME = 'K CRM';
 const DB_SPREADSHEET_NAME = 'K_CRM_Database';
@@ -65,6 +65,7 @@ const ACTION_AFFECTED_DOMAINS = {
   updateCustomer: ['customers', 'activityLogs'],
   updateCustomerStage: ['customers', 'activityLogs', 'notifications'],
   updateCustomerTags: ['customers'],
+  updateCustomerCardStyle: ['customers'],
   saveCustomerTagCatalog: ['customerTags', 'customers'],
   deleteCustomer: [
     'customers',
@@ -92,6 +93,8 @@ const ACTION_AFFECTED_DOMAINS = {
   deletePricingItem: ['pricingItems'],
   saveLogisticsPayment: ['logisticsPayments'],
   sendCustomerMessage: ['customerMessages', 'notifications'],
+  toggleCustomerMessagePin: ['customerMessages'],
+  toggleCustomerMessageReaction: ['customerMessages'],
   markCustomerMessagesRead: ['customerMessages'],
   saveTask: ['tasks', 'notifications'],
   toggleTask: ['tasks', 'notifications'],
@@ -117,6 +120,14 @@ const VALID_CUSTOMER_STAGES = [
 ];
 const VALID_CUSTOMER_TAG_COLORS = [
   'orange', 'blue', 'emerald', 'purple', 'rose', 'amber', 'cyan', 'indigo', 'teal', 'slate',
+];
+const VALID_CUSTOMER_CARD_COLORS = [
+  'default', 'amber', 'emerald', 'sky', 'violet', 'rose', 'cyan', 'sand', 'slate',
+];
+const VALID_CHAT_EMOJIS = [
+  '👍', '✅', '🔥', '❤️', '🙏', '👀', '👏', '🤝',
+  '📦', '🚢', '🏗️', '📄', '💰', '⚠️', '⏳', '🎯',
+  '📞', '🚀', '⭐', '📌', '🛠️', '📊', '😊', '😉',
 ];
 const ALLOWED_UPLOAD_EXTENSIONS = [
   'pdf', 'dwg', 'dxf', 'png', 'jpg', 'jpeg', 'webp',
@@ -159,14 +170,14 @@ const SHEET_SCHEMAS = {
   users: ['id', 'username', 'passwordHash', 'salt', 'fullName', 'email', 'role', 'canViewCosts', 'active', 'createdAt', 'phone'],
   sessions: ['tokenHash', 'userId', 'expiresAt', 'deviceLabel', 'createdAt'],
   push_subscriptions: ['id', 'userId', 'endpoint', 'p256dh', 'auth', 'updatedAt'],
-  customers: ['id', 'companyName', 'contactName', 'phone', 'email', 'country', 'city', 'address', 'productGroup', 'stage', 'rejectionReason', 'includesInstallation', 'assignedTo', 'driveFolderId', 'driveFolderUrl', 'createdBy', 'createdAt', 'updatedAt', 'tagsJson'],
+  customers: ['id', 'companyName', 'contactName', 'phone', 'email', 'country', 'city', 'address', 'productGroup', 'stage', 'rejectionReason', 'includesInstallation', 'assignedTo', 'driveFolderId', 'driveFolderUrl', 'createdBy', 'createdAt', 'updatedAt', 'tagsJson', 'cardColor', 'pinned', 'pinnedAt'],
   quote_templates: ['id', 'name', 'productGroup', 'modelName', 'language', 'headerTitle', 'introText', 'technicalSpecs', 'paymentTerms', 'deliveryTerms', 'validityDays', 'footerNote', 'letterheadDataUrl', 'letterheadFileName', 'letterheadDriveFileId', 'letterheadUrl', 'createdBy', 'createdAt', 'updatedAt'],
   customer_projects: ['id', 'customerId', 'projectName', 'productGroup', 'modelName', 'country', 'city', 'deliveryAddress', 'stage', 'estimatedValueEur', 'includesInstallation', 'notes', 'createdBy', 'createdAt', 'updatedAt'],
   workspace_items: ['id', 'customerId', 'bucket', 'title', 'content', 'color', 'pinned', 'fileName', 'mimeType', 'fileSize', 'driveFileId', 'driveUrl', 'versionLabel', 'createdBy', 'createdAt', 'updatedAt'],
   item_comments: ['id', 'itemId', 'customerId', 'authorId', 'body', 'createdAt'],
   pricing_items: ['id', 'customerId', 'itemName', 'unit', 'quantity', 'supplierName', 'costPrice', 'costCurrency', 'sellPrice', 'sellCurrency', 'fxUsdToEur', 'fxTryToEur', 'notes', 'updatedAt'],
   logistics_payments: ['id', 'customerId', 'incoterms', 'container40hcCount', 'truckCount', 'destinationPort', 'leadTimeDays', 'notes', 'milestonesJson', 'updatedAt', 'logisticsOwner'],
-  customer_messages: ['id', 'customerId', 'authorId', 'body', 'mentionsJson', 'readByJson', 'createdAt'],
+  customer_messages: ['id', 'customerId', 'authorId', 'body', 'mentionsJson', 'readByJson', 'createdAt', 'pinned', 'pinnedAt', 'pinnedBy', 'reactionsJson'],
   tasks: ['id', 'customerId', 'title', 'notes', 'dueAt', 'assignedTo', 'notifyUsersJson', 'completed', 'completedAt', 'remindedAt', 'createdBy', 'createdAt'],
   calendar_events: ['id', 'title', 'type', 'customerId', 'startAt', 'endAt', 'description', 'visibleToJson', 'notifyEmail', 'remindedAt', 'createdBy', 'createdAt'],
   management_journal: ['id', 'date', 'title', 'attendeesJson', 'summary', 'decisionsJson', 'isMilestone', 'milestoneTag', 'pinned', 'color', 'createdBy', 'createdAt', 'updatedAt'],
@@ -547,6 +558,8 @@ function dispatchMutation_(ss, actor, action, payload, token) {
       return handleUpdateCustomerStage_(ss, actor, payload);
     case 'updateCustomerTags':
       return handleUpdateCustomerTags_(ss, actor, payload);
+    case 'updateCustomerCardStyle':
+      return handleUpdateCustomerCardStyle_(ss, actor, payload);
     case 'saveCustomerTagCatalog':
       return handleSaveCustomerTagCatalog_(ss, actor, payload);
     case 'deleteCustomer':
@@ -577,6 +590,10 @@ function dispatchMutation_(ss, actor, action, payload, token) {
       return handleSaveLogisticsPayment_(ss, actor, payload);
     case 'sendCustomerMessage':
       return handleSendCustomerMessage_(ss, actor, payload);
+    case 'toggleCustomerMessagePin':
+      return handleToggleCustomerMessagePin_(ss, actor, payload);
+    case 'toggleCustomerMessageReaction':
+      return handleToggleCustomerMessageReaction_(ss, actor, payload);
     case 'sendCustomerEmail':
       return handleSendCustomerEmail_(ss, actor, payload);
     case 'markCustomerMessagesRead':
@@ -968,6 +985,9 @@ function handleBootstrap_(ss, actor, payload) {
       return Object.assign({}, c, {
         includesInstallation: toBool_(c.includesInstallation),
         tags: sanitizeTagIds_(parseJson_(c.tagsJson, [])),
+        cardColor: sanitizeCustomerCardColor_(c.cardColor),
+        pinned: toBool_(c.pinned),
+        pinnedAt: String(c.pinnedAt || ''),
       });
     });
   }
@@ -1099,6 +1119,10 @@ function handleBootstrap_(ss, actor, payload) {
         body: m.body,
         mentions: parseJson_(m.mentionsJson, []),
         readBy: parseJson_(m.readByJson, []),
+        pinned: toBool_(m.pinned),
+        pinnedAt: String(m.pinnedAt || ''),
+        pinnedBy: String(m.pinnedBy || ''),
+        reactions: sanitizeMessageReactions_(parseJson_(m.reactionsJson, {})),
         createdAt: m.createdAt,
       };
     });
@@ -1217,6 +1241,8 @@ function handleCreateCustomer_(ss, actor, payload) {
   const id = 'cus_' + Utilities.getUuid().slice(0, 8);
   const folder = ensureCustomerDriveFolder_(String(payload.companyName || id));
 
+  const isPinned = Boolean(payload.pinned);
+  const cardColor = sanitizeCustomerCardColor_(payload.cardColor);
   const customer = {
     id: id,
     companyName: String(payload.companyName || '').trim(),
@@ -1237,6 +1263,9 @@ function handleCreateCustomer_(ss, actor, payload) {
     createdAt: now,
     updatedAt: now,
     tagsJson: JSON.stringify(sanitizeTagIds_(payload.tags)),
+    cardColor: cardColor,
+    pinned: isPinned,
+    pinnedAt: isPinned ? now : '',
   };
   appendRow_(ss, 'customers', customer);
   logActivity_(ss, id, actor.id, 'Yeni Müşteri', actor.fullName + ' müşteriyi ekledi (' + customer.country + ')');
@@ -1249,7 +1278,12 @@ function handleCreateCustomer_(ss, actor, payload) {
     linkPath: '/customer/' + id,
   });
 
-  return Object.assign({}, customer, { tags: sanitizeTagIds_(payload.tags) });
+  return Object.assign({}, customer, {
+    tags: sanitizeTagIds_(payload.tags),
+    cardColor: cardColor,
+    pinned: isPinned,
+    pinnedAt: customer.pinnedAt,
+  });
 }
 
 function ensureWebhookSecret_() {
@@ -1479,12 +1513,52 @@ function handleUpdateCustomer_(ss, actor, payload) {
   if (Array.isArray(payload.tags)) {
     updates.tagsJson = JSON.stringify(sanitizeTagIds_(payload.tags));
   }
+  if (payload.cardColor !== undefined) {
+    updates.cardColor = sanitizeCustomerCardColor_(payload.cardColor);
+  }
+  if (payload.pinned !== undefined) {
+    const nextPinned = Boolean(payload.pinned);
+    updates.pinned = nextPinned;
+    updates.pinnedAt = nextPinned ? now : '';
+  }
   updateRowById_(ss, 'customers', id, updates);
   logActivity_(ss, id, actor.id, 'Profil Güncellendi', actor.fullName + ' müşteri bilgilerini güncelledi');
   return Object.assign(
     { id: id },
     updates,
     Array.isArray(payload.tags) ? { tags: sanitizeTagIds_(payload.tags) } : {},
+  );
+}
+
+function sanitizeCustomerCardColor_(raw) {
+  const c = String(raw || '').trim();
+  return VALID_CUSTOMER_CARD_COLORS.indexOf(c) !== -1 ? c : 'default';
+}
+
+function handleUpdateCustomerCardStyle_(ss, actor, payload) {
+  requireWrite_(actor);
+  const id = String((payload && payload.id) || '').trim();
+  if (!id) throw new Error('Müşteri kimliği eksik.');
+  const existing = readTable_(ss, 'customers').find(function (c) { return c.id === id; });
+  if (!existing) throw new Error('Müşteri bulunamadı.');
+  const now = new Date().toISOString();
+  const updates = { updatedAt: now };
+  if (payload.cardColor !== undefined) {
+    updates.cardColor = sanitizeCustomerCardColor_(payload.cardColor);
+  }
+  if (payload.pinned !== undefined) {
+    const nextPinned = Boolean(payload.pinned);
+    updates.pinned = nextPinned;
+    updates.pinnedAt = nextPinned
+      ? (toBool_(existing.pinned) && existing.pinnedAt ? String(existing.pinnedAt) : now)
+      : '';
+  }
+  updateRowById_(ss, 'customers', id, updates);
+  return Object.assign(
+    { id: id },
+    updates.cardColor !== undefined ? { cardColor: updates.cardColor } : {},
+    updates.pinned !== undefined ? { pinned: updates.pinned, pinnedAt: updates.pinnedAt } : {},
+    { updatedAt: now },
   );
 }
 
@@ -2391,6 +2465,31 @@ function handleSaveLogisticsPayment_(ss, actor, payload) {
   return Object.assign({}, payload, { id: id, logisticsOwner: owner, updatedAt: now });
 }
 
+function sanitizeMessageReactions_(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out = {};
+  const keys = Object.keys(raw);
+  for (let i = 0; i < keys.length; i++) {
+    const emoji = String(keys[i] || '').trim();
+    if (VALID_CHAT_EMOJIS.indexOf(emoji) === -1) continue;
+    const list = raw[keys[i]];
+    if (!Array.isArray(list)) continue;
+    const seen = {};
+    const users = [];
+    for (let j = 0; j < list.length && users.length < 50; j++) {
+      const uid = String(list[j] || '').trim().slice(0, 64);
+      if (uid && !seen[uid]) {
+        seen[uid] = true;
+        users.push(uid);
+      }
+    }
+    if (users.length > 0) {
+      out[emoji] = users;
+    }
+  }
+  return out;
+}
+
 function handleSendCustomerMessage_(ss, actor, payload) {
   requireWrite_(actor);
   const now = new Date().toISOString();
@@ -2402,6 +2501,10 @@ function handleSendCustomerMessage_(ss, actor, payload) {
     mentionsJson: JSON.stringify(payload.mentions || []),
     readByJson: JSON.stringify([actor.id]),
     createdAt: now,
+    pinned: false,
+    pinnedAt: '',
+    pinnedBy: '',
+    reactionsJson: '{}',
   };
   appendRow_(ss, 'customer_messages', msg);
   const customer = readTable_(ss, 'customers').find(function (c) { return c.id === msg.customerId; });
@@ -2418,8 +2521,67 @@ function handleSendCustomerMessage_(ss, actor, payload) {
     body: msg.body,
     mentions: payload.mentions || [],
     readBy: [actor.id],
+    reactions: {},
+    pinned: false,
+    pinnedAt: '',
+    pinnedBy: '',
     createdAt: now,
   };
+}
+
+function handleToggleCustomerMessagePin_(ss, actor, payload) {
+  requireWrite_(actor);
+  const id = String((payload && payload.id) || '').trim();
+  if (!id) throw new Error('Mesaj kimliği eksik.');
+  const rows = readTable_(ss, 'customer_messages');
+  const existing = rows.find(function (m) { return m.id === id; });
+  if (!existing) throw new Error('Mesaj bulunamadı.');
+  const nextPinned = payload.pinned !== undefined ? Boolean(payload.pinned) : !toBool_(existing.pinned);
+  const now = new Date().toISOString();
+  const updates = {
+    pinned: nextPinned,
+    pinnedAt: nextPinned ? now : '',
+    pinnedBy: nextPinned ? actor.id : '',
+  };
+  updateRowById_(ss, 'customer_messages', id, updates);
+  return {
+    id: id,
+    pinned: nextPinned,
+    pinnedAt: updates.pinnedAt,
+    pinnedBy: updates.pinnedBy,
+  };
+}
+
+function handleToggleCustomerMessageReaction_(ss, actor, payload) {
+  requireWrite_(actor);
+  const id = String((payload && payload.id) || '').trim();
+  const emoji = String((payload && payload.emoji) || '').trim();
+  if (!id) throw new Error('Mesaj kimliği eksik.');
+  if (VALID_CHAT_EMOJIS.indexOf(emoji) === -1) {
+    throw new Error('Geçersiz emoji tepkisi.');
+  }
+  const rows = readTable_(ss, 'customer_messages');
+  const existing = rows.find(function (m) { return m.id === id; });
+  if (!existing) throw new Error('Mesaj bulunamadı.');
+  const reactions = sanitizeMessageReactions_(parseJson_(existing.reactionsJson, {}));
+  const currentUsers = Array.isArray(reactions[emoji]) ? reactions[emoji].slice() : [];
+  const existingIdx = currentUsers.indexOf(actor.id);
+  const shouldBeActive =
+    payload && typeof payload.active === 'boolean' ? payload.active : existingIdx === -1;
+  if (shouldBeActive && existingIdx === -1) {
+    currentUsers.push(actor.id);
+  } else if (!shouldBeActive && existingIdx !== -1) {
+    currentUsers.splice(existingIdx, 1);
+  }
+  if (currentUsers.length > 0) {
+    reactions[emoji] = currentUsers;
+  } else {
+    delete reactions[emoji];
+  }
+  updateRowById_(ss, 'customer_messages', id, {
+    reactionsJson: JSON.stringify(reactions),
+  });
+  return { id: id, reactions: reactions };
 }
 
 function handleMarkMessagesRead_(ss, actor, payload) {

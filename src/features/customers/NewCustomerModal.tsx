@@ -1,5 +1,6 @@
-import { useMemo, useState, type FormEvent } from 'react';
-import { AlertTriangle, FolderKanban, Tag } from 'lucide-react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { AlertTriangle, FolderKanban, Palette, Pin, Tag } from 'lucide-react';
+import { CustomerCardColorSwatches } from '@/components/ui/CustomerTagPicker/CustomerTagPicker';
 import { Modal } from '@/components/ui/Modal/Modal';
 import {
   EXPORT_COUNTRIES,
@@ -10,7 +11,7 @@ import {
 import { findDuplicateCustomers } from '@/domain/customerDuplicates';
 import { customerInputSchema } from '@/schemas/crmSchemas';
 import { useCrmStore } from '@/store/useCrmStore';
-import type { Customer, CustomerStage, ProductGroup } from '@/types/crm';
+import type { Customer, CustomerCardColor, CustomerStage, ProductGroup } from '@/types/crm';
 
 interface NewCustomerModalProps {
   open: boolean;
@@ -42,12 +43,41 @@ export function NewCustomerModal({ open, onClose, editingCustomer }: NewCustomer
     editingCustomer?.includesInstallation ?? false,
   );
   const [selectedTags, setSelectedTags] = useState<string[]>(editingCustomer?.tags ?? []);
+  const [cardColor, setCardColor] = useState<CustomerCardColor>(
+    editingCustomer?.cardColor ?? 'default',
+  );
+  const [pinned, setPinned] = useState<boolean>(Boolean(editingCustomer?.pinned));
   const [tagLimitWarning, setTagLimitWarning] = useState('');
   const [assignedTo, setAssignedTo] = useState(
     editingCustomer?.assignedTo ?? currentUser?.id ?? '',
   );
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    if (editingCustomer) {
+      setCompanyName(editingCustomer.companyName);
+      setContactName(editingCustomer.contactName);
+      setPhone(editingCustomer.phone);
+      setEmail(editingCustomer.email);
+      setCountry(editingCustomer.country);
+      setCity(editingCustomer.city);
+      setAddress(editingCustomer.address);
+      setProductGroup(editingCustomer.productGroup);
+      setStage(editingCustomer.stage);
+      setIncludesInstallation(editingCustomer.includesInstallation);
+      setSelectedTags(editingCustomer.tags ?? []);
+      setCardColor(editingCustomer.cardColor ?? 'default');
+      setPinned(Boolean(editingCustomer.pinned));
+      setAssignedTo(editingCustomer.assignedTo || currentUser?.id || '');
+    } else {
+      setCardColor('default');
+      setPinned(false);
+    }
+    setError('');
+    setTagLimitWarning('');
+  }, [open, editingCustomer, currentUser?.id]);
 
   const duplicateMatches = useMemo(
     () =>
@@ -75,6 +105,8 @@ export function NewCustomerModal({ open, onClose, editingCustomer }: NewCustomer
       rejectionReason: editingCustomer?.rejectionReason ?? '',
       includesInstallation,
       tags: selectedTags,
+      cardColor,
+      pinned,
       assignedTo,
     });
     if (!parsed.success) {
@@ -97,6 +129,8 @@ export function NewCustomerModal({ open, onClose, editingCustomer }: NewCustomer
         setAddress('');
         setIncludesInstallation(false);
         setSelectedTags([]);
+        setCardColor('default');
+        setPinned(false);
         onClose();
         openCustomer(created.id);
       }
@@ -351,6 +385,38 @@ export function NewCustomerModal({ open, onClose, editingCustomer }: NewCustomer
             className="h-5 w-5 accent-[#F39211]"
           />
         </label>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-2 rounded-xl border border-zinc-200 bg-zinc-50/70 p-3 dark:border-zinc-800 dark:bg-zinc-900/70">
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+              <Palette className="h-3.5 w-3.5 text-[#F39211]" />
+              <span>Kart Rengi (Tüm Kartı Renklendir)</span>
+            </p>
+            <CustomerCardColorSwatches
+              value={cardColor}
+              onChange={setCardColor}
+              size="md"
+            />
+          </div>
+
+          <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-zinc-50/70 px-3.5 py-3 dark:border-zinc-800 dark:bg-zinc-900/70">
+            <div>
+              <p className="flex items-center gap-1.5 text-sm font-semibold text-zinc-900 dark:text-white">
+                <Pin className="h-3.5 w-3.5 text-[#F39211]" />
+                <span>Başa tuttur (Küçük kare)</span>
+              </p>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                Üstte küçük kare kart olarak bilgi ve etiketleriyle sabit kalır.
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              checked={pinned}
+              onChange={(e) => setPinned(e.target.checked)}
+              className="h-5 w-5 accent-[#F39211]"
+            />
+          </label>
+        </div>
 
         <div className="space-y-1.5 rounded-xl border border-zinc-200 bg-zinc-50/70 p-3 dark:border-zinc-800 dark:bg-zinc-900/70">
           <div className="flex items-center justify-between gap-2">

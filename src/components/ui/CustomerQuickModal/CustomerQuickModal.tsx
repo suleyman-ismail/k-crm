@@ -1,5 +1,11 @@
-import { useEffect, useRef, useState, type TouchEvent as ReactTouchEvent } from 'react';
-import { Mail, Maximize2, MessageCircle, Phone, X } from 'lucide-react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type TouchEvent as ReactTouchEvent,
+  type WheelEvent as ReactWheelEvent,
+} from 'react';
+import { Mail, Maximize2, MessageCircle, Phone, Pin, X } from 'lucide-react';
 import { CustomerEmailModal } from '@/components/ui/CustomerEmailModal/CustomerEmailModal';
 import { LossReasonModal } from '@/components/ui/LossReasonModal/LossReasonModal';
 import { QuickStageMenu } from '@/components/ui/QuickStageMenu/QuickStageMenu';
@@ -28,6 +34,7 @@ export function CustomerQuickModal({
 }: CustomerQuickModalProps) {
   const user = useCrmStore((s) => s.user);
   const updateCustomerStage = useCrmStore((s) => s.updateCustomerStage);
+  const toggleCustomerPin = useCrmStore((s) => s.toggleCustomerPin);
 
   const [dragOffset, setDragOffset] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
@@ -35,6 +42,7 @@ export function CustomerQuickModal({
   const [emailModalOpen, setEmailModalOpen] = useState(false);
   const dragStartYRef = useRef<number | null>(null);
   const dragOffsetRef = useRef(0);
+  const bodyScrollRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!open || !customer) return;
@@ -115,6 +123,13 @@ export function CustomerQuickModal({
     setLossModalType(null);
   };
 
+  const handleOverlayWheel = (e: ReactWheelEvent<HTMLDivElement>) => {
+    const scroller = bodyScrollRef.current;
+    if (!scroller) return;
+    if (e.target instanceof Node && scroller.contains(e.target)) return;
+    scroller.scrollBy({ top: e.deltaY, left: e.deltaX });
+  };
+
   return (
     <>
       <div
@@ -123,6 +138,7 @@ export function CustomerQuickModal({
         aria-modal="true"
         aria-labelledby="customer-quick-modal-title"
         onClick={onClose}
+        onWheel={handleOverlayWheel}
       >
       <div
         data-testid="customer-quick-sheet"
@@ -143,7 +159,7 @@ export function CustomerQuickModal({
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
           onTouchCancel={handleTouchEnd}
-          className="shrink-0 touch-none border-b border-zinc-200 bg-white dark:border-zinc-800 dark:bg-[#16171A]"
+          className="shrink-0 touch-none border-b border-zinc-200 bg-white sm:touch-auto dark:border-zinc-800 dark:bg-[#16171A]"
         >
           <div className="flex justify-center pt-2 pb-1 sm:hidden" aria-hidden="true">
             <span className="h-1.5 w-11 rounded-full bg-zinc-300 dark:bg-zinc-700" />
@@ -173,6 +189,26 @@ export function CustomerQuickModal({
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
+              {writable && (
+                <button
+                  type="button"
+                  aria-pressed={Boolean(customer.pinned)}
+                  aria-label={
+                    customer.pinned
+                      ? `${customer.companyName} sabitlemesini kaldır`
+                      : `${customer.companyName} müşterisini başa tuttur`
+                  }
+                  title={customer.pinned ? 'Sabitlemeyi kaldır' : 'Başa Tuttur (Küçük Kare)'}
+                  onClick={() => void toggleCustomerPin(customer.id)}
+                  className={`flex h-9 w-9 items-center justify-center rounded-xl border transition ${
+                    customer.pinned
+                      ? 'border-[#F39211] bg-amber-100 text-[#D97706] dark:bg-amber-950/70 dark:text-[#F39211]'
+                      : 'border-zinc-200 bg-white text-zinc-600 hover:border-[#F39211] hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300'
+                  }`}
+                >
+                  <Pin className={`h-4 w-4 ${customer.pinned ? 'fill-current' : ''}`} />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onExpandToPage}
@@ -195,7 +231,11 @@ export function CustomerQuickModal({
         </div>
 
         {/* Full Customer Access Inside Balloon */}
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain p-3.5 sm:p-5">
+        <div
+          ref={bodyScrollRef}
+          data-testid="customer-quick-scroller"
+          className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain p-3.5 sm:p-5"
+        >
           <CustomerDetailView customer={customer} mode="modal" />
         </div>
 

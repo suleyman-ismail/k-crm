@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode, type WheelEvent as ReactWheelEvent } from 'react';
 import { X } from 'lucide-react';
 import { lockBodyScroll } from '@/domain/bodyScrollLock';
 
@@ -19,6 +19,8 @@ export function Modal({
   maxWidthClass = 'max-w-xl',
   children,
 }: ModalProps) {
+  const panelRef = useRef<HTMLDivElement | null>(null);
+
   useEffect(() => {
     if (!open) return;
     const releaseScrollLock = lockBodyScroll();
@@ -37,6 +39,13 @@ export function Modal({
 
   if (!open) return null;
 
+  const handleBackdropWheel = (e: ReactWheelEvent<HTMLDivElement>) => {
+    const panel = panelRef.current;
+    if (!panel) return;
+    if (e.target instanceof Node && panel.contains(e.target)) return;
+    panel.scrollBy({ top: e.deltaY, left: e.deltaX });
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
@@ -44,8 +53,10 @@ export function Modal({
       aria-modal="true"
       aria-label={title}
       onClick={onClose}
+      onWheel={handleBackdropWheel}
     >
       <div
+        ref={panelRef}
         className={`w-full ${maxWidthClass} max-h-[92dvh] overflow-y-auto overscroll-y-contain rounded-t-2xl border border-zinc-200 bg-white pb-safe shadow-2xl dark:border-zinc-800 dark:bg-zinc-950 sm:rounded-2xl`}
         onClick={(e) => e.stopPropagation()}
       >

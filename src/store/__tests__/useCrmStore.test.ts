@@ -72,7 +72,7 @@ function deferred<T>() {
 }
 
 async function flushMicrotasks(): Promise<void> {
-  for (let i = 0; i < 6; i += 1) {
+  for (let i = 0; i < 16; i += 1) {
     await Promise.resolve();
   }
 }
@@ -454,13 +454,17 @@ describe('useCrmStore v1.3.3 safety & sync invariants', () => {
     ) as { version: string };
     const swSrc = fs.readFileSync(path.join(rootDir, 'public/sw.js'), 'utf8');
 
-    expect(APP_VERSION).toBe('1.3.14');
+    expect(APP_VERSION).toBe('1.3.15');
     expect(pkg.version).toBe(APP_VERSION);
     expect(versionJson.version).toBe(APP_VERSION);
     expect(swSrc).toContain(`const CACHE_NAME = 'k-crm-v${APP_VERSION}'`);
     expect(swSrc).toContain("event.request.mode === 'navigate'");
+    expect(swSrc).toContain("cache: 'no-cache'");
+    expect(swSrc).toContain("cache: 'no-store'");
 
     const versions = CHANGELOG_RELEASES.map((r) => r.version);
+    expect(versions).toContain('1.3.15');
+    expect(versions).toContain('1.3.14');
     expect(versions).toContain('1.3.13');
     expect(versions).toContain('1.3.12');
     expect(versions).toContain('1.3.11');
@@ -493,5 +497,56 @@ describe('useCrmStore v1.3.3 safety & sync invariants', () => {
     useCrmStore.getState().closeCustomer();
     expect(useCrmStore.getState().selectedCustomerId).toBeNull();
     expect(useCrmStore.getState().customerViewMode).toBe('modal');
+  });
+
+  it('preserves optimistic message pin/reactions and customer pin/cardColor when temp IDs reconcile', async () => {
+    const msgDef = deferred<unknown>();
+    vi.spyOn(crmApi, 'executeRemoteAction').mockImplementation((action, payload) => {
+      if (action === 'sendCustomerMessage') return msgDef.promise;
+      return Promise.resolve({ ok: true, ...payload });
+    });
+    vi.spyOn(crmApi, 'bootstrap').mockResolvedValue({
+      user: USER_A,
+      unchanged: true,
+    });
+
+    await useCrmStore.getState().sendCustomerMessage('cus_1', 'Önemli sevkiyat notu', []);
+    const tempMsg = useCrmStore.getState().customerMessages[0];
+    expect(tempMsg.id).toMatch(/^tmp_msg_/);
+
+    // Optimistically pin and react while sendCustomerMessage is still in flight
+    await useCrmStore.getState().toggleCustomerMessagePin(tempMsg.id, true);
+    await useCrmStore.getState().toggleCustomerMessageReaction(tempMsg.id, '✅');
+
+    // Queued follow-up mutations currently reference tempMsg.id
+    const queueBefore = readMutationQueue(API_URL, 'tok_user_a');
+    expect(queueBefore).toHaveLength(3);
+
+    // Resolve server message creation (which originally returned pinned: false, reactions: {})
+    msgDef.resolve({
+      id: 'msg_server_99',
+      customerId: 'cus_1',
+      authorId: 'usr_a',
+      body: 'Önemli sevkiyat notu',
+      mentions: [],
+      readBy: ['usr_a'],
+      reactions: {},
+      pinned: false,
+      createdAt: '2026-12-22T12:10:00Z',
+    });
+
+    await flushMicrotasks();
+
+    const reconciledMsg = useCrmStore.getState().customerMessages[0];
+    expect(reconciledMsg.id).toBe('msg_server_99');
+    expect(reconciledMsg.pinned).toBe(true);
+    expect(reconciledMsg.reactions?.['✅']).toEqual(['usr_a']);
+
+    // Customer card color & pin also update optimistically
+    await useCrmStore.getState().updateCustomerCardColor('cus_1', 'sky');
+    await useCrmStore.getState().toggleCustomerPin('cus_1', true);
+    const updatedCus = useCrmStore.getState().customers.find((c) => c.id === 'cus_1')!;
+    expect(updatedCus.cardColor).toBe('sky');
+    expect(updatedCus.pinned).toBe(true);
   });
 });

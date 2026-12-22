@@ -1,11 +1,10 @@
-// K CRM (Kadnar Group) Service Worker v1.3.14
-// Cache-first for immutable Vite hashed assets + network-first HTML navigation (offline fallback) + SWR icons/manifest + payloadless VAPID Web Push receiver
-const CACHE_NAME = 'k-crm-v1.3.14';
+// K CRM (Kadnar Group) Service Worker v1.3.15
+// Cache-first for immutable Vite hashed assets + network-first (no-cache) HTML navigation (offline fallback) + SWR icons/manifest + payloadless VAPID Web Push receiver
+const CACHE_NAME = 'k-crm-v1.3.15';
 const CORE_SHELL = [
   './',
   'index.html',
   'manifest.webmanifest',
-  'version.json',
   'icon-180.png',
   'icon-192.png',
   'icon-512.png',
@@ -73,19 +72,25 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Keep HTML navigation and version.json network-first so new deploys never load stale HTML referencing deleted chunks
+  // Always fetch version.json directly from network (never cached) so version checks stay accurate
+  if (url.pathname.endsWith('/version.json')) {
+    event.respondWith(fetch(url.href, { cache: 'no-store', credentials: 'same-origin' }));
+    return;
+  }
+
+  // Keep HTML navigation network-first with HTTP revalidation (no-cache) so GitHub Pages max-age=600 never serves stale HTML
   const isHtmlNav =
     event.request.mode === 'navigate' ||
     url.pathname.endsWith('/') ||
     url.pathname.endsWith('/index.html');
 
-  if (isHtmlNav || url.pathname.endsWith('/version.json')) {
+  if (isHtmlNav) {
     event.respondWith(
-      fetch(event.request)
+      fetch(url.href, { cache: 'no-cache', credentials: 'same-origin' })
         .then((response) => {
           if (response && response.ok) {
             const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+            caches.open(CACHE_NAME).then((cache) => cache.put('index.html', clone));
           }
           return response;
         })
@@ -94,8 +99,8 @@ self.addEventListener('fetch', (event) => {
             .open(CACHE_NAME)
             .then((cache) =>
               cache
-                .match(event.request, { ignoreSearch: true })
-                .then((hit) => hit || (isHtmlNav ? cache.match('index.html') : undefined)),
+                .match('index.html')
+                .then((hit) => hit || cache.match(event.request, { ignoreSearch: true })),
             ),
         ),
     );

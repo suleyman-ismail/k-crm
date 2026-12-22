@@ -204,7 +204,7 @@ export function remapTempIdInQueue(
   return queue.map((item) => {
     let changed = false;
     const nextPayload: Record<string, unknown> = { ...item.payload };
-    for (const key of ['id', 'itemId', 'customerId']) {
+    for (const key of ['id', 'itemId', 'customerId', 'messageId']) {
       if (nextPayload[key] === tempId) {
         nextPayload[key] = realId;
         changed = true;

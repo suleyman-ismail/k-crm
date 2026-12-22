@@ -1,11 +1,62 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { APP_VERSION, CHANGELOG_RELEASES } from '@/domain/constants';
 import { crmApi } from '@/data/apiClient';
 import { base64UrlDecode } from '@/domain/vapidCrypto';
 import type { ChangelogRelease } from '@/types/crm';
 
 const LS_SEEN_VERSION = 'kcrm_seen_version';
+const LS_DISMISSED_BANNER_VERSION = 'kcrm_dismissed_banner_version';
 const LS_INSTALL_BANNER_DISMISSED = 'kcrm_install_banner_dismissed';
+const FOCUS_CHECK_THROTTLE_MS = 5 * 60 * 1000;
+
+export function compareVersions(a: string, b: string): number {
+  const parse = (v: string) =>
+    v
+      .replace(/^v/i, '')
+      .split('.')
+      .map((n) => Number.parseInt(n, 10) || 0);
+  const pa = parse(a);
+  const pb = parse(b);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i += 1) {
+    const da = pa[i] ?? 0;
+    const db = pb[i] ?? 0;
+    if (da > db) return 1;
+    if (da < db) return -1;
+  }
+  return 0;
+}
+
+function readStorage(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage quota / private mode errors
+  }
+}
+
+function cleanUpdateQueryParams(): void {
+  if (typeof window === 'undefined' || typeof window.history?.replaceState !== 'function') return;
+  try {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('_v') || url.searchParams.has('_t')) {
+      url.searchParams.delete('_v');
+      url.searchParams.delete('_t');
+      const cleaned = `${url.pathname}${url.search}${url.hash}`;
+      window.history.replaceState(window.history.state, '', cleaned);
+    }
+  } catch {
+    // Ignore invalid URL contexts
+  }
+}
 
 function detectStandalone(): boolean {
   if (typeof window === 'undefined') return false;
@@ -40,22 +91,22 @@ export function usePwaUpdates(vapidPublicKey: string) {
   const [updateReady, setUpdateReady] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isStandalone, setIsStandalone] = useState<boolean>(() => detectStandalone());
-  const [installBannerDismissed, setInstallBannerDismissed] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(LS_INSTALL_BANNER_DISMISSED) === '1';
-    } catch {
-      return false;
-    }
-  });
+  const [installBannerDismissed, setInstallBannerDismissed] = useState<boolean>(
+    () => readStorage(LS_INSTALL_BANNER_DISMISSED) === '1',
+  );
   const isIos = detectIos();
   const isMobile = detectMobile();
   const [pushState, setPushState] = useState<'unsupported' | 'default' | 'granted' | 'denied'>(
     typeof Notification === 'undefined' ? 'unsupported' : Notification.permission,
   );
+  const remoteVersionRef = useRef<string | null>(null);
+  const lastRemoteCheckRef = useRef<number>(0);
 
   useEffect(() => {
-    const seen = localStorage.getItem(LS_SEEN_VERSION);
-    if (seen !== APP_VERSION) {
+    cleanUpdateQueryParams();
+
+    const seen = readStorage(LS_SEEN_VERSION);
+    if (!seen || compareVersions(APP_VERSION, seen) > 0) {
       setWhatsNewRelease(CHANGELOG_RELEASES[0] ?? null);
     }
 
@@ -81,7 +132,14 @@ export function usePwaUpdates(vapidPublicKey: string) {
             if (!installing) return;
             installing.addEventListener('statechange', () => {
               if (installing.state === 'installed' && navigator.serviceWorker.controller) {
-                setUpdateReady(true);
+                const remoteVer = remoteVersionRef.current;
+                if (
+                  remoteVer &&
+                  compareVersions(remoteVer, APP_VERSION) > 0 &&
+                  readStorage(LS_DISMISSED_BANNER_VERSION) !== remoteVer
+                ) {
+                  setUpdateReady(true);
+                }
               }
             });
           });
@@ -89,14 +147,26 @@ export function usePwaUpdates(vapidPublicKey: string) {
         .catch(() => undefined);
     }
 
-    const checkRemoteVersion = async () => {
+    const checkRemoteVersion = async (force = false) => {
+      const now = Date.now();
+      if (!force && now - lastRemoteCheckRef.current < FOCUS_CHECK_THROTTLE_MS) {
+        return;
+      }
+      lastRemoteCheckRef.current = now;
       try {
-        const res = await fetch(`./version.json?ts=${Date.now()}`, { cache: 'no-store' });
+        const res = await fetch(`./version.json?ts=${now}`, { cache: 'no-store' });
         if (!res.ok) return;
         const remote = (await res.json()) as ChangelogRelease;
-        if (remote.version && remote.version !== APP_VERSION) {
-          setUpdateReady(true);
-          setWhatsNewRelease(remote);
+        if (remote.version && compareVersions(remote.version, APP_VERSION) > 0) {
+          remoteVersionRef.current = remote.version;
+          const dismissedBanner = readStorage(LS_DISMISSED_BANNER_VERSION);
+          if (dismissedBanner !== remote.version) {
+            setUpdateReady(true);
+          }
+          const currentSeen = readStorage(LS_SEEN_VERSION);
+          if (!currentSeen || compareVersions(remote.version, currentSeen) > 0) {
+            setWhatsNewRelease(remote);
+          }
           if (regRef) void regRef.update();
         }
       } catch {
@@ -105,9 +175,9 @@ export function usePwaUpdates(vapidPublicKey: string) {
     };
 
     const onFocus = () => {
-      void checkRemoteVersion();
+      void checkRemoteVersion(false);
     };
-    void checkRemoteVersion();
+    void checkRemoteVersion(true);
     window.addEventListener('focus', onFocus);
 
     return () => {
@@ -118,22 +188,34 @@ export function usePwaUpdates(vapidPublicKey: string) {
   }, []);
 
   const dismissInstallBanner = useCallback(() => {
-    try {
-      localStorage.setItem(LS_INSTALL_BANNER_DISMISSED, '1');
-    } catch {
-      // Ignore storage quota errors
-    }
+    writeStorage(LS_INSTALL_BANNER_DISMISSED, '1');
     setInstallBannerDismissed(true);
   }, []);
 
   const dismissWhatsNew = useCallback(() => {
-    localStorage.setItem(LS_SEEN_VERSION, whatsNewRelease?.version ?? APP_VERSION);
+    const seenTarget = whatsNewRelease?.version ?? remoteVersionRef.current ?? APP_VERSION;
+    const prevSeen = readStorage(LS_SEEN_VERSION);
+    const nextSeen =
+      prevSeen && compareVersions(prevSeen, seenTarget) > 0 ? prevSeen : seenTarget;
+    writeStorage(LS_SEEN_VERSION, nextSeen);
     setWhatsNewRelease(null);
   }, [whatsNewRelease]);
 
+  const dismissUpdateBanner = useCallback(() => {
+    const targetVersion = remoteVersionRef.current ?? whatsNewRelease?.version ?? APP_VERSION;
+    writeStorage(LS_DISMISSED_BANNER_VERSION, targetVersion);
+    setUpdateReady(false);
+  }, [whatsNewRelease]);
+
   const applyUpdateNow = useCallback(async () => {
+    const targetVersion = remoteVersionRef.current ?? whatsNewRelease?.version ?? APP_VERSION;
+    writeStorage(LS_SEEN_VERSION, targetVersion);
+    writeStorage(LS_DISMISSED_BANNER_VERSION, targetVersion);
+    setUpdateReady(false);
+    setWhatsNewRelease(null);
+
     if ('serviceWorker' in navigator) {
-      const reg = await navigator.serviceWorker.getRegistration();
+      const reg = await navigator.serviceWorker.getRegistration().catch(() => undefined);
       if (reg?.waiting) {
         reg.waiting.postMessage({ type: 'SKIP_WAITING' });
       }
@@ -147,8 +229,17 @@ export function usePwaUpdates(vapidPublicKey: string) {
           .map((key) => caches.delete(key).catch(() => false)),
       );
     }
-    window.location.reload();
-  }, []);
+
+    // Bypass GitHub Pages HTTP max-age=600 cache on index.html with a one-time cache-busting query
+    try {
+      const nextUrl = new URL(window.location.href);
+      nextUrl.searchParams.set('_v', targetVersion);
+      nextUrl.searchParams.set('_t', String(Date.now()));
+      window.location.replace(nextUrl.toString());
+    } catch {
+      window.location.reload();
+    }
+  }, [whatsNewRelease]);
 
   const triggerInstallPrompt = useCallback(async () => {
     if (!installPrompt) return false;
@@ -215,6 +306,7 @@ export function usePwaUpdates(vapidPublicKey: string) {
     canShowInstallBanner,
     pushState,
     dismissWhatsNew,
+    dismissUpdateBanner,
     dismissInstallBanner,
     applyUpdateNow,
     triggerInstallPrompt,

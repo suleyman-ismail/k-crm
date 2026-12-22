@@ -9,15 +9,19 @@ import {
 } from 'react';
 import {
   ArrowRight,
+  ChevronLeft,
+  ChevronRight,
   GripVertical,
   MessageCircle,
   MessageSquare,
+  Palette,
+  Pin,
   Wrench,
   XCircle,
 } from 'lucide-react';
 import { CustomerTagChips } from '@/components/ui/CustomerTagPicker/CustomerTagPicker';
 import { QuickStageMenu } from '@/components/ui/QuickStageMenu/QuickStageMenu';
-import { getStageDef } from '@/domain/constants';
+import { getCustomerCardColorMeta, getStageDef } from '@/domain/constants';
 import {
   getActivePipelineStages,
   getNextActiveStage,
@@ -47,6 +51,7 @@ interface CustomersBoardViewProps {
   onChangeStage: (customerId: string, stage: CustomerStage) => void;
   onRequestLost: (customer: Customer, lossType?: LostCustomerStage) => void;
   onOpenTagMenu?: (customerId: string, anchor: { x: number; y: number }) => void;
+  onTogglePin?: (customerId: string) => void;
 }
 
 type BoardColumnId = CustomerStage | 'lost_group';
@@ -70,6 +75,7 @@ export function CustomersBoardView({
   onChangeStage,
   onRequestLost,
   onOpenTagMenu,
+  onTogglePin,
 }: CustomersBoardViewProps) {
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<BoardColumnId | null>(null);
@@ -164,6 +170,9 @@ export function CustomersBoardView({
         map.get('new_lead')?.push(c);
       }
     }
+    for (const bucket of map.values()) {
+      bucket.sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
+    }
     return map;
   }, [columns, customers]);
 
@@ -205,9 +214,92 @@ export function CustomersBoardView({
     setDragOverCol(null);
   };
 
+  const boardScrollRef = useRef<HTMLDivElement | null>(null);
+  const panStateRef = useRef<{ active: boolean; startX: number; startScrollLeft: number }>({
+    active: false,
+    startX: 0,
+    startScrollLeft: 0,
+  });
+  const [isPanningBoard, setIsPanningBoard] = useState(false);
+
+  useEffect(() => {
+    const onMouseMove = (e: globalThis.MouseEvent) => {
+      if (!panStateRef.current.active || !boardScrollRef.current) return;
+      const dx = e.clientX - panStateRef.current.startX;
+      boardScrollRef.current.scrollLeft = panStateRef.current.startScrollLeft - dx;
+    };
+    const onMouseUp = () => {
+      if (!panStateRef.current.active) return;
+      panStateRef.current.active = false;
+      setIsPanningBoard(false);
+    };
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
+    return () => {
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+    };
+  }, []);
+
+  const handleBoardMouseDown = (e: MouseEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || !boardScrollRef.current) return;
+    const target = e.target as HTMLElement | null;
+    if (
+      target?.closest(
+        'button, a, input, select, textarea, [draggable="true"], [role="menu"], [data-no-pan="true"]',
+      )
+    ) {
+      return;
+    }
+    panStateRef.current = {
+      active: true,
+      startX: e.clientX,
+      startScrollLeft: boardScrollRef.current.scrollLeft,
+    };
+    setIsPanningBoard(true);
+  };
+
+  const scrollBoardBy = (deltaX: number) => {
+    boardScrollRef.current?.scrollBy({ left: deltaX, behavior: 'smooth' });
+  };
+
   return (
-    <div className="-mx-1 overflow-x-auto px-1 pb-4">
-      <div className="flex min-w-max items-start gap-3">
+    <div className="space-y-2">
+      <div className="hidden items-center justify-between gap-2 sm:flex">
+        <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+          Boş alandan fareyle tutup sağa-sola sürükleyebilir veya ok düğmeleriyle sütunlar arasında kaydırabilirsiniz.
+        </p>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => scrollBoardBy(-360)}
+            aria-label="Panoyu sola kaydır"
+            className="inline-flex h-8 items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs font-semibold text-zinc-700 shadow-2xs transition hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+          >
+            <ChevronLeft className="h-3.5 w-3.5" />
+            <span>Sola</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => scrollBoardBy(360)}
+            aria-label="Panoyu sağa kaydır"
+            className="inline-flex h-8 items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs font-semibold text-zinc-700 shadow-2xs transition hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+          >
+            <span>Sağa</span>
+            <ChevronRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+
+      <div
+        ref={boardScrollRef}
+        data-testid="customers-board-scroller"
+        onMouseDown={handleBoardMouseDown}
+        className={`-mx-1 overflow-x-auto px-1 pb-4 ${
+          isPanningBoard ? 'cursor-grabbing select-none' : 'sm:cursor-grab'
+        }`}
+      >
+        <div className="flex min-w-max items-start gap-3">
         {columns.map((col) => {
           const colCustomers = grouped.get(col.id) ?? [];
           const isOver = dragOverCol === col.id;
@@ -264,6 +356,8 @@ export function CustomersBoardView({
                     const nextStage = getNextActiveStage(c.stage, c.includesInstallation);
                     const lost = isLostStage(c.stage);
                     const stageDef = getStageDef(c.stage);
+                    const colorMeta = getCustomerCardColorMeta(c.cardColor);
+                    const hasCustomColor = Boolean(c.cardColor && c.cardColor !== 'default');
 
                     return (
                       <div
@@ -280,7 +374,11 @@ export function CustomersBoardView({
                         onTouchEnd={cancelLongPress}
                         onTouchCancel={cancelLongPress}
                         style={{ borderInlineStartColor: stageDef.dotColor, WebkitTouchCallout: 'none' }}
-                        className={`select-none rounded-xl border border-s-[3px] border-zinc-200 bg-white p-2.5 shadow-xs transition hover:border-[#F39211] dark:border-zinc-800 dark:bg-zinc-900 ${
+                        className={`select-none rounded-xl border border-s-[3px] p-2.5 shadow-xs transition hover:border-[#F39211] ${
+                          hasCustomColor
+                            ? colorMeta.surfaceClass
+                            : 'border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900'
+                        } ${
                           draggingId === c.id ? 'opacity-50 ring-2 ring-[#F39211]' : ''
                         } ${writable ? 'cursor-grab active:cursor-grabbing' : ''}`}
                       >
@@ -303,13 +401,59 @@ export function CustomersBoardView({
                               <h3 className="truncate text-[13px] font-bold leading-snug text-zinc-900 dark:text-white">
                                 {c.companyName}
                               </h3>
-                              <p className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+                              <p className="truncate text-[11px] text-zinc-600 dark:text-zinc-300">
                                 {[c.contactName, [c.city, c.country].filter(Boolean).join(', ')]
                                   .filter(Boolean)
                                   .join(' · ')}
                               </p>
                             </div>
                           </button>
+
+                          {writable && (onOpenTagMenu || onTogglePin) && (
+                            <div
+                              data-no-longpress="true"
+                              className="flex shrink-0 items-center gap-0.5"
+                            >
+                              {onOpenTagMenu && (
+                                <button
+                                  type="button"
+                                  aria-label={`${c.companyName} kart rengi ve etiketlerini düzenle`}
+                                  title="Kart rengi ve etiketler"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    const rect = e.currentTarget.getBoundingClientRect();
+                                    onOpenTagMenu(c.id, { x: rect.left, y: rect.bottom + 6 });
+                                  }}
+                                  className="flex h-6 w-6 items-center justify-center rounded-lg text-zinc-500 transition hover:bg-black/5 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
+                                >
+                                  <Palette className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                              {onTogglePin && (
+                                <button
+                                  type="button"
+                                  aria-pressed={Boolean(c.pinned)}
+                                  aria-label={
+                                    c.pinned
+                                      ? `${c.companyName} sabitlemesini kaldır`
+                                      : `${c.companyName} müşterisini başa tuttur`
+                                  }
+                                  title={c.pinned ? 'Sabitlemeyi kaldır' : 'Başa tuttur'}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onTogglePin(c.id);
+                                  }}
+                                  className={`flex h-6 w-6 items-center justify-center rounded-lg transition ${
+                                    c.pinned
+                                      ? 'text-[#F39211]'
+                                      : 'text-zinc-400 hover:bg-black/5 hover:text-zinc-800 dark:hover:bg-white/10 dark:hover:text-white'
+                                  }`}
+                                >
+                                  <Pin className={`h-3.5 w-3.5 ${c.pinned ? 'fill-current' : ''}`} />
+                                </button>
+                              )}
+                            </div>
+                          )}
                         </div>
 
                         <div
@@ -422,6 +566,7 @@ export function CustomersBoardView({
             </section>
           );
         })}
+        </div>
       </div>
     </div>
   );
