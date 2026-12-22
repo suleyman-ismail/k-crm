@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type TouchEvent } from 'react';
 import {
   ArrowUpRight,
+  BarChart3,
   BookOpenText,
   CalendarClock,
   CheckCircle2,
+  ChevronDown,
   ClockAlert,
   FileSpreadsheet,
   FileX2,
@@ -75,6 +77,25 @@ export function DashboardView({ onOpenExcelImport }: DashboardViewProps) {
     customerId: string;
     anchor: { x: number; y: number };
   } | null>(null);
+  const [analyticsExpanded, setAnalyticsExpanded] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('kcrm_dashboard_analytics_open') === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleAnalytics = () => {
+    setAnalyticsExpanded((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('kcrm_dashboard_analytics_open', next ? '1' : '0');
+      } catch {
+        // Ignore storage quota errors
+      }
+      return next;
+    });
+  };
   const longPressTimerRef = useRef<number | null>(null);
   const longPressOriginRef = useRef<{ x: number; y: number } | null>(null);
   const suppressClickUntilRef = useRef<number>(0);
@@ -333,8 +354,8 @@ export function DashboardView({ onOpenExcelImport }: DashboardViewProps) {
                   Onay Bekleyen Gelen E-postalar ({pendingInboundCount})
                 </h2>
                 <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
-                  Yeni e-posta taleplerini tek tıkla müşteri yapın; metin Notlar&apos;a, ekler Müşteri
-                  Dosyaları&apos;na düşsün
+                  Yeni e-posta taleplerini tek tıkla müşteri yapın; metin E-postalar sekmesine, ekler
+                  Dosyalar&apos;a düşsün
                 </p>
               </div>
             </div>
@@ -466,115 +487,7 @@ export function DashboardView({ onOpenExcelImport }: DashboardViewProps) {
         </section>
       )}
 
-      {/* Pipeline Funnel + Country Distribution */}
-      <div className="grid gap-4 lg:grid-cols-3">
-        <div className="min-w-0 rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 sm:p-5 lg:col-span-2">
-          <div className="mb-3.5 flex items-center justify-between gap-2 sm:mb-4">
-            <h2 className="min-w-0 text-sm font-bold text-zinc-900 dark:text-white">
-              Satış &amp; Üretim Süreci Dağılımı
-            </h2>
-            <button
-              type="button"
-              onClick={() => setActiveTab('customers')}
-              className="kcrm-orange-text inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-semibold hover:underline"
-            >
-              Tüm Müşteriler <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
-            </button>
-          </div>
-          <div className="space-y-2 sm:space-y-2.5">
-            {stageCounts.map((st) => (
-              <div key={st.id} className="grid grid-cols-12 items-center gap-2 text-xs">
-                <span className="col-span-5 truncate font-medium text-zinc-700 dark:text-zinc-300 sm:col-span-4">
-                  {st.label}
-                </span>
-                <div className="col-span-5 h-2.5 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800 sm:col-span-6">
-                  <div
-                    className="h-full rounded-full transition-all"
-                    style={{
-                      width: `${st.count === 0 ? 0 : Math.max(8, (st.count / maxStageCount) * 100)}%`,
-                      backgroundColor: st.dotColor,
-                    }}
-                  />
-                </div>
-                <span className="col-span-2 text-end font-bold text-zinc-900 dark:text-white">
-                  {st.count}
-                </span>
-              </div>
-            ))}
-          </div>
-
-          {/* Loss Summary Strip */}
-          <div className="mt-4 border-t border-zinc-100 pt-3.5 dark:border-zinc-800">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200">
-                Kayıp Özeti ({lossAnalytics.totalLost})
-              </span>
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
-                <span className="inline-flex items-center gap-1 rounded-lg bg-rose-100 px-2 py-0.5 text-rose-900 dark:bg-rose-950 dark:text-rose-200">
-                  <UserX className="h-3 w-3" />
-                  Kaybedilen Müşteri: {lossAnalytics.lostCustomerCount}
-                </span>
-                <span className="inline-flex items-center gap-1 rounded-lg bg-red-100 px-2 py-0.5 text-red-900 dark:bg-red-950 dark:text-red-200">
-                  <FileX2 className="h-3 w-3" />
-                  Kaybedilen Teklif: {lossAnalytics.lostQuoteCount}
-                </span>
-                {lossAnalytics.legacyRejectedCount > 0 && (
-                  <span className="rounded-lg bg-zinc-100 px-2 py-0.5 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
-                    Eski Kayıt: {lossAnalytics.legacyRejectedCount}
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {lossAnalytics.topReasons.length > 0 && (
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {lossAnalytics.topReasons.map((r) => (
-                  <span
-                    key={r.reason}
-                    className="inline-flex items-center gap-1 rounded-lg border border-rose-200/80 bg-rose-50/70 px-2 py-0.5 text-[11px] font-medium text-rose-900 dark:border-rose-900/70 dark:bg-rose-950/30 dark:text-rose-200"
-                  >
-                    <span className="max-w-44 truncate">{r.reason}</span>
-                    <span className="rounded bg-rose-200/80 px-1 text-[10px] font-extrabold text-rose-950 dark:bg-rose-900 dark:text-rose-100">
-                      {r.count}
-                    </span>
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="min-w-0 rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="inline-flex items-center gap-1.5 text-sm font-bold text-zinc-900 dark:text-white">
-              <Globe2 className="h-4 w-4 text-[#F39211]" />
-              Ülke Dağılımı
-            </h2>
-            <span className="text-xs text-zinc-500">{countryMap.size} ülke</span>
-          </div>
-          {topCountries.length === 0 ? (
-            <p className="py-8 text-center text-xs text-zinc-500">
-              İlk müşterinizi eklediğinizde ülke dağılımı burada görünür.
-            </p>
-          ) : (
-            <div className="space-y-2.5">
-              {topCountries.map(([country, count]) => (
-                <div
-                  key={country}
-                  className="flex items-center justify-between rounded-xl bg-zinc-50 px-3 py-2 text-xs dark:bg-zinc-800/60"
-                >
-                  <span className="font-semibold text-zinc-800 dark:text-zinc-200">{country}</span>
-                  <span className="rounded-full bg-[#1D1D1D] px-2.5 py-0.5 font-bold text-[#F39211]">
-                    {count}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Upcoming Calendar + Active Tasks */}
+      {/* Upcoming Calendar + Recent Customers (Daily Focus) */}
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="min-w-0 rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 sm:p-5">
           <div className="mb-3 flex items-center justify-between gap-2">
@@ -708,84 +621,226 @@ export function DashboardView({ onOpenExcelImport }: DashboardViewProps) {
         </div>
       </div>
 
-      {/* Team Quick WhatsApp Directory */}
-      {(() => {
-        const activeTeammates = users.filter((u) => u.active && u.id !== user?.id);
-        if (activeTeammates.length === 0) return null;
-        return (
-          <section
-            aria-label="Ekip hızlı WhatsApp iletişimi"
-            className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 sm:p-5"
-          >
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <MessageCircle className="h-4 w-4 text-emerald-600" />
-                <h2 className="text-sm font-bold text-zinc-900 dark:text-white">
-                  Ekip Hızlı İletişim (WhatsApp)
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setActiveTab('settings')}
-                className="kcrm-orange-text text-xs font-semibold hover:underline"
-              >
-                Numaramı Güncelle →
-              </button>
-            </div>
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {activeTeammates.map((member) => {
-                const telHref = member.phone ? member.phone.replace(/[^\d+*#]/g, '') : '';
-                return (
-                  <div
-                    key={member.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-zinc-200/90 bg-zinc-50/70 px-3 py-2.5 dark:border-zinc-800 dark:bg-zinc-950/60"
+      {/* Collapsible Secondary Analytics & Team Directory */}
+      <div className="space-y-3">
+        <button
+          type="button"
+          aria-expanded={analyticsExpanded}
+          onClick={toggleAnalytics}
+          className="flex w-full items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-white px-4 py-3 text-start shadow-xs transition hover:border-[#F39211] dark:border-zinc-800 dark:bg-zinc-900"
+        >
+          <span className="flex min-w-0 items-center gap-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-zinc-100 text-[#F39211] dark:bg-zinc-800">
+              <BarChart3 className="h-4 w-4" />
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate text-xs font-extrabold text-zinc-900 dark:text-white sm:text-sm">
+                Daha Fazla Analiz &amp; Ekip Rehberi
+              </span>
+              <span className="block truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+                Süreç dağılımı · {countryMap.size} ülke · {lossAnalytics.totalLost} kayıp özeti · Ekip WhatsApp
+              </span>
+            </span>
+          </span>
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-zinc-100 px-2.5 py-1 text-[11px] font-bold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
+            <span>{analyticsExpanded ? 'Gizle' : 'Göster'}</span>
+            <ChevronDown
+              className={`h-3.5 w-3.5 transition-transform ${analyticsExpanded ? 'rotate-180' : ''}`}
+            />
+          </span>
+        </button>
+
+        {analyticsExpanded && (
+          <div className="space-y-4">
+            {/* Pipeline Funnel + Country Distribution */}
+            <div className="grid gap-4 lg:grid-cols-3">
+              <div className="min-w-0 rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 sm:p-5 lg:col-span-2">
+                <div className="mb-3.5 flex items-center justify-between gap-2 sm:mb-4">
+                  <h2 className="min-w-0 text-sm font-bold text-zinc-900 dark:text-white">
+                    Satış &amp; Üretim Süreci Dağılımı
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('customers')}
+                    className="kcrm-orange-text inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-semibold hover:underline"
                   >
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-bold text-zinc-900 dark:text-white">
-                        {member.fullName}
-                      </p>
-                      <p className="truncate text-[11px] text-zinc-500">
-                        {ROLE_LABELS[member.role]}
-                        {member.phone ? ` · ${member.phone}` : ''}
-                      </p>
-                    </div>
-                    {member.phone ? (
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        {telHref && (
-                          <a
-                            href={`tel:${telHref}`}
-                            aria-label={`${member.fullName} telefonla ara`}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700 hover:border-[#F39211] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
-                          >
-                            <Phone className="h-3.5 w-3.5" />
-                          </a>
-                        )}
-                        <a
-                          href={buildWhatsAppUrl(
-                            member.phone,
-                            `Merhaba ${member.fullName.split(' ')[0]}, K CRM üzerinden yazıyorum:`,
-                          )}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          aria-label={`${member.fullName} ile WhatsApp sohbeti aç`}
-                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-emerald-700"
-                        >
-                          <MessageCircle className="h-3.5 w-3.5" />
-                          <span>WhatsApp</span>
-                        </a>
-                      </div>
-                    ) : (
-                      <span className="shrink-0 rounded-lg bg-zinc-200/80 px-2 py-1 text-[10px] font-semibold text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400">
-                        Numara yok
+                    Tüm Müşteriler <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
+                  </button>
+                </div>
+                <div className="space-y-2 sm:space-y-2.5">
+                  {stageCounts.map((st) => (
+                    <div key={st.id} className="grid grid-cols-12 items-center gap-2 text-xs">
+                      <span className="col-span-5 truncate font-medium text-zinc-700 dark:text-zinc-300 sm:col-span-4">
+                        {st.label}
                       </span>
-                    )}
+                      <div className="col-span-5 h-2.5 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800 sm:col-span-6">
+                        <div
+                          className="h-full rounded-full transition-all"
+                          style={{
+                            width: `${st.count === 0 ? 0 : Math.max(8, (st.count / maxStageCount) * 100)}%`,
+                            backgroundColor: st.dotColor,
+                          }}
+                        />
+                      </div>
+                      <span className="col-span-2 text-end font-bold text-zinc-900 dark:text-white">
+                        {st.count}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Loss Summary Strip */}
+                <div className="mt-4 border-t border-zinc-100 pt-3.5 dark:border-zinc-800">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200">
+                      Kayıp Özeti ({lossAnalytics.totalLost})
+                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+                      <span className="inline-flex items-center gap-1 rounded-lg bg-rose-100 px-2 py-0.5 text-rose-900 dark:bg-rose-950 dark:text-rose-200">
+                        <UserX className="h-3 w-3" />
+                        Kaybedilen Müşteri: {lossAnalytics.lostCustomerCount}
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-lg bg-red-100 px-2 py-0.5 text-red-900 dark:bg-red-950 dark:text-red-200">
+                        <FileX2 className="h-3 w-3" />
+                        Kaybedilen Teklif: {lossAnalytics.lostQuoteCount}
+                      </span>
+                      {lossAnalytics.legacyRejectedCount > 0 && (
+                        <span className="rounded-lg bg-zinc-100 px-2 py-0.5 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                          Eski Kayıt: {lossAnalytics.legacyRejectedCount}
+                        </span>
+                      )}
+                    </div>
                   </div>
-                );
-              })}
+
+                  {lossAnalytics.topReasons.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {lossAnalytics.topReasons.map((r) => (
+                        <span
+                          key={r.reason}
+                          className="inline-flex items-center gap-1 rounded-lg border border-rose-200/80 bg-rose-50/70 px-2 py-0.5 text-[11px] font-medium text-rose-900 dark:border-rose-900/70 dark:bg-rose-950/30 dark:text-rose-200"
+                        >
+                          <span className="max-w-44 truncate">{r.reason}</span>
+                          <span className="rounded bg-rose-200/80 px-1 text-[10px] font-extrabold text-rose-950 dark:bg-rose-900 dark:text-rose-100">
+                            {r.count}
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="min-w-0 rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+                <div className="mb-4 flex items-center justify-between">
+                  <h2 className="inline-flex items-center gap-1.5 text-sm font-bold text-zinc-900 dark:text-white">
+                    <Globe2 className="h-4 w-4 text-[#F39211]" />
+                    Ülke Dağılımı
+                  </h2>
+                  <span className="text-xs text-zinc-500">{countryMap.size} ülke</span>
+                </div>
+                {topCountries.length === 0 ? (
+                  <p className="py-8 text-center text-xs text-zinc-500">
+                    İlk müşterinizi eklediğinizde ülke dağılımı burada görünür.
+                  </p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {topCountries.map(([country, count]) => (
+                      <div
+                        key={country}
+                        className="flex items-center justify-between rounded-xl bg-zinc-50 px-3 py-2 text-xs dark:bg-zinc-800/60"
+                      >
+                        <span className="font-semibold text-zinc-800 dark:text-zinc-200">{country}</span>
+                        <span className="rounded-full bg-[#1D1D1D] px-2.5 py-0.5 font-bold text-[#F39211]">
+                          {count}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
-          </section>
-        );
-      })()}
+
+            {/* Team Quick WhatsApp Directory */}
+            {(() => {
+              const activeTeammates = users.filter((u) => u.active && u.id !== user?.id);
+              if (activeTeammates.length === 0) return null;
+              return (
+                <section
+                  aria-label="Ekip hızlı WhatsApp iletişimi"
+                  className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 sm:p-5"
+                >
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <MessageCircle className="h-4 w-4 text-emerald-600" />
+                      <h2 className="text-sm font-bold text-zinc-900 dark:text-white">
+                        Ekip Hızlı İletişim (WhatsApp)
+                      </h2>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('settings')}
+                      className="kcrm-orange-text text-xs font-semibold hover:underline"
+                    >
+                      Numaramı Güncelle →
+                    </button>
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    {activeTeammates.map((member) => {
+                      const telHref = member.phone ? member.phone.replace(/[^\d+*#]/g, '') : '';
+                      return (
+                        <div
+                          key={member.id}
+                          className="flex items-center justify-between gap-2 rounded-xl border border-zinc-200/90 bg-zinc-50/70 px-3 py-2.5 dark:border-zinc-800 dark:bg-zinc-950/60"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-bold text-zinc-900 dark:text-white">
+                              {member.fullName}
+                            </p>
+                            <p className="truncate text-[11px] text-zinc-500">
+                              {ROLE_LABELS[member.role]}
+                              {member.phone ? ` · ${member.phone}` : ''}
+                            </p>
+                          </div>
+                          {member.phone ? (
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              {telHref && (
+                                <a
+                                  href={`tel:${telHref}`}
+                                  aria-label={`${member.fullName} telefonla ara`}
+                                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700 hover:border-[#F39211] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                                >
+                                  <Phone className="h-3.5 w-3.5" />
+                                </a>
+                              )}
+                              <a
+                                href={buildWhatsAppUrl(
+                                  member.phone,
+                                  `Merhaba ${member.fullName.split(' ')[0]}, K CRM üzerinden yazıyorum:`,
+                                )}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label={`${member.fullName} ile WhatsApp sohbeti aç`}
+                                className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-emerald-700"
+                              >
+                                <MessageCircle className="h-3.5 w-3.5" />
+                                <span>WhatsApp</span>
+                              </a>
+                            </div>
+                          ) : (
+                            <span className="shrink-0 rounded-lg bg-zinc-200/80 px-2 py-1 text-[10px] font-semibold text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400">
+                              Numara yok
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              );
+            })()}
+          </div>
+        )}
+      </div>
 
       {tagMenuTarget && tagMenuCustomer && (
         <CustomerTagContextMenu

@@ -1,8 +1,9 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Bell,
   BookOpenText,
   CalendarDays,
+  ChevronDown,
   CloudOff,
   CloudUpload,
   LayoutDashboard,
@@ -71,7 +72,27 @@ export function AppShell({ children }: AppShellProps) {
   const unreadNotifs = notifications.filter((n) => !n.read).length;
   const unreadGeneralChat = getUnreadCustomerChatCount(customerMessages, GENERAL_CHAT_ID, user?.id);
   const myOpenTasks = tasks.filter((t) => !t.completed && t.assignedTo === user?.id).length;
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const profileMenuRef = useRef<HTMLDivElement>(null);
   const keyboardOpen = useMobileKeyboardOpen();
+
+  useEffect(() => {
+    if (!profileMenuOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (profileMenuRef.current && !profileMenuRef.current.contains(e.target as Node)) {
+        setProfileMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setProfileMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [profileMenuOpen]);
   const pullRefresh = usePullToRefresh({
     enabled: Boolean(user),
     isRefreshing: syncing,
@@ -200,26 +221,6 @@ export function AppShell({ children }: AppShellProps) {
 
             <button
               type="button"
-              onClick={() => void hydrate(true)}
-              aria-label="Verileri yenile"
-              title="Verileri yenile"
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-300 hover:bg-zinc-800 hover:text-white sm:h-9 sm:w-9"
-            >
-              <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin text-[#F39211]' : ''}`} />
-            </button>
-
-            <button
-              type="button"
-              onClick={toggleDarkMode}
-              aria-label={darkMode ? 'Açık temaya geç' : 'Koyu temaya geç'}
-              title={darkMode ? 'Açık tema' : 'Koyu tema'}
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-300 hover:bg-zinc-800 hover:text-white sm:h-9 sm:w-9"
-            >
-              {darkMode ? <Sun className="h-4 w-4 text-[#F39211]" /> : <Moon className="h-4 w-4" />}
-            </button>
-
-            <button
-              type="button"
               onClick={() => setGeneralChatOpen(true)}
               aria-label={`Genel Ekip Sohbeti (${unreadGeneralChat} okunmamış)`}
               title="Genel Ekip Sohbeti"
@@ -251,22 +252,113 @@ export function AppShell({ children }: AppShellProps) {
               )}
             </button>
 
-            <button
-              type="button"
-              onClick={() => setActiveTab('settings')}
-              aria-label="Ayarlar ve Ekip Yönetimi"
-              title={user ? `${user.fullName} · Ayarlar` : 'Ayarlar'}
-              className={`flex h-8 items-center gap-2 rounded-lg px-2 text-xs font-semibold transition sm:h-9 sm:px-2.5 ${
-                activeTab === 'settings'
-                  ? 'bg-[#F39211] text-[#1D1D1D]'
-                  : 'text-zinc-200 hover:bg-zinc-800'
-              }`}
-            >
-              <Settings className="h-4 w-4" />
-              <span className="hidden sm:inline max-w-28 truncate">
-                {user?.fullName?.split(' ')[0] ?? 'Ayarlar'}
-              </span>
-            </button>
+            <div ref={profileMenuRef} className="relative">
+              <button
+                type="button"
+                aria-expanded={profileMenuOpen}
+                aria-haspopup="menu"
+                aria-label="Profil ve Ayarlar menüsü"
+                title={user ? `${user.fullName} · Profil ve Ayarlar` : 'Profil ve Ayarlar'}
+                onClick={() => setProfileMenuOpen((prev) => !prev)}
+                className={`flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition sm:h-9 sm:px-2.5 ${
+                  profileMenuOpen || activeTab === 'settings'
+                    ? 'bg-[#F39211] text-[#1D1D1D]'
+                    : 'text-zinc-200 hover:bg-zinc-800'
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-extrabold ${
+                    profileMenuOpen || activeTab === 'settings'
+                      ? 'bg-[#1D1D1D] text-[#F39211]'
+                      : 'bg-zinc-700 text-white'
+                  }`}
+                >
+                  {(user?.fullName?.trim()?.[0] ?? 'A').toUpperCase()}
+                </span>
+                <span className="hidden sm:inline max-w-24 truncate">
+                  {user?.fullName?.split(' ')[0] ?? 'Profil'}
+                </span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 shrink-0 transition-transform ${
+                    profileMenuOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+
+              {profileMenuOpen && (
+                <div
+                  role="menu"
+                  aria-label="Profil menüsü"
+                  className="absolute end-0 top-full z-50 mt-2 w-56 overflow-hidden rounded-2xl border border-zinc-200 bg-white p-1.5 text-zinc-800 shadow-xl dark:border-zinc-700 dark:bg-[#16171A] dark:text-zinc-100"
+                >
+                  {user && (
+                    <div className="mb-1 border-b border-zinc-100 px-3 py-2 dark:border-zinc-800">
+                      <p className="truncate text-xs font-extrabold text-zinc-900 dark:text-white">
+                        {user.fullName}
+                      </p>
+                      <p className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+                        {user.email}
+                      </p>
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    aria-label="Verileri yenile"
+                    onClick={() => {
+                      setProfileMenuOpen(false);
+                      void hydrate(true);
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-start text-xs font-semibold transition hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                  >
+                    <RefreshCw
+                      className={`h-4 w-4 text-[#F39211] ${syncing ? 'animate-spin' : ''}`}
+                    />
+                    <span>{syncing ? 'Yenileniyor...' : 'Verileri Yenile'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    aria-label={darkMode ? 'Açık temaya geç' : 'Koyu temaya geç'}
+                    onClick={() => {
+                      toggleDarkMode();
+                      setProfileMenuOpen(false);
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-start text-xs font-semibold transition hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                  >
+                    {darkMode ? (
+                      <Sun className="h-4 w-4 text-[#F39211]" />
+                    ) : (
+                      <Moon className="h-4 w-4 text-zinc-500 dark:text-zinc-300" />
+                    )}
+                    <span>{darkMode ? 'Açık Tema' : 'Koyu Tema'}</span>
+                  </button>
+
+                  <div className="my-1 border-t border-zinc-100 dark:border-zinc-800" />
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    aria-label="Ayarlar ve Ekip Yönetimi"
+                    onClick={() => {
+                      setProfileMenuOpen(false);
+                      setActiveTab('settings');
+                    }}
+                    className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-start text-xs font-semibold transition ${
+                      activeTab === 'settings'
+                        ? 'bg-[#F39211]/15 text-[#D97706] dark:text-[#F39211]'
+                        : 'hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                    }`}
+                  >
+                    <Settings className="h-4 w-4" />
+                    <span>Ayarlar &amp; Ekip Yönetimi</span>
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </header>

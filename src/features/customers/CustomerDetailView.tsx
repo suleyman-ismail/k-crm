@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Calculator,
+  ChevronDown,
   Clock,
   CheckSquare,
   Container,
@@ -80,10 +81,30 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [showFollowUpPrompt, setShowFollowUpPrompt] = useState(false);
+  const [moreTabsOpen, setMoreTabsOpen] = useState(false);
+  const moreTabsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setTab(selectedCustomerTab);
   }, [selectedCustomerTab, customer.id]);
+
+  useEffect(() => {
+    if (!moreTabsOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (moreTabsRef.current && !moreTabsRef.current.contains(e.target as Node)) {
+        setMoreTabsOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMoreTabsOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [moreTabsOpen]);
 
   useEffect(() => {
     setShowFollowUpPrompt(false);
@@ -171,17 +192,23 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
     }
   };
 
-  const TABS: Array<{ id: CustomerDetailTab; label: string; icon: typeof StickyNote; badge?: number }> = [
+  const PRIMARY_TABS: Array<{ id: CustomerDetailTab; label: string; icon: typeof StickyNote; badge?: number }> = [
     { id: 'timeline', label: 'Zaman Akışı', icon: Clock },
-    { id: 'projects', label: 'Projeler', icon: FolderKanban, badge: projectsCount },
     { id: 'notes', label: 'Notlar', icon: StickyNote, badge: notesCount },
     { id: 'emails', label: 'E-postalar', icon: Mail, badge: emailsCount },
     { id: 'client_files', label: 'Dosyalar', icon: FileDown, badge: clientFilesCount },
+    { id: 'tasks', label: 'Görevler', icon: CheckSquare, badge: openTasksCount },
+  ];
+
+  const SECONDARY_TABS: Array<{ id: CustomerDetailTab; label: string; icon: typeof StickyNote; badge?: number }> = [
+    { id: 'projects', label: 'Projeler', icon: FolderKanban, badge: projectsCount },
     { id: 'our_docs', label: 'Teklifler', icon: FileText, badge: ourDocsCount },
     { id: 'pricing', label: 'Fiyat & PDF', icon: Calculator },
     { id: 'logistics', label: 'Lojistik', icon: Container },
-    { id: 'tasks', label: 'Görevler', icon: CheckSquare, badge: openTasksCount },
   ];
+
+  const activeSecondaryTab = SECONDARY_TABS.find((t) => t.id === tab) ?? null;
+  const secondaryBadgeTotal = SECONDARY_TABS.reduce((sum, t) => sum + (t.badge ?? 0), 0);
 
   const isModal = mode === 'modal';
   const cardColorMeta = getCustomerCardColorMeta(customer.cardColor);
@@ -306,6 +333,8 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
               />
               {customer.cardColor && customer.cardColor !== 'default' && (
                 <span
+                  role="img"
+                  aria-label={`Kart rengi: ${cardColorMeta.label}`}
                   title={`Kart rengi: ${cardColorMeta.label}`}
                   style={{ backgroundColor: cardColorMeta.swatch }}
                   className="inline-block h-3 w-3 rounded-full border border-black/15"
@@ -378,44 +407,133 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
         />
       </div>
 
-      {/* Workspace Navigation Tabs (Compact, horizontally scrollable on mobile & mouse wheel) */}
-      <div
-        onWheel={(e) => {
-          const el = e.currentTarget;
-          if (el.scrollWidth > el.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
-            el.scrollLeft += e.deltaY;
-          }
-        }}
-        className="kcrm-no-scrollbar flex gap-1.5 overflow-x-auto pb-1"
-      >
-        {TABS.map((t) => {
-          const Icon = t.icon;
-          const active = tab === t.id;
-          return (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setTab(t.id)}
-              className={`inline-flex shrink-0 items-center gap-1 rounded-xl px-2.5 py-2 text-xs font-bold transition ${
-                active
-                  ? 'bg-[#F39211] text-[#1D1D1D] shadow-xs'
-                  : 'border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300'
-              }`}
+      {/* Workspace Navigation Tabs (5 primary tabs + Diğer dropdown for secondary tools) */}
+      <div className="flex items-center gap-1.5 pb-1">
+        <div
+          onWheel={(e) => {
+            const el = e.currentTarget;
+            if (el.scrollWidth > el.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+              el.scrollLeft += e.deltaY;
+            }
+          }}
+          className="kcrm-no-scrollbar flex min-w-0 flex-1 gap-1.5 overflow-x-auto"
+        >
+          {PRIMARY_TABS.map((t) => {
+            const Icon = t.icon;
+            const active = tab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => {
+                  setTab(t.id);
+                  setMoreTabsOpen(false);
+                }}
+                className={`inline-flex shrink-0 items-center gap-1 rounded-xl px-2.5 py-2 text-xs font-bold transition ${
+                  active
+                    ? 'bg-[#F39211] text-[#1D1D1D] shadow-xs'
+                    : 'border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span>{t.label}</span>
+                {typeof t.badge === 'number' && t.badge > 0 && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                      active ? 'bg-[#1D1D1D] text-[#F39211]' : 'bg-zinc-200 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200'
+                    }`}
+                  >
+                    {t.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        <div ref={moreTabsRef} className="relative shrink-0">
+          <button
+            type="button"
+            aria-expanded={moreTabsOpen}
+            aria-haspopup="menu"
+            aria-label="Diğer müşteri sekmeleri"
+            onClick={() => setMoreTabsOpen((prev) => !prev)}
+            className={`inline-flex shrink-0 items-center gap-1 rounded-xl px-2.5 py-2 text-xs font-bold transition ${
+              activeSecondaryTab
+                ? 'bg-[#F39211] text-[#1D1D1D] shadow-xs'
+                : 'border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300'
+            }`}
+          >
+            {activeSecondaryTab ? (
+              <>
+                <activeSecondaryTab.icon className="h-3.5 w-3.5" />
+                <span>{activeSecondaryTab.label}</span>
+                {typeof activeSecondaryTab.badge === 'number' && activeSecondaryTab.badge > 0 && (
+                  <span className="rounded-full bg-[#1D1D1D] px-1.5 py-0.5 text-[10px] font-extrabold text-[#F39211]">
+                    {activeSecondaryTab.badge}
+                  </span>
+                )}
+              </>
+            ) : (
+              <>
+                <span>Diğer</span>
+                {secondaryBadgeTotal > 0 && (
+                  <span className="rounded-full bg-zinc-200 px-1.5 py-0.5 text-[10px] font-extrabold text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200">
+                    {secondaryBadgeTotal}
+                  </span>
+                )}
+              </>
+            )}
+            <ChevronDown
+              className={`h-3.5 w-3.5 transition-transform ${moreTabsOpen ? 'rotate-180' : ''}`}
+            />
+          </button>
+
+          {moreTabsOpen && (
+            <div
+              role="menu"
+              aria-label="Diğer sekmeler"
+              className="absolute end-0 top-full z-40 mt-1.5 w-48 overflow-hidden rounded-2xl border border-zinc-200 bg-white p-1.5 shadow-xl dark:border-zinc-700 dark:bg-[#16171A]"
             >
-              <Icon className="h-3.5 w-3.5" />
-              <span>{t.label}</span>
-              {typeof t.badge === 'number' && t.badge > 0 && (
-                <span
-                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
-                    active ? 'bg-[#1D1D1D] text-[#F39211]' : 'bg-zinc-200 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200'
-                  }`}
-                >
-                  {t.badge}
-                </span>
-              )}
-            </button>
-          );
-        })}
+              {SECONDARY_TABS.map((t) => {
+                const Icon = t.icon;
+                const active = tab === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setTab(t.id);
+                      setMoreTabsOpen(false);
+                    }}
+                    className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-bold transition ${
+                      active
+                        ? 'bg-[#F39211] text-[#1D1D1D]'
+                        : 'text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <Icon className="h-3.5 w-3.5" />
+                      {t.label}
+                    </span>
+                    {typeof t.badge === 'number' && t.badge > 0 && (
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                          active
+                            ? 'bg-[#1D1D1D] text-[#F39211]'
+                            : 'bg-zinc-200 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200'
+                        }`}
+                      >
+                        {t.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Active Workspace Tab Content */}

@@ -12,7 +12,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.3.18';
+export const APP_VERSION = '1.3.19';
 export const GENERAL_CHAT_ID = '__team_general__';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
@@ -266,6 +266,17 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.3.19',
+    releasedAt: '2026-12-22',
+    title: 'K CRM v1.3.19 — Sade & Toplu Görünüm (Etiketler Görünür)',
+    highlights: [
+      'Üst çubuktaki Yenile, Tema ve Ayarlar düğmeleri tek Profil açılır menüsüne toplandı; sağda yalnızca Ara, Genel Sohbet, Bildirimler ve Profil kaldı',
+      'Müşteri penceresindeki 9 sekme önde en sık kullanılan 5 sekme + yanında \'Diğer ▾\' menüsü olacak şekilde düzenlendi',
+      'Müşteri listesi ve pano kartlarında etiketler görünür kalırken ikincil aksiyonlar tek \'⋯\' menüsünde birleştirildi',
+      'Ana panoda süreç dağılımı, ülke/kayıp özeti ve ekip WhatsApp rehberi katlanabilir \'Daha Fazla Analiz\' bölümüne alındı',
+    ],
+  },
   {
     version: '1.3.18',
     releasedAt: '2026-12-22',

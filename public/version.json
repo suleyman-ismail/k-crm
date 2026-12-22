@@ -1,10 +1,11 @@
 {
-  "version": "1.3.18",
+  "version": "1.3.19",
   "releasedAt": "2026-12-22",
-  "title": "K CRM v1.3.18 — Zaman Akışı & Kompakt Müşteri Penceresi",
+  "title": "K CRM v1.3.19 — Sade & Toplu Görünüm (Etiketler Görünür)",
   "highlights": [
-    "Her müşteri profilinde Notlar ve E-postalar'ı hiç karıştırmadan aşama değişimi, mail, not, dosya, teklif ve görevleri tarih sırasıyla tek yerde gösteren salt okunur Zaman Akışı sekmesi eklendi",
-    "Müşteri balonu ve penceresi sadeleştirildi: tekrarlayan Başa Tuttur düğmesi, ikinci firma başlığı, mobil çift iletişim satırı ve açık renk şeridi toparlandı",
-    "Sekme etiketleri kısaltılarak tek bakışta daha kompakt ve okunaklı bir görünüm sağlandı"
+    "Üst çubuktaki Yenile, Tema ve Ayarlar düğmeleri tek Profil açılır menüsüne toplandı; sağda yalnızca Ara, Genel Sohbet, Bildirimler ve Profil kaldı",
+    "Müşteri penceresindeki 9 sekme önde en sık kullanılan 5 sekme + yanında 'Diğer ▾' menüsü olacak şekilde düzenlendi",
+    "Müşteri listesi ve pano kartlarında etiketler görünür kalırken ikincil aksiyonlar tek '⋯' menüsünde birleştirildi",
+    "Ana panoda süreç dağılımı, ülke/kayıp özeti ve ekip WhatsApp rehberi katlanabilir 'Daha Fazla Analiz' bölümüne alındı"
   ]
 }

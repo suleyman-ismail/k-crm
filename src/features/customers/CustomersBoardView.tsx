@@ -14,8 +14,7 @@ import {
   GripVertical,
   MessageCircle,
   MessageSquare,
-  Palette,
-  Pin,
+  MoreHorizontal,
   Wrench,
   XCircle,
 } from 'lucide-react';
@@ -75,7 +74,6 @@ export function CustomersBoardView({
   onChangeStage,
   onRequestLost,
   onOpenTagMenu,
-  onTogglePin,
 }: CustomersBoardViewProps) {
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<BoardColumnId | null>(null);
@@ -409,49 +407,24 @@ export function CustomersBoardView({
                             </div>
                           </button>
 
-                          {writable && (onOpenTagMenu || onTogglePin) && (
+                          {writable && onOpenTagMenu && (
                             <div
                               data-no-longpress="true"
-                              className="flex shrink-0 items-center gap-0.5"
+                              className="flex shrink-0 items-center"
                             >
-                              {onOpenTagMenu && (
-                                <button
-                                  type="button"
-                                  aria-label={`${c.companyName} kart rengi ve etiketlerini düzenle`}
-                                  title="Kart rengi ve etiketler"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    const rect = e.currentTarget.getBoundingClientRect();
-                                    onOpenTagMenu(c.id, { x: rect.left, y: rect.bottom + 6 });
-                                  }}
-                                  className="flex h-6 w-6 items-center justify-center rounded-lg text-zinc-500 transition hover:bg-black/5 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
-                                >
-                                  <Palette className="h-3.5 w-3.5" />
-                                </button>
-                              )}
-                              {onTogglePin && (
-                                <button
-                                  type="button"
-                                  aria-pressed={Boolean(c.pinned)}
-                                  aria-label={
-                                    c.pinned
-                                      ? `${c.companyName} sabitlemesini kaldır`
-                                      : `${c.companyName} müşterisini başa tuttur`
-                                  }
-                                  title={c.pinned ? 'Sabitlemeyi kaldır' : 'Başa tuttur'}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    onTogglePin(c.id);
-                                  }}
-                                  className={`flex h-6 w-6 items-center justify-center rounded-lg transition ${
-                                    c.pinned
-                                      ? 'text-[#F39211]'
-                                      : 'text-zinc-400 hover:bg-black/5 hover:text-zinc-800 dark:hover:bg-white/10 dark:hover:text-white'
-                                  }`}
-                                >
-                                  <Pin className={`h-3.5 w-3.5 ${c.pinned ? 'fill-current' : ''}`} />
-                                </button>
-                              )}
+                              <button
+                                type="button"
+                                aria-label={`${c.companyName} kart menüsünü aç (etiket, renk, sabitle)`}
+                                title="Etiketler, renk ve sabitleme"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  const rect = e.currentTarget.getBoundingClientRect();
+                                  onOpenTagMenu(c.id, { x: rect.left, y: rect.bottom + 6 });
+                                }}
+                                className="flex h-6 w-6 items-center justify-center rounded-lg text-zinc-500 transition hover:bg-black/5 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
+                              >
+                                <MoreHorizontal className="h-4 w-4" />
+                              </button>
                             </div>
                           )}
                         </div>

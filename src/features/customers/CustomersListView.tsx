@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type TouchEvent } from 'react';
 import {
-  ChevronRight,
   FileSpreadsheet,
   Inbox,
   Kanban,
@@ -8,16 +7,17 @@ import {
   MapPin,
   MessageCircle,
   MessageSquare,
+  MoreHorizontal,
   Palette,
   Pin,
   Plus,
   Search,
+  UserRound,
   Wrench,
 } from 'lucide-react';
 import {
   CustomerTagChips,
   CustomerTagContextMenu,
-  CustomerTagPicker,
 } from '@/components/ui/CustomerTagPicker/CustomerTagPicker';
 import { LossReasonModal } from '@/components/ui/LossReasonModal/LossReasonModal';
 import { PinnedCustomerSquareGrid } from '@/components/ui/PinnedCustomerSquareGrid/PinnedCustomerSquareGrid';
@@ -83,6 +83,26 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
     customerId: string;
     anchor: { x: number; y: number };
   } | null>(null);
+  const [rowMenuId, setRowMenuId] = useState<string | null>(null);
+  const rowMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!rowMenuId) return;
+    const handlePointerDown = (e: globalThis.MouseEvent) => {
+      if (rowMenuRef.current && !rowMenuRef.current.contains(e.target as Node)) {
+        setRowMenuId(null);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setRowMenuId(null);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [rowMenuId]);
 
   const longPressTimerRef = useRef<number | null>(null);
   const longPressOriginRef = useRef<{ x: number; y: number } | null>(null);
@@ -585,52 +605,7 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
                     )}
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-1">
-                    {writable && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => void toggleCustomerPin(c.id)}
-                          aria-label={`${c.companyName} müşterisini başa tuttur`}
-                          title="Başa Tuttur (Küçük Kare)"
-                          className="flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-200 bg-white/85 text-zinc-600 transition hover:border-[#F39211] hover:text-[#D97706] dark:border-zinc-700 dark:bg-zinc-800/90 dark:text-zinc-300 dark:hover:border-[#F39211] dark:hover:text-[#F39211]"
-                        >
-                          <Pin className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            const rect = e.currentTarget.getBoundingClientRect();
-                            openTagContextMenu(c.id, { x: rect.left, y: rect.bottom + 6 });
-                          }}
-                          aria-label={`${c.companyName} kart rengini seç`}
-                          title="Kart Rengi Seç"
-                          className={`flex h-7 w-7 items-center justify-center rounded-lg border transition ${
-                            hasCustomColor
-                              ? 'border-[#F39211] bg-white/90 text-[#D97706] dark:bg-zinc-900 dark:text-[#F39211]'
-                              : 'border-zinc-200 bg-white/85 text-zinc-600 hover:border-[#F39211] hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800/90 dark:text-zinc-300 dark:hover:border-[#F39211]'
-                          }`}
-                        >
-                          <Palette className="h-3.5 w-3.5" />
-                        </button>
-                      </>
-                    )}
-
-                    <CustomerTagPicker
-                      selectedTagIds={c.tags}
-                      catalog={customerTags}
-                      writable={writable}
-                      triggerVariant="icon"
-                      align="end"
-                      cardColor={c.cardColor}
-                      pinned={Boolean(c.pinned)}
-                      onChangeTags={(next) => void updateCustomerTags(c.id, next)}
-                      onChangeCardColor={(color) => void updateCustomerCardColor(c.id, color)}
-                      onTogglePin={() => void toggleCustomerPin(c.id)}
-                      onCreateTag={createCustomerTag}
-                      onDeleteTag={deleteCustomerTag}
-                    />
-
+                  <div className="flex shrink-0 items-center gap-1.5">
                     {Boolean(c.phone.trim()) && (
                       <a
                         href={buildWhatsAppUrl(c.phone)}
@@ -644,29 +619,108 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
                       </a>
                     )}
 
-                    <button
-                      type="button"
-                      onClick={() => openCustomer(c.id, true)}
-                      aria-label={`${c.companyName} ekip sohbetini aç`}
-                      title="Ekip Sohbeti"
-                      className="relative inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
-                    >
-                      <MessageSquare className="h-3.5 w-3.5 text-[#F39211]" />
-                      {unread > 0 && (
-                        <span className="absolute -end-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#F39211] px-1 text-[9px] font-extrabold text-[#1D1D1D]">
-                          {unread}
-                        </span>
-                      )}
-                    </button>
+                    <div ref={rowMenuId === c.id ? rowMenuRef : undefined} className="relative">
+                      <button
+                        type="button"
+                        aria-expanded={rowMenuId === c.id}
+                        aria-haspopup="menu"
+                        aria-label={
+                          unread > 0
+                            ? `${c.companyName} diğer işlemler (${unread} okunmamış mesaj)`
+                            : `${c.companyName} diğer işlemler`
+                        }
+                        title="Diğer işlemler"
+                        onClick={() => setRowMenuId((prev) => (prev === c.id ? null : c.id))}
+                        className={`relative inline-flex h-8 w-8 items-center justify-center rounded-lg border transition ${
+                          rowMenuId === c.id
+                            ? 'border-[#F39211] bg-amber-50 text-[#D97706] dark:bg-amber-950/60 dark:text-[#F39211]'
+                            : 'border-zinc-200 bg-white text-zinc-600 hover:border-[#F39211] hover:text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:text-white'
+                        }`}
+                      >
+                        <MoreHorizontal className="h-4 w-4" />
+                        {unread > 0 && (
+                          <span className="absolute -end-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#F39211] px-1 text-[9px] font-extrabold text-[#1D1D1D]">
+                            {unread > 9 ? '9+' : unread}
+                          </span>
+                        )}
+                      </button>
 
-                    <button
-                      type="button"
-                      onClick={() => openCustomer(c.id)}
-                      aria-label={`${c.companyName} profilini aç`}
-                      className="hidden h-8 w-7 items-center justify-center rounded-lg text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-900 sm:inline-flex dark:hover:bg-zinc-800 dark:hover:text-white"
-                    >
-                      <ChevronRight className="h-4 w-4" />
-                    </button>
+                      {rowMenuId === c.id && (
+                        <div
+                          role="menu"
+                          aria-label={`${c.companyName} işlem menüsü`}
+                          className="absolute end-0 top-full z-40 mt-1.5 w-52 overflow-hidden rounded-2xl border border-zinc-200 bg-white p-1.5 shadow-xl dark:border-zinc-700 dark:bg-[#16171A]"
+                        >
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setRowMenuId(null);
+                              openCustomer(c.id, true);
+                            }}
+                            className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-start text-xs font-semibold text-zinc-800 transition hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-zinc-800"
+                          >
+                            <span className="inline-flex items-center gap-2">
+                              <MessageSquare className="h-3.5 w-3.5 text-[#F39211]" />
+                              Ekip Sohbeti
+                            </span>
+                            {unread > 0 && (
+                              <span className="rounded-full bg-[#F39211] px-1.5 py-0.5 text-[10px] font-extrabold text-[#1D1D1D]">
+                                {unread}
+                              </span>
+                            )}
+                          </button>
+
+                          {writable && (
+                            <>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  setRowMenuId(null);
+                                  void toggleCustomerPin(c.id);
+                                }}
+                                className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-start text-xs font-semibold text-zinc-800 transition hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-zinc-800"
+                              >
+                                <Pin
+                                  className={`h-3.5 w-3.5 text-[#F39211] ${c.pinned ? 'fill-current' : ''}`}
+                                />
+                                <span>{c.pinned ? 'Sabitlemeyi Kaldır' : 'Başa Tuttur'}</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={(e) => {
+                                  const rect = e.currentTarget.getBoundingClientRect();
+                                  setRowMenuId(null);
+                                  openTagContextMenu(c.id, { x: rect.left, y: rect.bottom + 4 });
+                                }}
+                                className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-start text-xs font-semibold text-zinc-800 transition hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-zinc-800"
+                              >
+                                <Palette className="h-3.5 w-3.5 text-[#F39211]" />
+                                <span>Etiketler &amp; Kart Rengi</span>
+                              </button>
+                            </>
+                          )}
+
+                          <div className="my-1 border-t border-zinc-100 dark:border-zinc-800" />
+
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setRowMenuId(null);
+                              openCustomer(c.id);
+                            }}
+                            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-start text-xs font-semibold text-zinc-700 transition hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                          >
+                            <UserRound className="h-3.5 w-3.5" />
+                            <span>Profili Aç</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
