@@ -290,22 +290,27 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
 
           {/* Direct Contact Action Pills (WhatsApp Prominent!) */}
           <div className="flex flex-wrap items-center gap-2">
-            <a
-              href={buildWhatsAppUrl(customer.phone)}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700"
-            >
-              <MessageCircle className="h-4 w-4" />
-              WhatsApp
-            </a>
-            <a
-              href={`tel:${customer.phone}`}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
-            >
-              <Phone className="h-4 w-4 text-[#F39211]" />
-              {customer.phone}
-            </a>
+            {Boolean(customer.phone.trim()) && (
+              <>
+                <a
+                  href={buildWhatsAppUrl(customer.phone)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700"
+                >
+                  <MessageCircle className="h-4 w-4" />
+                  WhatsApp
+                </a>
+                <a
+                  href={`tel:${customer.phone.replace(/[^\d+*#]/g, '') || customer.phone.trim()}`}
+                  aria-label={`${customer.companyName} telefonunu ara (${customer.phone})`}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                >
+                  <Phone className="h-4 w-4 text-[#F39211]" />
+                  {customer.phone}
+                </a>
+              </>
+            )}
             {writable ? (
               <button
                 type="button"

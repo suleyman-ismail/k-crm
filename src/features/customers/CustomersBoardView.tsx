@@ -501,15 +501,17 @@ export function CustomersBoardView({
                           className="mt-2 flex items-center justify-between gap-1.5 border-t border-zinc-100 pt-1.5 dark:border-zinc-800"
                         >
                           <div className="flex min-w-0 items-center gap-1">
-                            <a
-                              href={buildWhatsAppUrl(c.phone)}
-                              target="_blank"
-                              rel="noreferrer"
-                              aria-label={`${c.companyName} ile WhatsApp üzerinden yazış`}
-                              className="inline-flex h-6.5 w-6.5 shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
-                            >
-                              <MessageCircle className="h-3.5 w-3.5" />
-                            </a>
+                            {Boolean(c.phone.trim()) && (
+                              <a
+                                href={buildWhatsAppUrl(c.phone)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label={`${c.companyName} ile WhatsApp üzerinden yazış`}
+                                className="inline-flex h-6.5 w-6.5 shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
+                              >
+                                <MessageCircle className="h-3.5 w-3.5" />
+                              </a>
+                            )}
                             <button
                               type="button"
                               onClick={() => onOpenCustomer(c.id, true)}

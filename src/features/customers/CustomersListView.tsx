@@ -631,16 +631,18 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
                       onDeleteTag={deleteCustomerTag}
                     />
 
-                    <a
-                      href={buildWhatsAppUrl(c.phone)}
-                      target="_blank"
-                      rel="noreferrer"
-                      aria-label={`${c.companyName} ile WhatsApp üzerinden yazış`}
-                      title="WhatsApp"
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white transition hover:bg-emerald-700"
-                    >
-                      <MessageCircle className="h-3.5 w-3.5" />
-                    </a>
+                    {Boolean(c.phone.trim()) && (
+                      <a
+                        href={buildWhatsAppUrl(c.phone)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`${c.companyName} ile WhatsApp üzerinden yazış`}
+                        title="WhatsApp"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white transition hover:bg-emerald-700"
+                      >
+                        <MessageCircle className="h-3.5 w-3.5" />
+                      </a>
+                    )}
 
                     <button
                       type="button"

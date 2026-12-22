@@ -667,16 +667,18 @@ export function WorkspaceBoard({
                   </p>
                   <p className="truncate text-[11px] text-zinc-500">{cat.subtitle}</p>
                 </div>
-                <a
-                  href={buildWhatsAppUrl(customer.phone, cat.whatsappTextEn)}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label={`${cat.title} kataloğunu WhatsApp ile paylaş`}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700"
-                >
-                  <MessageCircle className="h-3.5 w-3.5" />
-                  Gönder
-                </a>
+                {Boolean(customer.phone.trim()) && (
+                  <a
+                    href={buildWhatsAppUrl(customer.phone, cat.whatsappTextEn)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`${cat.title} kataloğunu WhatsApp ile paylaş`}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" />
+                    Gönder
+                  </a>
+                )}
               </div>
             ))}
           </div>
