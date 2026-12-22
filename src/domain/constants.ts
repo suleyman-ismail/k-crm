@@ -12,7 +12,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.3.17';
+export const APP_VERSION = '1.3.18';
 export const GENERAL_CHAT_ID = '__team_general__';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
@@ -266,6 +266,16 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.3.18',
+    releasedAt: '2026-12-22',
+    title: 'K CRM v1.3.18 — Zaman Akışı & Kompakt Müşteri Penceresi',
+    highlights: [
+      'Her müşteri profilinde Notlar ve E-postalar\'ı hiç karıştırmadan aşama değişimi, mail, not, dosya, teklif ve görevleri tarih sırasıyla tek yerde gösteren salt okunur Zaman Akışı sekmesi eklendi',
+      'Müşteri balonu ve penceresi sadeleştirildi: tekrarlayan Başa Tuttur düğmesi, ikinci firma başlığı, mobil çift iletişim satırı ve açık renk şeridi toparlandı',
+      'Sekme etiketleri kısaltılarak tek bakışta daha kompakt ve okunaklı bir görünüm sağlandı',
+    ],
+  },
   {
     version: '1.3.17',
     releasedAt: '2026-12-22',

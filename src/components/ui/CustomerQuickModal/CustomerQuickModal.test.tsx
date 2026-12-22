@@ -77,10 +77,12 @@ describe('CustomerQuickModal', () => {
     );
 
     expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Müşteri Notları' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Alış / Satış & PDF' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Lojistik & Ödeme' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Zaman Akışı' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Notlar' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Fiyat & PDF' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Lojistik' })).toBeInTheDocument();
     expect(screen.queryByText('Müşteri Listesine Dön')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Başa Tuttur' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Müşteriyi tam sayfa aç' }));
     expect(onExpandToPage).toHaveBeenCalledTimes(1);

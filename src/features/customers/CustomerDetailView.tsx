@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Calculator,
+  Clock,
   CheckSquare,
   Container,
   Edit3,
@@ -12,7 +13,6 @@ import {
   Mail,
   MapPin,
   MessageCircle,
-  Palette,
   Phone,
   Pin,
   StickyNote,
@@ -24,8 +24,8 @@ import {
   type CustomerEmailInitialDraft,
 } from '@/components/ui/CustomerEmailModal/CustomerEmailModal';
 import { CustomerMailboxPanel } from '@/components/ui/CustomerMailboxPanel/CustomerMailboxPanel';
+import { CustomerTimelinePanel } from '@/components/ui/CustomerTimelinePanel/CustomerTimelinePanel';
 import {
-  CustomerCardColorSwatches,
   CustomerTagChips,
   CustomerTagPicker,
 } from '@/components/ui/CustomerTagPicker/CustomerTagPicker';
@@ -172,104 +172,111 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
   };
 
   const TABS: Array<{ id: CustomerDetailTab; label: string; icon: typeof StickyNote; badge?: number }> = [
-    { id: 'projects', label: 'Projeler & Geçmiş', icon: FolderKanban, badge: projectsCount },
-    { id: 'notes', label: 'Müşteri Notları', icon: StickyNote, badge: notesCount },
+    { id: 'timeline', label: 'Zaman Akışı', icon: Clock },
+    { id: 'projects', label: 'Projeler', icon: FolderKanban, badge: projectsCount },
+    { id: 'notes', label: 'Notlar', icon: StickyNote, badge: notesCount },
     { id: 'emails', label: 'E-postalar', icon: Mail, badge: emailsCount },
-    { id: 'client_files', label: 'Müşteri Dosyaları', icon: FileDown, badge: clientFilesCount },
-    { id: 'our_docs', label: 'Teklif Belgeleri', icon: FileText, badge: ourDocsCount },
-    { id: 'pricing', label: 'Alış / Satış & PDF', icon: Calculator },
-    { id: 'logistics', label: 'Lojistik & Ödeme', icon: Container },
+    { id: 'client_files', label: 'Dosyalar', icon: FileDown, badge: clientFilesCount },
+    { id: 'our_docs', label: 'Teklifler', icon: FileText, badge: ourDocsCount },
+    { id: 'pricing', label: 'Fiyat & PDF', icon: Calculator },
+    { id: 'logistics', label: 'Lojistik', icon: Container },
     { id: 'tasks', label: 'Görevler', icon: CheckSquare, badge: openTasksCount },
   ];
 
   const isModal = mode === 'modal';
+  const cardColorMeta = getCustomerCardColorMeta(customer.cardColor);
+
+  const renderHeaderUtilityActions = () => (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {customer.driveFolderUrl && (
+        <a
+          href={customer.driveFolderUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1 rounded-xl border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
+        >
+          <ExternalLink className="h-3.5 w-3.5 text-[#F39211]" />
+          Drive
+        </a>
+      )}
+      {!isModal && writable && (
+        <button
+          type="button"
+          aria-pressed={Boolean(customer.pinned)}
+          onClick={() => void toggleCustomerPin(customer.id)}
+          className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition ${
+            customer.pinned
+              ? 'border-[#F39211] bg-amber-100 text-amber-950 dark:bg-amber-950/70 dark:text-amber-200'
+              : 'border-zinc-200 bg-white text-zinc-700 hover:border-[#F39211] hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200'
+          }`}
+        >
+          <Pin className={`h-3.5 w-3.5 text-[#F39211] ${customer.pinned ? 'fill-current' : ''}`} />
+          <span>{customer.pinned ? 'Sabit' : 'Başa Tuttur'}</span>
+        </button>
+      )}
+      {writable && (
+        <button
+          type="button"
+          onClick={() => setEditOpen(true)}
+          className="inline-flex items-center gap-1 rounded-xl border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
+        >
+          <Edit3 className="h-3.5 w-3.5" />
+          Düzenle
+        </button>
+      )}
+      {isAdmin && (
+        <button
+          type="button"
+          onClick={() => setDeleteModalOpen(true)}
+          aria-label="Müşteriyi sil"
+          className="flex h-8 w-8 items-center justify-center rounded-xl border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 dark:border-rose-900 dark:bg-zinc-900"
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+        </button>
+      )}
+    </div>
+  );
 
   return (
-    <div className="space-y-4 pb-16">
-      {/* Top Back + Actions */}
-      <div className={`flex flex-wrap items-center gap-2 ${isModal ? 'justify-end' : 'justify-between'}`}>
-        {!isModal && (
+    <div className="space-y-3 pb-16">
+      {/* Top Back + Actions (full-page only; inside balloon actions sit compactly inside hero card) */}
+      {!isModal && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <button
             type="button"
             onClick={closeCustomer}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
           >
             <ArrowLeft className="h-4 w-4" />
             Müşteri Listesine Dön
           </button>
-        )}
-
-        <div className="flex items-center gap-2">
-          {customer.driveFolderUrl && (
-            <a
-              href={customer.driveFolderUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
-            >
-              <ExternalLink className="h-3.5 w-3.5 text-[#F39211]" />
-              Drive Klasörü
-            </a>
-          )}
-          {writable && (
-            <button
-              type="button"
-              aria-pressed={Boolean(customer.pinned)}
-              onClick={() => void toggleCustomerPin(customer.id)}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
-                customer.pinned
-                  ? 'border-[#F39211] bg-amber-100 text-amber-950 dark:bg-amber-950/70 dark:text-amber-200'
-                  : 'border-zinc-200 bg-white text-zinc-700 hover:border-[#F39211] hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200'
-              }`}
-            >
-              <Pin className={`h-3.5 w-3.5 text-[#F39211] ${customer.pinned ? 'fill-current' : ''}`} />
-              <span>{customer.pinned ? 'Başa Tutturuldu' : 'Başa Tuttur'}</span>
-            </button>
-          )}
-          {writable && (
-            <button
-              type="button"
-              onClick={() => setEditOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
-            >
-              <Edit3 className="h-3.5 w-3.5" />
-              Düzenle
-            </button>
-          )}
-          {isAdmin && (
-            <button
-              type="button"
-              onClick={() => setDeleteModalOpen(true)}
-              aria-label="Müşteriyi sil"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 dark:border-rose-900 dark:bg-zinc-900"
-            >
-              <Trash2 className="h-4 w-4" />
-            </button>
-          )}
+          {renderHeaderUtilityActions()}
         </div>
-      </div>
+      )}
 
-      {/* Customer Hero Profile Card */}
+      {/* Compact Customer Profile Card */}
       <div
-        className={`rounded-2xl border p-4 shadow-xs sm:p-5 space-y-4 transition ${getCustomerCardColorMeta(customer.cardColor).heroClass}`}
+        className={`space-y-3 rounded-2xl border p-3.5 shadow-xs transition sm:p-4 ${cardColorMeta.heroClass}`}
       >
-        <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 space-y-1">
-            <h1 className="text-xl font-extrabold text-zinc-900 dark:text-white sm:text-2xl">
-              {customer.companyName}
-            </h1>
-            <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-              {customer.contactName ? `${customer.contactName} · ` : ''}
-              {PRODUCT_GROUP_LABELS[customer.productGroup]}
-            </p>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-xs text-zinc-600 dark:text-zinc-400">
+            {!isModal && (
+              <h1 className="text-xl font-extrabold text-zinc-900 dark:text-white sm:text-2xl">
+                {customer.companyName}
+              </h1>
+            )}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-600 dark:text-zinc-400">
+              <span className="font-medium text-zinc-700 dark:text-zinc-300">
+                {!isModal && customer.contactName ? `${customer.contactName} · ` : ''}
+                {PRODUCT_GROUP_LABELS[customer.productGroup]}
+              </span>
               <span className="inline-flex items-center gap-1">
-                <MapPin className="h-3.5 w-3.5 text-[#F39211]" />
+                <MapPin className="h-3.5 w-3.5 shrink-0 text-[#F39211]" />
                 {[customer.city, customer.country].filter(Boolean).join(', ')}
                 {customer.address ? ` — ${customer.address}` : ''}
               </span>
             </div>
-            <div className="flex flex-wrap items-center gap-1.5 pt-1.5">
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
               <CustomerTagChips
                 tagIds={customer.tags}
                 catalog={customerTags}
@@ -297,66 +304,64 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
                 onCreateTag={createCustomerTag}
                 onDeleteTag={deleteCustomerTag}
               />
-            </div>
-            {writable && (
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300">
-                  <Palette className="h-3.5 w-3.5 text-[#F39211]" />
-                  Kart Rengi:
-                </span>
-                <CustomerCardColorSwatches
-                  value={customer.cardColor}
-                  onChange={(color) => void updateCustomerCardColor(customer.id, color)}
-                  size="sm"
+              {customer.cardColor && customer.cardColor !== 'default' && (
+                <span
+                  title={`Kart rengi: ${cardColorMeta.label}`}
+                  style={{ backgroundColor: cardColorMeta.swatch }}
+                  className="inline-block h-3 w-3 rounded-full border border-black/15"
                 />
-              </div>
-            )}
+              )}
+            </div>
           </div>
 
-          {/* Direct Contact Action Pills (WhatsApp Prominent!) */}
-          <div className="flex flex-wrap items-center gap-2">
-            {Boolean(customer.phone.trim()) && (
-              <>
-                <a
-                  href={buildWhatsAppUrl(customer.phone)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700"
+          <div className="flex flex-col items-start gap-2 sm:items-end">
+            {isModal && renderHeaderUtilityActions()}
+
+            {/* Direct Contact Action Pills (hidden on mobile modal because bottom toolbar already shows WhatsApp/Ara/Mail) */}
+            <div className={`${isModal ? 'hidden sm:flex' : 'flex'} flex-wrap items-center gap-1.5`}>
+              {Boolean(customer.phone.trim()) && (
+                <>
+                  <a
+                    href={buildWhatsAppUrl(customer.phone)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" />
+                    WhatsApp
+                  </a>
+                  <a
+                    href={`tel:${customer.phone.replace(/[^\d+*#]/g, '') || customer.phone.trim()}`}
+                    aria-label={`${customer.companyName} telefonunu ara (${customer.phone})`}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                  >
+                    <Phone className="h-3.5 w-3.5 text-[#F39211]" />
+                    {customer.phone}
+                  </a>
+                </>
+              )}
+              {writable ? (
+                <button
+                  type="button"
+                  onClick={() => openEmailComposer(null)}
+                  aria-label="Müşteriye uygulama içinden e-posta gönder"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs font-semibold text-zinc-800 transition hover:border-[#F39211] hover:bg-orange-50/60 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:border-[#F39211]"
                 >
-                  <MessageCircle className="h-4 w-4" />
-                  WhatsApp
-                </a>
-                <a
-                  href={`tel:${customer.phone.replace(/[^\d+*#]/g, '') || customer.phone.trim()}`}
-                  aria-label={`${customer.companyName} telefonunu ara (${customer.phone})`}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
-                >
-                  <Phone className="h-4 w-4 text-[#F39211]" />
-                  {customer.phone}
-                </a>
-              </>
-            )}
-            {writable ? (
-              <button
-                type="button"
-                onClick={() => openEmailComposer(null)}
-                aria-label="Müşteriye uygulama içinden e-posta gönder"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-xs font-semibold text-zinc-800 transition hover:border-[#F39211] hover:bg-orange-50/60 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:border-[#F39211]"
-              >
-                <Mail className="h-4 w-4 text-[#F39211]" />
-                E-posta Gönder
-              </button>
-            ) : (
-              customer.email && (
-                <a
-                  href={`mailto:${customer.email}`}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
-                >
-                  <Mail className="h-4 w-4 text-zinc-500" />
+                  <Mail className="h-3.5 w-3.5 text-[#F39211]" />
                   E-posta
-                </a>
-              )
-            )}
+                </button>
+              ) : (
+                customer.email && (
+                  <a
+                    href={`mailto:${customer.email}`}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                  >
+                    <Mail className="h-3.5 w-3.5 text-zinc-500" />
+                    E-posta
+                  </a>
+                )
+              )}
+            </div>
           </div>
         </div>
 
@@ -373,7 +378,7 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
         />
       </div>
 
-      {/* Workspace Navigation Tabs (Scrollable horizontally on mobile & mouse wheel) */}
+      {/* Workspace Navigation Tabs (Compact, horizontally scrollable on mobile & mouse wheel) */}
       <div
         onWheel={(e) => {
           const el = e.currentTarget;
@@ -391,13 +396,13 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-bold transition ${
+              className={`inline-flex shrink-0 items-center gap-1 rounded-xl px-2.5 py-2 text-xs font-bold transition ${
                 active
                   ? 'bg-[#F39211] text-[#1D1D1D] shadow-xs'
                   : 'border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300'
               }`}
             >
-              <Icon className="h-4 w-4" />
+              <Icon className="h-3.5 w-3.5" />
               <span>{t.label}</span>
               {typeof t.badge === 'number' && t.badge > 0 && (
                 <span
@@ -415,6 +420,9 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
 
       {/* Active Workspace Tab Content */}
       <div>
+        {tab === 'timeline' && (
+          <CustomerTimelinePanel customer={customer} onOpenTab={(target) => setTab(target)} />
+        )}
         {tab === 'projects' && <CustomerProjectsPanel customer={customer} />}
         {tab === 'notes' && <WorkspaceBoard customer={customer} bucket="note" />}
         {tab === 'emails' && (

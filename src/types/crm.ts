@@ -42,6 +42,7 @@ export type IncotermsCode = 'EXW' | 'FOB' | 'CIF' | 'DAP' | 'DDP';
 export type LogisticsResponsibility = 'customer' | 'kadnar' | 'shared';
 
 export type CustomerDetailTab =
+  | 'timeline'
   | 'projects'
   | 'notes'
   | 'emails'
