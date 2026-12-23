@@ -1,10 +1,8 @@
 {
-  "version": "1.3.36",
+  "version": "1.3.37",
   "releasedAt": "2026-12-23",
-  "title": "K CRM v1.3.36 — Sade Renk Hiyerarşisi, Temiz Kartlar & Mobil Ferahlık",
+  "title": "K CRM v1.3.37 — Sekme Çubuğu Kaydırma İyileştirmesi",
   "highlights": [
-    "Parlak Kadnar turuncusu ana aksiyonlara ayrıldı; seçili sekmeler ve filtreler açık/koyu modda tek tip yüksek kontrastlı stile alındı",
-    "Müşteri kartları temiz beyaz/koyu zemin ve yalnızca müşteri rengini taşıyan sol kenar şeridiyle sadeleştirildi; giden mailler sakin gri tona geçti",
-    "Açık mod turuncu metinler ve koyu mod ikincil yazılar daha okunaklı hale getirildi; mobil müşteri penceresinde başlık, sekme ve alt aksiyon çubuğu ferahlatıldı"
+    "Müşteri kartındaki yatay sekme çubuğunda sağ kaydırma oku için ek boşluk ve dinamik yeniden boyut takibi eklendi; son sekme artık okun altında kalmıyor"
   ]
 }

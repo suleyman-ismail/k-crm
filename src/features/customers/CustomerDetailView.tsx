@@ -90,9 +90,11 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
   const [deleting, setDeleting] = useState(false);
   const [showFollowUpPrompt, setShowFollowUpPrompt] = useState(false);
   const [moreTabsOpen, setMoreTabsOpen] = useState(false);
+  const [tabsCanScroll, setTabsCanScroll] = useState(false);
   const [tabsOverflowRight, setTabsOverflowRight] = useState(false);
   const moreTabsRef = useRef<HTMLDivElement>(null);
   const tabsScrollRef = useRef<HTMLDivElement>(null);
+  const tabsListRef = useRef<HTMLDivElement>(null);
   const tabButtonRefs = useRef<Partial<Record<CustomerDetailTab, HTMLButtonElement | null>>>({});
 
   useEffect(() => {
@@ -109,15 +111,32 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
   useEffect(() => {
     const el = tabsScrollRef.current;
     if (!el) return;
+    const listEl = tabsListRef.current;
     const checkOverflow = () => {
-      setTabsOverflowRight(el.scrollWidth - el.clientWidth - el.scrollLeft > 4);
+      if (el.clientWidth === 0) {
+        setTabsCanScroll(false);
+        setTabsOverflowRight(false);
+        return;
+      }
+      const contentWidth =
+        listEl && listEl.scrollWidth > 0 ? listEl.scrollWidth : el.scrollWidth;
+      const canScroll = contentWidth > el.clientWidth + 4;
+      setTabsCanScroll(canScroll);
+      setTabsOverflowRight(canScroll && el.scrollWidth - el.clientWidth - el.scrollLeft > 4);
     };
     checkOverflow();
     el.addEventListener('scroll', checkOverflow, { passive: true });
     window.addEventListener('resize', checkOverflow);
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(checkOverflow);
+      resizeObserver.observe(el);
+      if (listEl) resizeObserver.observe(listEl);
+    }
     return () => {
       el.removeEventListener('scroll', checkOverflow);
       window.removeEventListener('resize', checkOverflow);
+      resizeObserver?.disconnect();
     };
   }, [customer.id, mode, tab]);
 
@@ -456,14 +475,16 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
         <div className="relative min-w-0 flex-1">
           <div
             ref={tabsScrollRef}
+            data-testid="customer-tabs-scroll"
             onWheel={(e) => {
               const el = e.currentTarget;
               if (el.scrollWidth > el.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
                 el.scrollLeft += e.deltaY;
               }
             }}
-            className="kcrm-no-scrollbar flex gap-1.5 overflow-x-auto"
+            className="kcrm-no-scrollbar flex overflow-x-auto"
           >
+            <div ref={tabsListRef} data-testid="customer-tabs-list" className="flex shrink-0 gap-1.5">
             {PRIMARY_TABS.map((t) => {
               const Icon = t.icon;
               const active = tab === t.id;
@@ -510,6 +531,14 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
                 </button>
               );
             })}
+            </div>
+            {tabsCanScroll && (
+              <div
+                aria-hidden="true"
+                data-testid="customer-tabs-end-spacer"
+                className="w-9 shrink-0"
+              />
+            )}
           </div>
           {tabsOverflowRight && (
             <>

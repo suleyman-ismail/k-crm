@@ -12,7 +12,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.3.36';
+export const APP_VERSION = '1.3.37';
 export const GENERAL_CHAT_ID = '__team_general__';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
@@ -276,6 +276,14 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.3.37',
+    releasedAt: '2026-12-23',
+    title: 'K CRM v1.3.37 — Sekme Çubuğu Kaydırma İyileştirmesi',
+    highlights: [
+      'Müşteri kartındaki yatay sekme çubuğunda sağ kaydırma oku için ek boşluk ve dinamik yeniden boyut takibi eklendi; son sekme artık okun altında kalmıyor',
+    ],
+  },
   {
     version: '1.3.36',
     releasedAt: '2026-12-23',
