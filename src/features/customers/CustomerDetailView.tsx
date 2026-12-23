@@ -453,6 +453,11 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
                 <span>{t.label}</span>
                 {typeof t.badge === 'number' && t.badge > 0 && (
                   <span
+                    title={
+                      t.id === 'emails' && unreadEmailsCount > 0
+                        ? `${unreadEmailsCount} okunmamış, toplam ${t.badge} e-posta`
+                        : undefined
+                    }
                     className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
                       active
                         ? 'bg-[#1D1D1D] text-[#F39211]'
@@ -462,6 +467,9 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
                     }`}
                   >
                     {t.badge}
+                    {t.id === 'emails' && unreadEmailsCount > 0 && (
+                      <span className="sr-only"> ({unreadEmailsCount} okunmamış)</span>
+                    )}
                   </span>
                 )}
               </button>

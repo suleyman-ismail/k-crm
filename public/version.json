@@ -1,11 +1,10 @@
 {
-  "version": "1.3.34",
+  "version": "1.3.35",
   "releasedAt": "2026-12-23",
-  "title": "K CRM v1.3.34 — Pano Mail Rozeti, Sade Başlıklar & Yönetici API Koruması",
+  "title": "K CRM v1.3.35 — İzleyici Rolü, Erişilebilirlik & Bellek Temizliği",
   "highlights": [
-    "Ana Pano'daki sabitlenmiş müşteri kartlarında da yeni mail rozeti görünür ve tıklanınca doğrudan E-postalar sekmesini açar",
-    "Pano ve Müşteriler başlık satırındaki tekrar eden \"Yeni Müşteri\" düğmeleri kaldırıldı; üst menü ve mobil + düğmesi korundu",
-    "Ayarlar → Sistem içindeki \"Gelişmiş: API Bağlantısı\" bölümü yalnızca yöneticilere görünür",
-    "Müşteri listesi boş durum açıklaması izleyici rolüne uygun şekilde sadeleştirildi"
+    "Ana Pano boşken çıkan \"İlk Müşteriyi Ekle\" düğmesi yalnızca yazma yetkisi olan kullanıcılara görünür",
+    "E-postalar sekme rozetinde ve pano kartlarındaki \"Aç\" düğmesinde ekran okuyucu/ipucu bilgileri iyileştirildi",
+    "Müşteri mailleri toplu okundu işaretlendiğinde gereksiz okundu kayıtları temizlenir"
   ]
 }

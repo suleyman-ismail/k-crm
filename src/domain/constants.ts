@@ -12,7 +12,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.3.34';
+export const APP_VERSION = '1.3.35';
 export const GENERAL_CHAT_ID = '__team_general__';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
@@ -266,6 +266,16 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.3.35',
+    releasedAt: '2026-12-23',
+    title: 'K CRM v1.3.35 — İzleyici Rolü, Erişilebilirlik & Bellek Temizliği',
+    highlights: [
+      'Ana Pano boşken çıkan "İlk Müşteriyi Ekle" düğmesi yalnızca yazma yetkisi olan kullanıcılara görünür',
+      'E-postalar sekme rozetinde ve pano kartlarındaki "Aç" düğmesinde ekran okuyucu/ipucu bilgileri iyileştirildi',
+      'Müşteri mailleri toplu okundu işaretlendiğinde gereksiz okundu kayıtları temizlenir',
+    ],
+  },
   {
     version: '1.3.34',
     releasedAt: '2026-12-23',

@@ -1911,10 +1911,12 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
       }
       const nextIso = new Date(maxMs).toISOString();
       const nextMap = { ...state.emailReadAtByCustomer, [customerId]: nextIso };
+      const nextRead = state.emailReadIds.filter((id) => !customerEmailIdSet.has(id));
       const nextUnread = state.emailUnreadIds.filter((id) => !customerEmailIdSet.has(id));
       saveEmailReadMap(state.user?.id, nextMap);
+      saveEmailReadIds(state.user?.id, nextRead);
       saveEmailUnreadIds(state.user?.id, nextUnread);
-      set({ emailReadAtByCustomer: nextMap, emailUnreadIds: nextUnread });
+      set({ emailReadAtByCustomer: nextMap, emailReadIds: nextRead, emailUnreadIds: nextUnread });
     },
 
     setCustomerEmailRead: (emailId, read) => {

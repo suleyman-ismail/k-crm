@@ -537,6 +537,7 @@ export function CustomersBoardView({
                           <button
                             type="button"
                             onClick={() => onOpenCustomer(c.id)}
+                            aria-label={`${c.companyName} kartını aç`}
                             className="shrink-0 rounded-lg bg-zinc-100 px-2 py-1 text-[10px] font-semibold text-zinc-800 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-200"
                           >
                             Aç

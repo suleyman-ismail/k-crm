@@ -232,4 +232,16 @@ describe('PinnedCustomerSquareGrid & CustomersListView pinned/colored cards', ()
     expect(screen.queryByText(/Excel listesi yükleyebilirsiniz/i)).not.toBeInTheDocument();
     expect(screen.getByText('Farklı bir arama veya filtre deneyebilirsiniz.')).toBeInTheDocument();
   });
+
+  it('hides empty-state İlk Müşteriyi Ekle button from VIEWER in DashboardView', () => {
+    useCrmStore.setState({
+      user: { ...ADMIN_USER, id: 'u_view', role: 'VIEWER', canViewCosts: false },
+      customers: [],
+    });
+
+    render(<DashboardView />);
+
+    expect(screen.getByText('Henüz müşteri kaydı eklenmedi.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /İlk Müşteriyi Ekle/i })).not.toBeInTheDocument();
+  });
 });

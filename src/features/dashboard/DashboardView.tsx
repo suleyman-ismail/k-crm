@@ -545,14 +545,16 @@ export function DashboardView() {
           {customers.length === 0 ? (
             <div className="py-6 text-center">
               <p className="text-xs text-zinc-500">Henüz müşteri kaydı eklenmedi.</p>
-              <button
-                type="button"
-                onClick={() => setNewCustomerModalOpen(true)}
-                className="kcrm-orange-btn mt-3 inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs"
-              >
-                <Plus className="h-4 w-4" />
-                İlk Müşteriyi Ekle
-              </button>
+              {writable && (
+                <button
+                  type="button"
+                  onClick={() => setNewCustomerModalOpen(true)}
+                  className="kcrm-orange-btn mt-3 inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs"
+                >
+                  <Plus className="h-4 w-4" />
+                  İlk Müşteriyi Ekle
+                </button>
+              )}
             </div>
           ) : (
             <div className="space-y-2">
