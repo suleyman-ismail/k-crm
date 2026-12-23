@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CUSTOMER_TAGS } from '@/domain/constants';
 import { CustomersListView } from '@/features/customers/CustomersListView';
+import { DashboardView } from '@/features/dashboard/DashboardView';
 import { useCrmStore } from '@/store/useCrmStore';
 import type { Customer, UserProfile } from '@/types/crm';
 import { PinnedCustomerSquareGrid } from './PinnedCustomerSquareGrid';
@@ -178,5 +179,57 @@ describe('PinnedCustomerSquareGrid & CustomersListView pinned/colored cards', ()
     expect(badge).toBeInTheDocument();
     fireEvent.click(badge);
     expect(onOpenCustomer).toHaveBeenCalledWith('cus_pinned', false, 'emails');
+  });
+
+  it('shows unread email badge on pinned cards in DashboardView and omits duplicate header Yeni Müşteri button', () => {
+    const openCustomerSpy = vi.fn();
+    useCrmStore.setState({
+      customerEmails: [
+        {
+          id: 'eml_dash_1',
+          customerId: 'cus_pinned',
+          gmailMessageId: 'gm_dash_1',
+          threadId: 'th_dash_1',
+          direction: 'inbound',
+          source: 'gmail_sync',
+          fromName: 'Hans',
+          fromEmail: 'hans@alpine.de',
+          toEmail: 'export@kadnargroup.com',
+          ccEmail: '',
+          subject: 'Quote update',
+          bodyText: 'Following up.',
+          attachments: [],
+          sentByUserId: '',
+          occurredAt: new Date().toISOString(),
+          createdAt: new Date().toISOString(),
+        },
+      ],
+      emailReadAtByCustomer: {},
+      emailReadIds: [],
+      emailUnreadIds: [],
+      openCustomer: openCustomerSpy,
+    });
+
+    render(<DashboardView />);
+
+    expect(screen.queryByRole('button', { name: /^Yeni Müşteri$/ })).not.toBeInTheDocument();
+    const badge = screen.getByRole('button', {
+      name: 'Alpine Steel Structures GmbH yeni gelen e-postaları aç (1)',
+    });
+    fireEvent.click(badge);
+    expect(openCustomerSpy).toHaveBeenCalledWith('cus_pinned', false, 'emails');
+  });
+
+  it('hides Excel import hint from VIEWER empty state in CustomersListView', () => {
+    useCrmStore.setState({
+      user: { ...ADMIN_USER, id: 'u_view', role: 'VIEWER', canViewCosts: false },
+      customers: [],
+    });
+
+    render(<CustomersListView />);
+
+    expect(screen.queryByRole('button', { name: /^Yeni Müşteri$/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Excel listesi yükleyebilirsiniz/i)).not.toBeInTheDocument();
+    expect(screen.getByText('Farklı bir arama veya filtre deneyebilirsiniz.')).toBeInTheDocument();
   });
 });

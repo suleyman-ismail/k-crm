@@ -116,14 +116,33 @@ describe('AdminSettingsView (compact layout)', () => {
     expect(screen.getByText('Henüz başka aktif ekip üyesi bulunmuyor.')).toBeInTheDocument();
   });
 
-  it('exposes Excel import under System tab only for users with write permission', () => {
+  it('exposes Excel import under System tab only for users with write permission and hides API settings from non-admins', () => {
     const onOpenExcelImport = vi.fn();
     const { unmount } = renderView(onOpenExcelImport);
     fireEvent.click(screen.getByRole('tab', { name: 'Sistem' }));
     const importBtn = screen.getByRole('button', { name: /Excel veya CSV müşteri listesi içe aktar/i });
     fireEvent.click(importBtn);
     expect(onOpenExcelImport).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: /Gelişmiş: API Bağlantısı/ })).toBeInTheDocument();
     unmount();
+
+    useCrmStore.setState({
+      user: {
+        id: 'u_sales',
+        username: 'satis',
+        fullName: 'Satış Üye',
+        email: 'satis@kadnargroup.com',
+        role: 'SALES',
+        canViewCosts: false,
+        active: true,
+        createdAt: '2026-12-01T00:00:00.000Z',
+      },
+    });
+    const salesRender = renderView();
+    fireEvent.click(screen.getByRole('tab', { name: 'Sistem' }));
+    expect(screen.getByRole('button', { name: /Excel veya CSV müşteri listesi içe aktar/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Gelişmiş: API Bağlantısı/ })).not.toBeInTheDocument();
+    salesRender.unmount();
 
     useCrmStore.setState({
       user: {
@@ -140,5 +159,6 @@ describe('AdminSettingsView (compact layout)', () => {
     renderView();
     fireEvent.click(screen.getByRole('tab', { name: 'Sistem' }));
     expect(screen.queryByRole('button', { name: /Excel veya CSV müşteri listesi içe aktar/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Gelişmiş: API Bağlantısı/ })).not.toBeInTheDocument();
   });
 });

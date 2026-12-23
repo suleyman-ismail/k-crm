@@ -52,6 +52,10 @@ export function DashboardView() {
   const customerTags = useCrmStore((s) => s.customerTags);
   const workspaceItems = useCrmStore((s) => s.workspaceItems);
   const customerMessages = useCrmStore((s) => s.customerMessages);
+  const customerEmails = useCrmStore((s) => s.customerEmails);
+  const emailReadAtByCustomer = useCrmStore((s) => s.emailReadAtByCustomer);
+  const emailReadIds = useCrmStore((s) => s.emailReadIds);
+  const emailUnreadIds = useCrmStore((s) => s.emailUnreadIds);
   const activityLogs = useCrmStore((s) => s.activityLogs);
   const pricingItems = useCrmStore((s) => s.pricingItems);
   const tasks = useCrmStore((s) => s.tasks);
@@ -247,14 +251,6 @@ export function DashboardView() {
               </span>
             )}
           </button>
-          <button
-            type="button"
-            onClick={() => setNewCustomerModalOpen(true)}
-            className="kcrm-orange-btn inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs shadow-xs"
-          >
-            <Plus className="h-4 w-4 stroke-[2.5]" />
-            Yeni Müşteri
-          </button>
         </div>
       </div>
 
@@ -325,9 +321,13 @@ export function DashboardView() {
           users={users}
           currentUserId={user?.id}
           customerMessages={customerMessages}
+          customerEmails={customerEmails}
+          emailReadAtByCustomer={emailReadAtByCustomer}
+          emailReadIds={emailReadIds}
+          emailUnreadIds={emailUnreadIds}
           tasks={tasks}
           writable={writable}
-          onOpenCustomer={(id, openChat) => openCustomer(id, openChat)}
+          onOpenCustomer={(id, openChat, tab) => openCustomer(id, openChat, tab)}
           onTogglePin={(id) => void toggleCustomerPin(id)}
           onOpenCardMenu={(customerId, anchor) => setTagMenuTarget({ customerId, anchor })}
         />

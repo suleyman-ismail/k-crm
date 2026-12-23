@@ -10,7 +10,6 @@ import {
   MoreHorizontal,
   Palette,
   Pin,
-  Plus,
   Search,
   UserRound,
   Wrench,
@@ -68,7 +67,6 @@ export function CustomersListView() {
   const toggleCustomerPin = useCrmStore((s) => s.toggleCustomerPin);
   const createCustomerTag = useCrmStore((s) => s.createCustomerTag);
   const deleteCustomerTag = useCrmStore((s) => s.deleteCustomerTag);
-  const setNewCustomerModalOpen = useCrmStore((s) => s.setNewCustomerModalOpen);
 
   const [viewMode, setViewMode] = useState<CustomersViewMode>(readInitialViewMode);
   const [query, setQuery] = useState('');
@@ -336,14 +334,6 @@ export function CustomersListView() {
               </span>
             )}
           </button>
-          <button
-            type="button"
-            onClick={() => setNewCustomerModalOpen(true)}
-            className="kcrm-orange-btn inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs"
-          >
-            <Plus className="h-4 w-4 stroke-[2.5]" />
-            Yeni Müşteri
-          </button>
         </div>
       </div>
 
@@ -450,7 +440,13 @@ export function CustomersListView() {
             Eşleşen müşteri kaydı bulunamadı.
           </p>
           <p className="mt-1 text-xs text-zinc-500">
-            Alttaki <strong>+</strong> butonundan yeni müşteri ekleyebilir veya Ayarlar → Sistem bölümünden Excel listesi yükleyebilirsiniz.
+            {writable ? (
+              <>
+                Alttaki <strong>+</strong> butonundan yeni müşteri ekleyebilir veya Ayarlar → Sistem bölümünden Excel listesi yükleyebilirsiniz.
+              </>
+            ) : (
+              'Farklı bir arama veya filtre deneyebilirsiniz.'
+            )}
           </p>
         </div>
       ) : viewMode === 'board' ? (

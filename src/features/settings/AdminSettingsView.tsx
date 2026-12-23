@@ -1188,40 +1188,42 @@ export function AdminSettingsView({
             )}
           </div>
 
-          <div className="border-t border-zinc-100 pt-2.5 dark:border-zinc-800">
-            <button
-              type="button"
-              onClick={() => setApiUrlOpen((v) => !v)}
-              aria-expanded={apiUrlOpen}
-              className="flex w-full items-center justify-between text-xs font-semibold text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
-            >
-              <span className="inline-flex items-center gap-1.5">
-                <Link2 className="h-3.5 w-3.5" /> Gelişmiş: API Bağlantısı
-              </span>
-              {apiUrlOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-            </button>
-            {apiUrlOpen && (
-              <div className="mt-2 flex gap-2">
-                <input
-                  id="settings-gas-url"
-                  type="url"
-                  value={gasUrl}
-                  onChange={(e) => setGasUrl(e.target.value)}
-                  aria-label="Apps Script Web App URL"
-                  placeholder="https://script.google.com/macros/s/.../exec"
-                  className="flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs dark:border-zinc-700 dark:bg-zinc-950"
-                />
-                <button
-                  type="button"
-                  disabled={testingUrl}
-                  onClick={() => void handleSaveGasUrl()}
-                  className="rounded-xl bg-[#1D1D1D] px-3.5 py-2 text-xs font-bold text-white hover:bg-zinc-800"
-                >
-                  {testingUrl ? '...' : 'Kaydet'}
-                </button>
-              </div>
-            )}
-          </div>
+          {isAdmin && (
+            <div className="border-t border-zinc-100 pt-2.5 dark:border-zinc-800">
+              <button
+                type="button"
+                onClick={() => setApiUrlOpen((v) => !v)}
+                aria-expanded={apiUrlOpen}
+                className="flex w-full items-center justify-between text-xs font-semibold text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <Link2 className="h-3.5 w-3.5" /> Gelişmiş: API Bağlantısı
+                </span>
+                {apiUrlOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+              </button>
+              {apiUrlOpen && (
+                <div className="mt-2 flex gap-2">
+                  <input
+                    id="settings-gas-url"
+                    type="url"
+                    value={gasUrl}
+                    onChange={(e) => setGasUrl(e.target.value)}
+                    aria-label="Apps Script Web App URL"
+                    placeholder="https://script.google.com/macros/s/.../exec"
+                    className="flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs dark:border-zinc-700 dark:bg-zinc-950"
+                  />
+                  <button
+                    type="button"
+                    disabled={testingUrl}
+                    onClick={() => void handleSaveGasUrl()}
+                    className="rounded-xl bg-[#1D1D1D] px-3.5 py-2 text-xs font-bold text-white hover:bg-zinc-800"
+                  >
+                    {testingUrl ? '...' : 'Kaydet'}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </section>
       )}
 

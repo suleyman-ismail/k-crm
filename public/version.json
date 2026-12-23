@@ -1,9 +1,11 @@
 {
-  "version": "1.3.33",
+  "version": "1.3.34",
   "releasedAt": "2026-12-23",
-  "title": "K CRM v1.3.33 — Sadeleştirilmiş Arayüz (Excel İçe Aktarım Ayarlar'da)",
+  "title": "K CRM v1.3.34 — Pano Mail Rozeti, Sade Başlıklar & Yönetici API Koruması",
   "highlights": [
-    "Excel / CSV İçe Aktar düğmesi Pano ve Müşteriler ekranlarından kaldırılarak Ayarlar → Sistem sekmesine taşındı",
-    "Toplu içe aktarma düğmesi yalnızca yazma yetkisi olan kullanıcılara gösterilir"
+    "Ana Pano'daki sabitlenmiş müşteri kartlarında da yeni mail rozeti görünür ve tıklanınca doğrudan E-postalar sekmesini açar",
+    "Pano ve Müşteriler başlık satırındaki tekrar eden \"Yeni Müşteri\" düğmeleri kaldırıldı; üst menü ve mobil + düğmesi korundu",
+    "Ayarlar → Sistem içindeki \"Gelişmiş: API Bağlantısı\" bölümü yalnızca yöneticilere görünür",
+    "Müşteri listesi boş durum açıklaması izleyici rolüne uygun şekilde sadeleştirildi"
   ]
 }

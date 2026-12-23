@@ -12,7 +12,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.3.33';
+export const APP_VERSION = '1.3.34';
 export const GENERAL_CHAT_ID = '__team_general__';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
@@ -266,6 +266,17 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.3.34',
+    releasedAt: '2026-12-23',
+    title: 'K CRM v1.3.34 — Pano Mail Rozeti, Sade Başlıklar & Yönetici API Koruması',
+    highlights: [
+      'Ana Pano\'daki sabitlenmiş müşteri kartlarında da yeni mail rozeti görünür ve tıklanınca doğrudan E-postalar sekmesini açar',
+      'Pano ve Müşteriler başlık satırındaki tekrar eden "Yeni Müşteri" düğmeleri kaldırıldı; üst menü ve mobil + düğmesi korundu',
+      'Ayarlar → Sistem içindeki "Gelişmiş: API Bağlantısı" bölümü yalnızca yöneticilere görünür',
+      'Müşteri listesi boş durum açıklaması izleyici rolüne uygun şekilde sadeleştirildi',
+    ],
+  },
   {
     version: '1.3.33',
     releasedAt: '2026-12-23',
