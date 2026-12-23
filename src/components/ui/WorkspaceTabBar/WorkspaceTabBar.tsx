@@ -49,8 +49,8 @@ export function WorkspaceTabBar() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement>(null);
-  const listRef = useRef<HTMLDivElement>(null);
-  const tabRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const listRef = useRef<HTMLUListElement>(null);
+  const tabRefs = useRef<Record<string, HTMLLIElement | null>>({});
   const menuRef = useRef<HTMLDivElement>(null);
 
   const pendingInboundCount = countPendingInboundEmails(inboundEmails);
@@ -112,7 +112,10 @@ export function WorkspaceTabBar() {
   }, [menuOpen]);
 
   return (
-    <div className="sticky top-0 z-20 hidden h-12 shrink-0 items-center gap-1 border-b border-zinc-200 bg-white/95 px-2 backdrop-blur dark:border-[#2E3038] dark:bg-[#16171A]/95 lg:flex">
+    <nav
+      aria-label="Açık çalışma alanı sekmeleri"
+      className="sticky top-0 z-20 hidden h-12 shrink-0 items-center gap-1 border-b border-zinc-200 bg-white/95 px-2 backdrop-blur dark:border-[#2E3038] dark:bg-[#16171A]/95 lg:flex"
+    >
       {overflowLeft && (
         <button
           type="button"
@@ -134,10 +137,8 @@ export function WorkspaceTabBar() {
         }}
         className="kcrm-no-scrollbar flex h-full min-w-0 flex-1 items-end overflow-x-auto"
       >
-        <div
+        <ul
           ref={listRef}
-          role="tablist"
-          aria-label="Açık çalışma alanı sekmeleri"
           className="flex h-full shrink-0 items-end gap-1 pt-1.5"
         >
           {workspaceTabs.map((tab) => {
@@ -149,12 +150,11 @@ export function WorkspaceTabBar() {
               const badgeCount = tab.section === 'inbox' ? pendingInboundCount : 0;
 
               return (
-                <div
+                <li
                   key={tab.id}
                   ref={(el) => {
                     tabRefs.current[tab.id] = el;
                   }}
-                  role="presentation"
                   onAuxClick={(e) => {
                     if (e.button === 1 && !tab.pinned) {
                       e.preventDefault();
@@ -169,8 +169,7 @@ export function WorkspaceTabBar() {
                 >
                   <button
                     type="button"
-                    role="tab"
-                    aria-selected={isActive}
+                    aria-current={isActive ? 'page' : undefined}
                     onClick={() => activateWorkspaceTab(tab.id)}
                     title={meta.label}
                     className={`flex h-full items-center gap-1.5 whitespace-nowrap px-3 text-xs focus-visible:outline-2 focus-visible:outline-[#F39211] ${
@@ -201,7 +200,7 @@ export function WorkspaceTabBar() {
                       <X className="h-3 w-3" aria-hidden="true" />
                     </button>
                   )}
-                </div>
+                </li>
               );
             }
 
@@ -218,12 +217,11 @@ export function WorkspaceTabBar() {
             ).count;
 
             return (
-              <div
+              <li
                 key={tab.id}
                 ref={(el) => {
                   tabRefs.current[tab.id] = el;
                 }}
-                role="presentation"
                 onAuxClick={(e) => {
                   if (e.button === 1) {
                     e.preventDefault();
@@ -238,8 +236,7 @@ export function WorkspaceTabBar() {
               >
                 <button
                   type="button"
-                  role="tab"
-                  aria-selected={isActive}
+                  aria-current={isActive ? 'page' : undefined}
                   onClick={() => activateWorkspaceTab(tab.id)}
                   title={label}
                   className="flex h-full items-center gap-1.5 whitespace-nowrap rounded-ts-xl ps-3 pe-1.5 text-xs focus-visible:outline-2 focus-visible:outline-[#F39211]"
@@ -278,10 +275,10 @@ export function WorkspaceTabBar() {
                 >
                   <X className="h-3 w-3" aria-hidden="true" />
                 </button>
-              </div>
+              </li>
             );
           })}
-        </div>
+        </ul>
       </div>
 
       {overflowRight && (
@@ -342,6 +339,6 @@ export function WorkspaceTabBar() {
           )}
         </div>
       )}
-    </div>
+    </nav>
   );
 }

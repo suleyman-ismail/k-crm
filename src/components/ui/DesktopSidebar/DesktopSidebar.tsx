@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { GENERAL_CHAT_ID } from '@/domain/constants';
 import { countPendingInboundEmails } from '@/domain/inboundEmail';
-import { getUnreadCustomerChatCount } from '@/domain/permissions';
+import { canWrite, getUnreadCustomerChatCount } from '@/domain/permissions';
 import type { WorkspaceSectionId } from '@/domain/workspaceTabs';
 import { useCrmStore } from '@/store/useCrmStore';
 
@@ -58,6 +58,7 @@ export function DesktopSidebar() {
   const tasks = useCrmStore((s) => s.tasks);
   const inboundEmails = useCrmStore((s) => s.inboundEmails);
 
+  const writable = canWrite(user);
   const unreadNotifs = notifications.filter((n) => !n.read).length;
   const unreadGeneralChat = getUnreadCustomerChatCount(customerMessages, GENERAL_CHAT_ID, user?.id);
   const myOpenTasks = tasks.filter((t) => !t.completed && t.assignedTo === user?.id).length;
@@ -121,23 +122,30 @@ export function DesktopSidebar() {
       </div>
 
       {/* Primary CTA */}
-      <div className={`shrink-0 p-2.5 ${sidebarCollapsed ? 'flex justify-center' : ''}`}>
-        <button
-          type="button"
-          onClick={() => setNewCustomerModalOpen(true)}
-          aria-label="Yeni müşteri ekle"
-          title="Yeni Müşteri"
-          className={`kcrm-orange-btn inline-flex h-10 items-center justify-center gap-1.5 rounded-xl text-sm shadow-xs transition active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F39211] ${
-            sidebarCollapsed ? 'w-10 px-0' : 'w-full px-3'
-          }`}
-        >
-          <Plus className="h-4 w-4 shrink-0 stroke-[2.6]" aria-hidden="true" />
-          {!sidebarCollapsed && <span className="truncate">Yeni Müşteri</span>}
-        </button>
-      </div>
+      {writable && (
+        <div className={`shrink-0 p-2.5 ${sidebarCollapsed ? 'flex justify-center' : ''}`}>
+          <button
+            type="button"
+            onClick={() => setNewCustomerModalOpen(true)}
+            aria-label="Yeni müşteri ekle"
+            title="Yeni Müşteri"
+            className={`kcrm-orange-btn inline-flex h-10 items-center justify-center gap-1.5 rounded-xl text-sm shadow-xs transition active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F39211] ${
+              sidebarCollapsed ? 'w-10 px-0' : 'w-full px-3'
+            }`}
+          >
+            <Plus className="h-4 w-4 shrink-0 stroke-[2.6]" aria-hidden="true" />
+            {!sidebarCollapsed && <span className="truncate">Yeni Müşteri</span>}
+          </button>
+        </div>
+      )}
 
       {/* Main Navigation */}
-      <nav aria-label="Masaüstü ana menü" className="kcrm-no-scrollbar flex-1 space-y-1 overflow-y-auto px-2 pb-2">
+      <nav
+        aria-label="Masaüstü ana menü"
+        className={`kcrm-no-scrollbar flex-1 space-y-1 overflow-y-auto px-2 pb-2 ${
+          writable ? '' : 'pt-2'
+        }`}
+      >
         {PRIMARY_NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const isActive = activeWorkspaceTabId === `section:${item.id}`;

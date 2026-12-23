@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCrmStore } from '@/store/useCrmStore';
-import { InboundEmailInboxModal } from './InboundEmailInboxModal';
+import { InboundEmailInboxModal, InboundEmailInboxPage } from './InboundEmailInboxModal';
 
 const adminUser = {
   id: 'usr_admin',
@@ -400,7 +400,7 @@ describe('InboundEmailInboxModal', () => {
     render(<InboundEmailInboxModal />);
     expect(screen.getByRole('heading', { name: 'Genel Mailler' })).toBeInTheDocument();
     const pendingTab = screen.getByRole('tab', { name: /Onay Bekleyenler/i });
-    expect(pendingTab).toHaveAttribute('aria-controls', 'inbound-panel');
+    expect(pendingTab).toHaveAttribute('aria-controls', 'modal-inbound-panel');
     expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', pendingTab.id);
     expect(screen.getByText(/aynı şirket alan adı/i)).toBeInTheDocument();
 
@@ -449,5 +449,22 @@ describe('InboundEmailInboxModal', () => {
 
     fireEvent.click(screen.getByLabelText('mark@newbuyer.nl mailini okunmadı olarak işaretle'));
     expect(screen.getByLabelText('Okunmadı')).toBeInTheDocument();
+  });
+
+  it('uses distinct mode-prefixed DOM IDs when page and modal shells are mounted simultaneously', () => {
+    render(
+      <>
+        <InboundEmailInboxPage />
+        <InboundEmailInboxModal />
+      </>,
+    );
+
+    expect(document.getElementById('page-inbound-tab-pending')).toBeInTheDocument();
+    expect(document.getElementById('page-inbound-panel')).toBeInTheDocument();
+    expect(document.getElementById('modal-inbound-tab-pending')).toBeInTheDocument();
+    expect(document.getElementById('modal-inbound-panel')).toBeInTheDocument();
+
+    const ids = [...document.querySelectorAll('[id]')].map((el) => el.id);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 });

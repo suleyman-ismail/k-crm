@@ -20,7 +20,7 @@ import { DesktopSidebar } from '@/components/ui/DesktopSidebar/DesktopSidebar';
 import { TeamPhonePromptBanner } from '@/components/ui/TeamPhonePromptBanner/TeamPhonePromptBanner';
 import { WorkspaceTabBar } from '@/components/ui/WorkspaceTabBar/WorkspaceTabBar';
 import { GENERAL_CHAT_ID } from '@/domain/constants';
-import { getUnreadCustomerChatCount } from '@/domain/permissions';
+import { canWrite, getUnreadCustomerChatCount } from '@/domain/permissions';
 import { useMobileKeyboardOpen } from '@/hooks/useMobileKeyboardOpen';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { useCrmStore, type ActiveTab } from '@/store/useCrmStore';
@@ -59,6 +59,7 @@ export function AppShell({ children }: AppShellProps) {
   const customerMessages = useCrmStore((s) => s.customerMessages);
   const notifications = useCrmStore((s) => s.notifications);
 
+  const writable = canWrite(user);
   const unreadNotifs = notifications.filter((n) => !n.read).length;
   const unreadGeneralChat = getUnreadCustomerChatCount(customerMessages, GENERAL_CHAT_ID, user?.id);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
@@ -353,7 +354,11 @@ export function AppShell({ children }: AppShellProps) {
           keyboardOpen ? 'pointer-events-none translate-y-full' : 'translate-y-0'
         }`}
       >
-        <div className="mx-auto grid max-w-lg grid-cols-5 items-center px-2 pt-1.5 pb-1">
+        <div
+          className={`mx-auto grid max-w-lg items-center px-2 pt-1.5 pb-1 ${
+            writable ? 'grid-cols-5' : 'grid-cols-4'
+          }`}
+        >
           {MOBILE_NAV_ITEMS.slice(0, 2).map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -376,16 +381,18 @@ export function AppShell({ children }: AppShellProps) {
           })}
 
           {/* Centered Prominent + Add New Customer Button */}
-          <div className="flex justify-center">
-            <button
-              type="button"
-              onClick={() => setNewCustomerModalOpen(true)}
-              aria-label="Hızlı Yeni Müşteri Ekle"
-              className="kcrm-orange-btn -mt-6 flex h-14 w-14 items-center justify-center rounded-2xl shadow-lg ring-4 ring-white transition active:scale-95 dark:ring-[#16171A]"
-            >
-              <Plus className="h-7 w-7 stroke-[2.75]" />
-            </button>
-          </div>
+          {writable && (
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={() => setNewCustomerModalOpen(true)}
+                aria-label="Hızlı Yeni Müşteri Ekle"
+                className="kcrm-orange-btn -mt-6 flex h-14 w-14 items-center justify-center rounded-2xl shadow-lg ring-4 ring-white transition active:scale-95 dark:ring-[#16171A]"
+              >
+                <Plus className="h-7 w-7 stroke-[2.75]" />
+              </button>
+            </div>
+          )}
 
           {MOBILE_NAV_ITEMS.slice(2).map((item) => {
             const Icon = item.icon;

@@ -51,6 +51,7 @@ import {
   saveInboundReadIds,
 } from '@/domain/customerEmails';
 import { triggerHaptic } from '@/domain/haptics';
+import { canWrite } from '@/domain/permissions';
 import { buildFollowUpDueDate } from '@/domain/stages';
 import {
   clearCachedSnapshot,
@@ -76,6 +77,7 @@ import {
   loadSidebarCollapsed,
   makeSectionTab,
   pruneMissingCustomerTabs,
+  remapCustomerTabId,
   savePersistedWorkspaceState,
   saveSidebarCollapsed,
   updateCustomerTabSubTab,
@@ -557,7 +559,18 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
       switch (entityKind) {
         case 'customer': {
           const srv = serverData as Partial<Customer>;
+          const remappedTabs = remapCustomerTabId(
+            s.workspaceTabs,
+            s.activeWorkspaceTabId,
+            tempId,
+            realId,
+          );
+          if (remappedTabs.changed) {
+            savePersistedWorkspaceState(s.user?.id, remappedTabs.tabs, remappedTabs.activeTabId);
+          }
           return {
+            workspaceTabs: remappedTabs.tabs,
+            activeWorkspaceTabId: remappedTabs.activeTabId,
             customers: s.customers.map((c) =>
               c.id === tempId
                 ? {
@@ -963,7 +976,8 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
         notificationsDrawerOpen: open ? false : s.notificationsDrawerOpen,
         quickSearchOpen: open ? false : s.quickSearchOpen,
       })),
-    setNewCustomerModalOpen: (open) => set({ newCustomerModalOpen: open }),
+    setNewCustomerModalOpen: (open) =>
+      set((s) => ({ newCustomerModalOpen: open ? canWrite(s.user) : false })),
     setNotificationsDrawerOpen: (open) => set({ notificationsDrawerOpen: open }),
     setQuickSearchOpen: (open) => set({ quickSearchOpen: open }),
     setInboundInboxOpen: (open) => {

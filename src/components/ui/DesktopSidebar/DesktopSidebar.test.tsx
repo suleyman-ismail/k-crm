@@ -142,4 +142,20 @@ describe('DesktopSidebar', () => {
     const expandBtn = screen.getByRole('button', { name: 'Sol menüyü genişlet' });
     expect(expandBtn).toHaveAttribute('aria-expanded', 'false');
   });
+
+  it('hides the primary Yeni Müşteri CTA for VIEWER role while keeping navigation links', () => {
+    useCrmStore.setState({
+      user: {
+        ...useCrmStore.getState().user!,
+        role: 'VIEWER',
+        canViewCosts: false,
+      },
+    });
+
+    render(<DesktopSidebar />);
+
+    expect(screen.queryByRole('button', { name: 'Yeni müşteri ekle' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Masaüstü menü: Pano' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Masaüstü menü: Müşteriler' })).toBeInTheDocument();
+  });
 });

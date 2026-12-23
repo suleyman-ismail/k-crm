@@ -9,6 +9,7 @@ import {
   getVisibleStages,
 } from '@/domain/constants';
 import { findDuplicateCustomers } from '@/domain/customerDuplicates';
+import { canWrite } from '@/domain/permissions';
 import { customerInputSchema } from '@/schemas/crmSchemas';
 import { useCrmStore } from '@/store/useCrmStore';
 import type { Customer, CustomerCardColor, CustomerStage, ProductGroup } from '@/types/crm';
@@ -92,6 +93,10 @@ export function NewCustomerModal({ open, onClose, editingCustomer }: NewCustomer
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
+    if (!canWrite(currentUser)) {
+      setError('Bu işlem için yazma yetkiniz bulunmuyor.');
+      return;
+    }
     const parsed = customerInputSchema.safeParse({
       companyName,
       contactName,

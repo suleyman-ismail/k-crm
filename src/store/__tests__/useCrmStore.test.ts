@@ -13,6 +13,7 @@ import {
   readMutationQueue,
 } from '@/data/syncCache';
 import { APP_VERSION, CHANGELOG_RELEASES } from '@/domain/constants';
+import { DASHBOARD_TAB_ID, loadPersistedWorkspaceState, makeSectionTab } from '@/domain/workspaceTabs';
 import { resetAsyncRuntimeState, useCrmStore } from '@/store/useCrmStore';
 import type { Customer, UserProfile, WorkspaceItem } from '@/types/crm';
 
@@ -633,5 +634,104 @@ describe('useCrmStore v1.3.3 safety & sync invariants', () => {
     const updatedCus = useCrmStore.getState().customers.find((c) => c.id === 'cus_1')!;
     expect(updatedCus.cardColor).toBe('sky');
     expect(updatedCus.pinned).toBe(true);
+  });
+
+  it('reconciles desktop workspace tab tempId -> realId and preserves active customer tab across flush + partial hydrate', async () => {
+    const createDef = deferred<unknown>();
+    vi.spyOn(crmApi, 'executeRemoteAction').mockImplementation((action) => {
+      if (action === 'createCustomer') return createDef.promise;
+      return Promise.resolve({ ok: true });
+    });
+
+    const realCustomer: Customer = {
+      ...BASE_CUSTOMER,
+      id: 'cus_real_new_1',
+      companyName: 'Nordic Modular AB',
+      country: 'İsveç',
+      city: 'Stockholm',
+      stage: 'new_lead',
+      assignedTo: USER_A.id,
+      createdBy: USER_A.id,
+    };
+
+    vi.spyOn(crmApi, 'bootstrap').mockResolvedValue({
+      user: USER_A,
+      partial: true,
+      customers: [BASE_CUSTOMER, realCustomer],
+      version: 10,
+      domainVersions: { customers: 10 },
+      roleKey: 'SUPER_ADMIN',
+    });
+
+    useCrmStore.setState({
+      workspaceTabs: [makeSectionTab('dashboard')],
+      activeWorkspaceTabId: DASHBOARD_TAB_ID,
+      activeTab: 'dashboard',
+      selectedCustomerId: null,
+      customerViewMode: 'modal',
+      selectedCustomerTab: 'notes',
+    });
+
+    const tempCustomer = await useCrmStore.getState().createCustomer({
+      companyName: realCustomer.companyName,
+      contactName: realCustomer.contactName,
+      phone: realCustomer.phone,
+      email: realCustomer.email,
+      country: realCustomer.country,
+      city: realCustomer.city,
+      address: realCustomer.address,
+      productGroup: realCustomer.productGroup,
+      stage: realCustomer.stage,
+      rejectionReason: '',
+      includesInstallation: false,
+      assignedTo: USER_A.id,
+    });
+
+    expect(tempCustomer.id).toMatch(/^tmp_cus_/);
+    useCrmStore.getState().openCustomer(tempCustomer.id, false, 'pricing', 'page');
+    expect(useCrmStore.getState().activeWorkspaceTabId).toBe(`customer:${tempCustomer.id}`);
+
+    // Complete queued createCustomer and let flushPendingQueue run trailing partial hydrate
+    createDef.resolve(realCustomer);
+    await flushMicrotasks();
+
+    const stateAfter = useCrmStore.getState();
+    expect(stateAfter.workspaceTabs.map((t) => t.id)).toEqual([
+      DASHBOARD_TAB_ID,
+      `customer:${realCustomer.id}`,
+    ]);
+    const realTab = stateAfter.workspaceTabs.find((t) => t.id === `customer:${realCustomer.id}`);
+    expect(realTab?.kind === 'customer' ? realTab.customerTab : null).toBe('pricing');
+    expect(stateAfter.activeWorkspaceTabId).toBe(`customer:${realCustomer.id}`);
+    expect(stateAfter.selectedCustomerId).toBe(realCustomer.id);
+    expect(stateAfter.customerViewMode).toBe('page');
+    expect(stateAfter.selectedCustomerTab).toBe('pricing');
+
+    const persisted = loadPersistedWorkspaceState(USER_A.id);
+    expect(persisted.activeTabId).toBe(`customer:${realCustomer.id}`);
+    expect(persisted.tabs.map((t) => t.id)).toEqual([
+      DASHBOARD_TAB_ID,
+      `customer:${realCustomer.id}`,
+    ]);
+  });
+
+  it('prevents VIEWER role from opening newCustomerModalOpen via store action', () => {
+    useCrmStore.setState({
+      user: {
+        ...USER_B,
+        role: 'VIEWER',
+        canViewCosts: false,
+      },
+      newCustomerModalOpen: false,
+    });
+
+    useCrmStore.getState().setNewCustomerModalOpen(true);
+    expect(useCrmStore.getState().newCustomerModalOpen).toBe(false);
+
+    useCrmStore.setState({ user: USER_A });
+    useCrmStore.getState().setNewCustomerModalOpen(true);
+    expect(useCrmStore.getState().newCustomerModalOpen).toBe(true);
+    useCrmStore.getState().setNewCustomerModalOpen(false);
+    expect(useCrmStore.getState().newCustomerModalOpen).toBe(false);
   });
 });

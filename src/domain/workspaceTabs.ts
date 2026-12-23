@@ -198,6 +198,41 @@ export function updateCustomerTabSubTab(
   );
 }
 
+export function remapCustomerTabId(
+  tabs: WorkspaceTab[],
+  activeTabId: string,
+  fromCustomerId: string,
+  toCustomerId: string,
+): WorkspaceTabsState & { changed: boolean } {
+  if (!fromCustomerId || !toCustomerId || fromCustomerId === toCustomerId) {
+    return { tabs, activeTabId, changed: false };
+  }
+  const fromTabId = `customer:${fromCustomerId}`;
+  const toTabId = `customer:${toCustomerId}`;
+  let found = false;
+  const mapped = tabs.map((t): WorkspaceTab => {
+    if (t.kind === 'customer' && t.customerId === fromCustomerId) {
+      found = true;
+      return makeCustomerTab(toCustomerId, t.customerTab);
+    }
+    return t;
+  });
+  const activeChanged = activeTabId === fromTabId;
+  if (!found && !activeChanged) {
+    return { tabs, activeTabId, changed: false };
+  }
+  const deduped = ensureDashboardPinnedFirst(mapped);
+  const nextActiveTabId = activeChanged ? toTabId : activeTabId;
+  const resolvedActive = deduped.some((t) => t.id === nextActiveTabId)
+    ? nextActiveTabId
+    : DASHBOARD_TAB_ID;
+  return {
+    tabs: deduped,
+    activeTabId: resolvedActive,
+    changed: true,
+  };
+}
+
 export function closeWorkspaceTabInList(
   tabs: WorkspaceTab[],
   activeTabId: string,

@@ -92,18 +92,26 @@ describe('WorkspaceTabBar', () => {
   it('renders pinned dashboard without close button, customer tabs with unread badges, and switches/closes tabs', () => {
     render(<WorkspaceTabBar />);
 
-    expect(screen.getByRole('tab', { name: 'Pano' })).toBeInTheDocument();
+    const nav = screen.getByRole('navigation', { name: 'Açık çalışma alanı sekmeleri' });
+    expect(nav.querySelector('[role="tablist"]')).toBeNull();
+    expect(nav.querySelector('[role="tab"]')).toBeNull();
+
+    expect(screen.getByRole('button', { name: 'Pano' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Pano sekmesini kapat' })).not.toBeInTheDocument();
 
-    const alpineTab = screen.getByRole('tab', { name: /Alpine Steel/ });
-    expect(alpineTab).toHaveTextContent('1');
-    fireEvent.click(alpineTab);
+    const balkanBtn = screen.getByRole('button', { name: 'Balkan Modular' });
+    expect(balkanBtn).toHaveAttribute('aria-current', 'page');
+
+    const alpineBtn = screen.getByRole('button', { name: /Alpine Steel.*okunmamış e-posta/ });
+    expect(alpineBtn).not.toHaveAttribute('aria-current');
+    expect(alpineBtn).toHaveTextContent('1');
+    fireEvent.click(alpineBtn);
     expect(useCrmStore.getState().activeWorkspaceTabId).toBe('customer:cus_1');
     expect(useCrmStore.getState().selectedCustomerTab).toBe('emails');
 
     // Middle-click closes non-pinned tab
-    const customersTab = screen.getByRole('tab', { name: 'Müşteriler' });
-    fireEvent(customersTab, new MouseEvent('auxclick', { bubbles: true, button: 1 }));
+    const customersBtn = screen.getByRole('button', { name: 'Müşteriler' });
+    fireEvent(customersBtn, new MouseEvent('auxclick', { bubbles: true, button: 1 }));
     expect(
       useCrmStore.getState().workspaceTabs.some((t) => t.id === 'section:customers'),
     ).toBe(false);

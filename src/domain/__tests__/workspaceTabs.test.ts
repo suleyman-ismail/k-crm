@@ -9,6 +9,7 @@ import {
   loadSidebarCollapsed,
   MAX_OPEN_WORKSPACE_TABS,
   pruneMissingCustomerTabs,
+  remapCustomerTabId,
   savePersistedWorkspaceState,
   saveSidebarCollapsed,
   updateCustomerTabSubTab,
@@ -128,5 +129,53 @@ describe('workspaceTabs domain helpers', () => {
     expect(loadSidebarCollapsed()).toBe(true);
     saveSidebarCollapsed(false);
     expect(loadSidebarCollapsed()).toBe(false);
+  });
+
+  it('remaps customer workspace tab IDs across active, inactive, duplicate, and no-op cases', () => {
+    let tabs = createDefaultWorkspaceState().tabs;
+    tabs = upsertCustomerWorkspaceTab(tabs, 'tmp_cus_1', 'pricing').tabs;
+    tabs = upsertCustomerWorkspaceTab(tabs, 'cus_other', 'emails').tabs;
+
+    // Active tab remapping preserves sub-tab and position while updating activeTabId
+    const remappedActive = remapCustomerTabId(tabs, 'customer:tmp_cus_1', 'tmp_cus_1', 'cus_real_1');
+    expect(remappedActive.changed).toBe(true);
+    expect(remappedActive.tabs.map((t) => t.id)).toEqual([
+      DASHBOARD_TAB_ID,
+      'customer:cus_real_1',
+      'customer:cus_other',
+    ]);
+    const realTab = remappedActive.tabs.find((t) => t.id === 'customer:cus_real_1');
+    expect(realTab?.kind === 'customer' ? realTab.customerTab : null).toBe('pricing');
+    expect(remappedActive.activeTabId).toBe('customer:cus_real_1');
+
+    // Inactive background tab remapping keeps activeTabId untouched
+    const remappedInactive = remapCustomerTabId(
+      remappedActive.tabs,
+      'customer:cus_other',
+      'cus_real_1',
+      'cus_real_2',
+    );
+    expect(remappedInactive.changed).toBe(true);
+    expect(remappedInactive.activeTabId).toBe('customer:cus_other');
+    expect(remappedInactive.tabs.some((t) => t.id === 'customer:cus_real_2')).toBe(true);
+
+    // Duplicate target customer ID deduplicates cleanly
+    const deduped = remapCustomerTabId(
+      remappedInactive.tabs,
+      'customer:cus_real_2',
+      'cus_real_2',
+      'cus_other',
+    );
+    expect(deduped.changed).toBe(true);
+    expect(deduped.tabs.map((t) => t.id)).toEqual([DASHBOARD_TAB_ID, 'customer:cus_other']);
+    expect(deduped.activeTabId).toBe('customer:cus_other');
+
+    // No-op when absent or equal
+    expect(remapCustomerTabId(deduped.tabs, DASHBOARD_TAB_ID, 'missing_id', 'new_id').changed).toBe(
+      false,
+    );
+    expect(remapCustomerTabId(deduped.tabs, DASHBOARD_TAB_ID, 'cus_other', 'cus_other').changed).toBe(
+      false,
+    );
   });
 });

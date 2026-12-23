@@ -74,6 +74,8 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
   const pushToast = useCrmStore((s) => s.pushToast);
 
   const writable = canWrite(user);
+  const tabId = (s: InboxSection) => `${mode}-inbound-tab-${s}`;
+  const panelId = `${mode}-inbound-panel`;
 
   const [section, setSection] = useState<InboxSection>('pending');
   const [expandedBodyId, setExpandedBodyId] = useState<string | null>(null);
@@ -355,10 +357,10 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
           <div role="tablist" aria-label="Genel mailler sekmeleri" className="flex flex-wrap items-center gap-1">
             <button
               type="button"
-              id="inbound-tab-pending"
+              id={tabId('pending')}
               role="tab"
               aria-selected={section === 'pending'}
-              aria-controls="inbound-panel"
+              aria-controls={panelId}
               onClick={() => setSection('pending')}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
                 section === 'pending'
@@ -383,10 +385,10 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
 
             <button
               type="button"
-              id="inbound-tab-supplier"
+              id={tabId('supplier')}
               role="tab"
               aria-selected={section === 'supplier'}
-              aria-controls="inbound-panel"
+              aria-controls={panelId}
               onClick={() => setSection('supplier')}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
                 section === 'supplier'
@@ -405,10 +407,10 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
 
             <button
               type="button"
-              id="inbound-tab-spam"
+              id={tabId('spam')}
               role="tab"
               aria-selected={section === 'spam'}
-              aria-controls="inbound-panel"
+              aria-controls={panelId}
               onClick={() => setSection('spam')}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
                 section === 'spam'
@@ -427,10 +429,10 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
 
             <button
               type="button"
-              id="inbound-tab-history"
+              id={tabId('history')}
               role="tab"
               aria-selected={section === 'history'}
-              aria-controls="inbound-panel"
+              aria-controls={panelId}
               onClick={() => setSection('history')}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
                 section === 'history'
@@ -475,9 +477,9 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
         {/* Pending, Supplier & Spam Candidates Section */}
         {(section === 'pending' || section === 'supplier' || section === 'spam') && (
           <div
-            id="inbound-panel"
+            id={panelId}
             role="tabpanel"
-            aria-labelledby={`inbound-tab-${section}`}
+            aria-labelledby={tabId(section)}
             className="space-y-3"
           >
             {(section === 'spam'
@@ -981,9 +983,9 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
         {/* Matched & Archived History Section */}
         {section === 'history' && (
           <div
-            id="inbound-panel"
+            id={panelId}
             role="tabpanel"
-            aria-labelledby="inbound-tab-history"
+            aria-labelledby={tabId('history')}
             className="space-y-2.5"
           >
             {historyItems.length === 0 ? (
