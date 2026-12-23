@@ -481,11 +481,11 @@ export function AdminSettingsView({
               onClick={() => setSettingsTab(tab.id)}
               className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-bold transition sm:flex-none sm:px-3.5 ${
                 active
-                  ? 'bg-[#1D1D1D] text-white shadow-xs dark:bg-[#F39211] dark:text-[#1D1D1D]'
+                  ? 'bg-[#1D1D1D] text-white shadow-xs dark:bg-zinc-100 dark:text-zinc-950'
                   : 'text-zinc-700 hover:bg-zinc-200/70 dark:text-zinc-300 dark:hover:bg-zinc-800'
               }`}
             >
-              <Icon className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-[#F39211] dark:text-[#1D1D1D]' : ''}`} />
+              <Icon className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate">{tab.label}</span>
               {'dot' in tab && (
                 <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${tab.dot}`} />

@@ -363,13 +363,21 @@ export function InboundEmailInboxModal() {
               onClick={() => setSection('pending')}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
                 section === 'pending'
-                  ? 'bg-[#1D1D1D] text-white dark:bg-[#F39211] dark:text-[#1D1D1D]'
+                  ? 'bg-[#1D1D1D] text-white dark:bg-zinc-100 dark:text-zinc-950'
                   : 'text-zinc-700 hover:bg-zinc-200/70 dark:text-zinc-300 dark:hover:bg-zinc-800'
               }`}
             >
               <Inbox className="h-3.5 w-3.5" />
               <span>Onay Bekleyenler</span>
-              <span className="rounded-full bg-[#F39211] px-1.5 py-0.2 text-[10px] font-extrabold text-[#1D1D1D] dark:bg-black/20 dark:text-[#1D1D1D]">
+              <span
+                className={`rounded-full px-1.5 py-0.2 text-[10px] font-extrabold ${
+                  pendingItems.length > 0
+                    ? 'bg-sky-600 text-white'
+                    : section === 'pending'
+                      ? 'bg-white/20 text-white dark:bg-zinc-900/15 dark:text-zinc-900'
+                      : 'bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
+                }`}
+              >
                 {pendingItems.length}
               </span>
             </button>
@@ -383,7 +391,7 @@ export function InboundEmailInboxModal() {
               onClick={() => setSection('supplier')}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
                 section === 'supplier'
-                  ? 'bg-[#1D1D1D] text-white dark:bg-[#F39211] dark:text-[#1D1D1D]'
+                  ? 'bg-[#1D1D1D] text-white dark:bg-zinc-100 dark:text-zinc-950'
                   : 'text-zinc-700 hover:bg-zinc-200/70 dark:text-zinc-300 dark:hover:bg-zinc-800'
               }`}
             >
@@ -405,7 +413,7 @@ export function InboundEmailInboxModal() {
               onClick={() => setSection('spam')}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
                 section === 'spam'
-                  ? 'bg-[#1D1D1D] text-white dark:bg-[#F39211] dark:text-[#1D1D1D]'
+                  ? 'bg-[#1D1D1D] text-white dark:bg-zinc-100 dark:text-zinc-950'
                   : 'text-zinc-700 hover:bg-zinc-200/70 dark:text-zinc-300 dark:hover:bg-zinc-800'
               }`}
             >
@@ -427,7 +435,7 @@ export function InboundEmailInboxModal() {
               onClick={() => setSection('history')}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
                 section === 'history'
-                  ? 'bg-[#1D1D1D] text-white dark:bg-[#F39211] dark:text-[#1D1D1D]'
+                  ? 'bg-[#1D1D1D] text-white dark:bg-zinc-100 dark:text-zinc-950'
                   : 'text-zinc-700 hover:bg-zinc-200/70 dark:text-zinc-300 dark:hover:bg-zinc-800'
               }`}
             >

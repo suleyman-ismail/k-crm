@@ -5,7 +5,7 @@
 :root {
   --brand-orange: #F39211;
   --brand-orange-hover: #D97F0A;
-  --brand-orange-text: #B46300;
+  --brand-orange-text: #9A5200;
   --brand-charcoal: #1D1D1D;
   --brand-surface: #FFFFFF;
   --brand-canvas: #F5F6F8;
@@ -15,7 +15,7 @@
 .dark {
   --brand-surface: #16171A;
   --brand-canvas: #0D0E10;
-  --brand-border: #27272A;
+  --brand-border: #2E3038;
   --brand-orange-text: #F5A336;
 }
 

@@ -179,7 +179,7 @@ export function JournalView() {
               onClick={() => setViewMode('records')}
               className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold ${
                 viewMode === 'records'
-                  ? 'bg-[#1D1D1D] text-[#F39211]'
+                  ? 'bg-[#1D1D1D] text-white dark:bg-zinc-100 dark:text-zinc-950'
                   : 'text-zinc-600 dark:text-zinc-400'
               }`}
             >
@@ -190,7 +190,7 @@ export function JournalView() {
               onClick={() => setViewMode('timeline')}
               className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold ${
                 viewMode === 'timeline'
-                  ? 'bg-[#1D1D1D] text-[#F39211]'
+                  ? 'bg-[#1D1D1D] text-white dark:bg-zinc-100 dark:text-zinc-950'
                   : 'text-zinc-600 dark:text-zinc-400'
               }`}
             >
@@ -366,7 +366,7 @@ export function JournalView() {
                     <span className="absolute -start-[33px] top-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#F39211] ring-4 ring-white dark:ring-zinc-900" />
                     <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-800 dark:bg-zinc-950">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs font-extrabold text-[#B46300] dark:text-[#F39211]">
+                        <span className="kcrm-orange-text text-xs font-extrabold">
                           {item.date}
                         </span>
                         {item.isMilestone && (

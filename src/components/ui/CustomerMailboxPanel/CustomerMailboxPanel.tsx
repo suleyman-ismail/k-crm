@@ -292,7 +292,7 @@ export function CustomerMailboxPanel({
               onClick={() => setFilter('all')}
               className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
                 filter === 'all'
-                  ? 'bg-[#1D1D1D] text-white dark:bg-[#F39211] dark:text-[#1D1D1D]'
+                  ? 'bg-[#1D1D1D] text-white dark:bg-zinc-100 dark:text-zinc-950'
                   : 'text-zinc-700 hover:bg-zinc-200/70 dark:text-zinc-300 dark:hover:bg-zinc-800'
               }`}
             >
@@ -317,7 +317,7 @@ export function CustomerMailboxPanel({
               onClick={() => setFilter('outbound')}
               className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
                 filter === 'outbound'
-                  ? 'bg-[#F39211] text-[#1D1D1D]'
+                  ? 'bg-slate-700 text-white dark:bg-slate-200 dark:text-slate-950'
                   : 'text-zinc-700 hover:bg-zinc-200/70 dark:text-zinc-300 dark:hover:bg-zinc-800'
               }`}
             >
@@ -415,7 +415,7 @@ export function CustomerMailboxPanel({
                 className={`border-s-4 transition ${
                   isInbound
                     ? 'border-s-sky-500 dark:border-s-sky-400'
-                    : 'border-s-[#F39211] dark:border-s-[#F39211]'
+                    : 'border-s-slate-400 dark:border-s-slate-500'
                 } ${
                   isUnread
                     ? 'bg-sky-50/60 dark:bg-sky-950/20'
@@ -433,7 +433,7 @@ export function CustomerMailboxPanel({
                   className="flex w-full items-center gap-1.5 px-3 py-2.5 text-start transition hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-[#F39211] sm:gap-2.5 sm:px-4 dark:hover:bg-zinc-800/60"
                 >
                   <span
-                    className="inline-flex shrink-0 items-center rounded-md bg-[#1D1D1D] px-1.5 py-0.5 text-[11px] font-extrabold text-[#F39211] dark:bg-zinc-800"
+                    className="inline-flex shrink-0 items-center rounded-md bg-zinc-100 px-1.5 py-0.5 text-[11px] font-extrabold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
                   >
                     #{email.sequenceNumber}
                   </span>
@@ -443,7 +443,7 @@ export function CustomerMailboxPanel({
                     className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md ${
                       isInbound
                         ? 'bg-sky-100 text-sky-800 dark:bg-sky-950/80 dark:text-sky-200'
-                        : 'bg-amber-100 text-amber-900 dark:bg-amber-950/80 dark:text-amber-200'
+                        : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200'
                     }`}
                   >
                     {isInbound ? (
@@ -530,12 +530,12 @@ export function CustomerMailboxPanel({
 
                   <time
                     dateTime={email.occurredAt}
-                    className="shrink-0 whitespace-nowrap text-[10px] font-medium text-zinc-500 sm:text-[11px] dark:text-zinc-400"
+                    className="shrink-0 whitespace-nowrap text-[10px] font-medium text-zinc-500 sm:text-[11px] dark:text-zinc-300"
                   >
                     {formatEmailDateTime(email.occurredAt)}
                   </time>
 
-                  <span className="shrink-0 text-zinc-400 dark:text-zinc-500">
+                  <span className="shrink-0 text-zinc-400 dark:text-zinc-400">
                     {isOpen ? (
                       <ChevronUp className="h-4 w-4" aria-hidden="true" />
                     ) : (
@@ -558,7 +558,7 @@ export function CustomerMailboxPanel({
                             <span>Müşteriden Gelen</span>
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2 py-0.5 text-[11px] font-extrabold text-amber-950 dark:bg-amber-950/80 dark:text-amber-200">
+                          <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2 py-0.5 text-[11px] font-extrabold text-slate-800 dark:bg-slate-800 dark:text-slate-200">
                             <ArrowUpRight className="h-3 w-3" />
                             <span>
                               Bizden Gönderilen
@@ -575,7 +575,7 @@ export function CustomerMailboxPanel({
                         </time>
 
                         {sentByName && !isInbound && (
-                          <span className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+                          <span className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-300">
                             · {sentByName}
                           </span>
                         )}
@@ -641,9 +641,9 @@ export function CustomerMailboxPanel({
                             type="button"
                             onClick={() => onReply(email)}
                             aria-label={`#${email.sequenceNumber} numaralı e-postayı yanıtla`}
-                            className="inline-flex items-center gap-1 rounded-xl border border-zinc-300 bg-white px-2.5 py-1 text-xs font-bold text-zinc-800 transition hover:border-[#F39211] hover:bg-orange-50/60 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                            className="inline-flex items-center gap-1 rounded-xl border border-zinc-300 bg-white px-2.5 py-1 text-xs font-bold text-zinc-800 transition hover:border-zinc-400 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:border-zinc-600 dark:hover:bg-zinc-700"
                           >
-                            <Reply className="h-3.5 w-3.5 text-[#F39211]" />
+                            <Reply className="h-3.5 w-3.5 text-zinc-600 dark:text-zinc-300" />
                             <span>Yanıtla</span>
                           </button>
                         )}
@@ -654,9 +654,9 @@ export function CustomerMailboxPanel({
                       <h3 className="break-words text-sm font-extrabold text-zinc-900 dark:text-white">
                         {email.subject || '(Konusuz E-posta)'}
                       </h3>
-                      <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-[11px] text-zinc-600 dark:text-zinc-400">
+                      <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-[11px] text-zinc-600 dark:text-zinc-300">
                         <span className="min-w-0 break-all">
-                          <strong className="font-semibold text-zinc-700 dark:text-zinc-300">
+                          <strong className="font-semibold text-zinc-800 dark:text-zinc-100">
                             Kimden:
                           </strong>{' '}
                           {email.fromName && email.fromEmail
@@ -665,7 +665,7 @@ export function CustomerMailboxPanel({
                         </span>
                         {email.toEmail && (
                           <span className="min-w-0 break-all">
-                            <strong className="font-semibold text-zinc-700 dark:text-zinc-300">
+                            <strong className="font-semibold text-zinc-800 dark:text-zinc-100">
                               Kime:
                             </strong>{' '}
                             {email.toEmail}
@@ -673,7 +673,7 @@ export function CustomerMailboxPanel({
                         )}
                         {email.ccEmail && (
                           <span className="min-w-0 break-all">
-                            <strong className="font-semibold text-zinc-700 dark:text-zinc-300">
+                            <strong className="font-semibold text-zinc-800 dark:text-zinc-100">
                               CC:
                             </strong>{' '}
                             {email.ccEmail}

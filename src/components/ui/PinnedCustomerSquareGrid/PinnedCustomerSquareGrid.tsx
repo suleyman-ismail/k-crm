@@ -177,10 +177,10 @@ export function PinnedCustomerSquareGrid({
           const cardToneClass = hasCustomColor
             ? colorMeta.surfaceClass
             : lost
-              ? 'border-rose-200 bg-rose-50/60 hover:bg-rose-50 dark:border-rose-900/70 dark:bg-rose-950/25 dark:hover:bg-rose-950/40'
+              ? 'border-rose-200/90 bg-white hover:border-rose-300 dark:border-rose-900/70 dark:bg-[#16171A] dark:hover:border-rose-800'
               : completed
-                ? 'border-emerald-200 bg-emerald-50/55 hover:bg-emerald-50 dark:border-emerald-900/70 dark:bg-emerald-950/20 dark:hover:bg-emerald-950/35'
-                : 'border-amber-200/95 bg-white hover:border-[#F39211] hover:bg-amber-50/40 dark:border-zinc-700/90 dark:bg-[#16171A] dark:hover:border-[#F39211]';
+                ? 'border-emerald-200/80 bg-white hover:border-emerald-300 dark:border-emerald-900/60 dark:bg-[#16171A] dark:hover:border-emerald-800'
+                : 'border-zinc-200/95 bg-white hover:border-zinc-300 dark:border-[#2E3038] dark:bg-[#16171A] dark:hover:border-zinc-600';
 
           return (
             <article
@@ -191,8 +191,15 @@ export function PinnedCustomerSquareGrid({
               onTouchMove={handleTouchMove}
               onTouchEnd={cancelLongPress}
               onTouchCancel={cancelLongPress}
-              style={{ borderInlineStartColor: stageDef.dotColor, WebkitTouchCallout: 'none' }}
-              className={`group flex min-h-[192px] select-none flex-col justify-between rounded-2xl border border-s-4 p-2.5 shadow-xs transition sm:min-h-[214px] ${cardToneClass}`}
+              style={{
+                borderInlineStartColor: hasCustomColor
+                  ? colorMeta.stripeColor
+                  : lost
+                    ? '#E11D48'
+                    : undefined,
+                WebkitTouchCallout: 'none',
+              }}
+              className={`group flex min-h-[192px] select-none flex-col justify-between rounded-2xl border border-s-4 border-s-zinc-300 p-2.5 shadow-xs transition dark:border-s-zinc-700 sm:min-h-[214px] ${cardToneClass}`}
             >
               {/* Top Row: Stage Badge + Unpin Quick Control */}
               <div
@@ -244,9 +251,18 @@ export function PinnedCustomerSquareGrid({
                 className="my-2 flex min-w-0 flex-1 flex-col justify-start gap-1 text-start focus-visible:outline-2 focus-visible:outline-[#F39211]"
               >
                 <div className="flex items-start justify-between gap-1">
-                  <h3 className="line-clamp-2 break-words text-xs font-extrabold leading-snug text-zinc-950 group-hover:text-[#B45309] dark:text-white dark:group-hover:text-[#F39211] sm:text-[13px]">
-                    {c.companyName}
-                  </h3>
+                  <div className="flex min-w-0 items-start gap-1.5">
+                    {hasCustomColor && (
+                      <span
+                        aria-hidden="true"
+                        style={{ backgroundColor: colorMeta.stripeColor }}
+                        className="mt-1 h-2 w-2 shrink-0 rounded-full"
+                      />
+                    )}
+                    <h3 className="line-clamp-2 break-words text-xs font-extrabold leading-snug text-zinc-950 group-hover:text-[#9A5200] dark:text-white dark:group-hover:text-[#F39211] sm:text-[13px]">
+                      {c.companyName}
+                    </h3>
+                  </div>
                   {c.includesInstallation && (
                     <span
                       title="Montaj Dahil"
@@ -296,7 +312,7 @@ export function PinnedCustomerSquareGrid({
                       rel="noopener noreferrer"
                       aria-label={`${c.companyName} ile WhatsApp üzerinden yazış`}
                       title="WhatsApp"
-                      className="inline-flex h-6.5 w-6.5 items-center justify-center rounded-lg bg-emerald-600 text-white transition hover:bg-emerald-700"
+                      className="inline-flex h-6.5 w-6.5 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50/70 text-emerald-700 transition hover:border-emerald-600 hover:bg-emerald-600 hover:text-white dark:border-emerald-800/80 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-600 dark:hover:text-white"
                     >
                       <MessageCircle className="h-3.5 w-3.5" />
                     </a>

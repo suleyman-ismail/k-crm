@@ -73,7 +73,7 @@ export function StagePipelineBar({
       {/* Single Compact Row: Current Stage Dropdown + Progress Dots + Actions */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-300">
             Müşteri Süreci
           </span>
 
@@ -89,14 +89,14 @@ export function StagePipelineBar({
                 className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-[#F39211] ${
                   lost
                     ? 'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-200'
-                    : 'border-[#F39211]/70 bg-[#1D1D1D] text-[#F39211] hover:bg-zinc-800 dark:bg-[#F39211] dark:text-[#1D1D1D] dark:hover:bg-[#e5850c]'
+                    : 'border-zinc-300 bg-[#1D1D1D] text-white hover:bg-zinc-800 dark:border-zinc-600 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white'
                 }`}
               >
                 <span
                   aria-hidden="true"
                   className="h-2 w-2 shrink-0 rounded-full"
                   style={{
-                    backgroundColor: lost ? '#e11d48' : 'currentColor',
+                    backgroundColor: lost ? '#e11d48' : currentDef.dotColor,
                   }}
                 />
                 <span>{currentDef.label}</span>
@@ -129,7 +129,7 @@ export function StagePipelineBar({
                         }}
                         className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold transition ${
                           isCurrent
-                            ? 'bg-[#1D1D1D] text-[#F39211] dark:bg-[#F39211] dark:text-[#1D1D1D]'
+                            ? 'bg-[#1D1D1D] text-white dark:bg-zinc-100 dark:text-zinc-950'
                             : isPast
                               ? 'text-emerald-800 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-950/50'
                               : 'text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800'
@@ -138,7 +138,7 @@ export function StagePipelineBar({
                         <span
                           className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-extrabold ${
                             isCurrent
-                              ? 'bg-[#F39211] text-[#1D1D1D] dark:bg-[#1D1D1D] dark:text-[#F39211]'
+                              ? 'bg-white/20 text-white dark:bg-zinc-900/15 dark:text-zinc-900'
                               : isPast
                                 ? 'bg-emerald-600 text-white'
                                 : 'bg-zinc-200 text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200'
@@ -191,7 +191,7 @@ export function StagePipelineBar({
                             ? 'w-5 bg-[#F39211] shadow-xs'
                             : isPast
                               ? 'w-2.5 bg-emerald-500 group-hover:scale-110 dark:bg-emerald-400'
-                              : 'w-2.5 bg-zinc-300 group-hover:scale-110 group-hover:bg-zinc-400 dark:bg-zinc-600 dark:group-hover:bg-zinc-500'
+                              : 'w-2.5 bg-zinc-300 group-hover:scale-110 group-hover:bg-zinc-400 dark:bg-zinc-500 dark:group-hover:bg-zinc-400'
                         }`}
                       />
                     </button>
@@ -202,7 +202,7 @@ export function StagePipelineBar({
           </nav>
 
           {!lost && currentIndex >= 0 && (
-            <span className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+            <span className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-300">
               {currentIndex + 1} / {activeStages.length}
             </span>
           )}
@@ -216,7 +216,7 @@ export function StagePipelineBar({
             className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition disabled:opacity-50 ${
               customer.includesInstallation
                 ? 'border-indigo-500 bg-indigo-50 text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200'
-                : 'border-zinc-200 text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800'
+                : 'border-zinc-200 text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800'
             }`}
           >
             <Wrench className="h-3.5 w-3.5" />

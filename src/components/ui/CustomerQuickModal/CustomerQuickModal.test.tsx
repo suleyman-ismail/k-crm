@@ -90,7 +90,9 @@ describe('CustomerQuickModal', () => {
     expect(screen.queryByText('Müşteri Listesine Dön')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Başa Tuttur' })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Müşteriyi tam sayfa aç' }));
+    const expandBtn = screen.getByRole('button', { name: 'Müşteriyi tam sayfa aç' });
+    expect(expandBtn.className).not.toContain('kcrm-orange-btn');
+    fireEvent.click(expandBtn);
     expect(onExpandToPage).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole('button', { name: 'Müşteri önizlemesini kapat' }));
@@ -184,5 +186,11 @@ describe('CustomerQuickModal', () => {
     expect(callLink.getAttribute('href')).toBe(
       `tel:${SAMPLE_CUSTOMER.phone.replace(/[^\d+*#]/g, '')}`,
     );
+
+    const chatBtn = screen.getByRole('button', { name: /Sohbet \(0 okunmamış\)/i });
+    expect(toolbar.contains(chatBtn)).toBe(true);
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    fireEvent.click(chatBtn);
+    expect(screen.getAllByRole('dialog')).toHaveLength(2);
   });
 });

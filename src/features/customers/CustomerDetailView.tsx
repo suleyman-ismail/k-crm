@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   Calculator,
   ChevronDown,
+  ChevronRight,
   Clock,
   CheckSquare,
   Container,
@@ -89,11 +90,36 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
   const [deleting, setDeleting] = useState(false);
   const [showFollowUpPrompt, setShowFollowUpPrompt] = useState(false);
   const [moreTabsOpen, setMoreTabsOpen] = useState(false);
+  const [tabsOverflowRight, setTabsOverflowRight] = useState(false);
   const moreTabsRef = useRef<HTMLDivElement>(null);
+  const tabsScrollRef = useRef<HTMLDivElement>(null);
+  const tabButtonRefs = useRef<Partial<Record<CustomerDetailTab, HTMLButtonElement | null>>>({});
 
   useEffect(() => {
     setTab(selectedCustomerTab);
   }, [selectedCustomerTab, customer.id]);
+
+  useEffect(() => {
+    const activeBtn = tabButtonRefs.current[tab];
+    if (activeBtn && typeof activeBtn.scrollIntoView === 'function') {
+      activeBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+    }
+  }, [tab]);
+
+  useEffect(() => {
+    const el = tabsScrollRef.current;
+    if (!el) return;
+    const checkOverflow = () => {
+      setTabsOverflowRight(el.scrollWidth - el.clientWidth - el.scrollLeft > 4);
+    };
+    checkOverflow();
+    el.addEventListener('scroll', checkOverflow, { passive: true });
+    window.addEventListener('resize', checkOverflow);
+    return () => {
+      el.removeEventListener('scroll', checkOverflow);
+      window.removeEventListener('resize', checkOverflow);
+    };
+  }, [customer.id, mode, tab]);
 
   useEffect(() => {
     if (!moreTabsOpen) return;
@@ -226,6 +252,7 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
 
   const isModal = mode === 'modal';
   const cardColorMeta = getCustomerCardColorMeta(customer.cardColor);
+  const hasCustomCardColor = Boolean(customer.cardColor && customer.cardColor !== 'default');
 
   const renderHeaderUtilityActions = () => (
     <div className="flex flex-wrap items-center gap-1.5">
@@ -297,7 +324,10 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
 
       {/* Compact Customer Profile Card */}
       <div
-        className={`space-y-3 rounded-2xl border p-3.5 shadow-xs transition sm:p-4 ${cardColorMeta.heroClass}`}
+        style={hasCustomCardColor ? { borderInlineStartColor: cardColorMeta.stripeColor } : undefined}
+        className={`space-y-3 rounded-2xl border p-3.5 shadow-xs transition sm:p-4 ${
+          hasCustomCardColor ? 'border-s-4' : ''
+        } ${cardColorMeta.heroClass}`}
       >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 space-y-1">
@@ -423,58 +453,84 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
 
       {/* Workspace Navigation Tabs (5 primary tabs + Diğer dropdown for secondary tools) */}
       <div className="flex items-center gap-1.5 pb-1">
-        <div
-          onWheel={(e) => {
-            const el = e.currentTarget;
-            if (el.scrollWidth > el.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
-              el.scrollLeft += e.deltaY;
-            }
-          }}
-          className="kcrm-no-scrollbar flex min-w-0 flex-1 gap-1.5 overflow-x-auto"
-        >
-          {PRIMARY_TABS.map((t) => {
-            const Icon = t.icon;
-            const active = tab === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => {
-                  setTab(t.id);
-                  setMoreTabsOpen(false);
-                }}
-                className={`inline-flex shrink-0 items-center gap-1 rounded-xl px-2.5 py-2 text-xs font-bold transition ${
-                  active
-                    ? 'bg-[#F39211] text-[#1D1D1D] shadow-xs'
-                    : 'border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                <span>{t.label}</span>
-                {typeof t.badge === 'number' && t.badge > 0 && (
-                  <span
-                    title={
-                      t.id === 'emails' && unreadEmailsCount > 0
-                        ? `${unreadEmailsCount} okunmamış, toplam ${t.badge} e-posta`
-                        : undefined
-                    }
-                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
-                      active
-                        ? 'bg-[#1D1D1D] text-[#F39211]'
-                        : t.id === 'emails' && unreadEmailsCount > 0
+        <div className="relative min-w-0 flex-1">
+          <div
+            ref={tabsScrollRef}
+            onWheel={(e) => {
+              const el = e.currentTarget;
+              if (el.scrollWidth > el.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                el.scrollLeft += e.deltaY;
+              }
+            }}
+            className="kcrm-no-scrollbar flex gap-1.5 overflow-x-auto"
+          >
+            {PRIMARY_TABS.map((t) => {
+              const Icon = t.icon;
+              const active = tab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  ref={(el) => {
+                    tabButtonRefs.current[t.id] = el;
+                  }}
+                  type="button"
+                  onClick={() => {
+                    setTab(t.id);
+                    setMoreTabsOpen(false);
+                  }}
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-xl px-2.5 py-2 text-xs font-bold transition ${
+                    active
+                      ? 'bg-[#1D1D1D] text-white shadow-xs dark:bg-zinc-100 dark:text-zinc-950'
+                      : 'border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  <span>{t.label}</span>
+                  {typeof t.badge === 'number' && t.badge > 0 && (
+                    <span
+                      title={
+                        t.id === 'emails' && unreadEmailsCount > 0
+                          ? `${unreadEmailsCount} okunmamış, toplam ${t.badge} e-posta`
+                          : undefined
+                      }
+                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                        t.id === 'emails' && unreadEmailsCount > 0
                           ? 'bg-sky-600 text-white'
-                          : 'bg-zinc-200 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200'
-                    }`}
-                  >
-                    {t.badge}
-                    {t.id === 'emails' && unreadEmailsCount > 0 && (
-                      <span className="sr-only"> ({unreadEmailsCount} okunmamış)</span>
-                    )}
-                  </span>
-                )}
+                          : active
+                            ? 'bg-white/20 text-white dark:bg-zinc-900/15 dark:text-zinc-900'
+                            : 'bg-zinc-200 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200'
+                      }`}
+                    >
+                      {t.badge}
+                      {t.id === 'emails' && unreadEmailsCount > 0 && (
+                        <span className="sr-only"> ({unreadEmailsCount} okunmamış)</span>
+                      )}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          {tabsOverflowRight && (
+            <>
+              <div
+                aria-hidden="true"
+                className={`pointer-events-none absolute inset-y-0 end-0 w-9 bg-gradient-to-l to-transparent ${
+                  isModal
+                    ? 'from-zinc-50 dark:from-[#0D0E10]'
+                    : 'from-[#F5F6F8] dark:from-[#0D0E10]'
+                }`}
+              />
+              <button
+                type="button"
+                aria-label="Diğer sekmeleri sağa kaydır"
+                onClick={() => tabsScrollRef.current?.scrollBy({ left: 160, behavior: 'smooth' })}
+                className="absolute end-0 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full border border-zinc-200 bg-white/95 text-zinc-700 shadow-xs transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-[#16171A]/95 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              >
+                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
-            );
-          })}
+            </>
+          )}
         </div>
 
         <div ref={moreTabsRef} className="relative shrink-0">
@@ -486,7 +542,7 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
             onClick={() => setMoreTabsOpen((prev) => !prev)}
             className={`inline-flex shrink-0 items-center gap-1 rounded-xl px-2.5 py-2 text-xs font-bold transition ${
               activeSecondaryTab
-                ? 'bg-[#F39211] text-[#1D1D1D] shadow-xs'
+                ? 'bg-[#1D1D1D] text-white shadow-xs dark:bg-zinc-100 dark:text-zinc-950'
                 : 'border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300'
             }`}
           >
@@ -495,7 +551,7 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
                 <activeSecondaryTab.icon className="h-3.5 w-3.5" />
                 <span>{activeSecondaryTab.label}</span>
                 {typeof activeSecondaryTab.badge === 'number' && activeSecondaryTab.badge > 0 && (
-                  <span className="rounded-full bg-[#1D1D1D] px-1.5 py-0.5 text-[10px] font-extrabold text-[#F39211]">
+                  <span className="rounded-full bg-white/20 px-1.5 py-0.5 text-[10px] font-extrabold text-white dark:bg-zinc-900/15 dark:text-zinc-900">
                     {activeSecondaryTab.badge}
                   </span>
                 )}
@@ -535,7 +591,7 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
                     }}
                     className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-bold transition ${
                       active
-                        ? 'bg-[#F39211] text-[#1D1D1D]'
+                        ? 'bg-[#1D1D1D] text-white shadow-xs dark:bg-zinc-100 dark:text-zinc-950'
                         : 'text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800'
                     }`}
                   >
@@ -547,7 +603,7 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
                       <span
                         className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
                           active
-                            ? 'bg-[#1D1D1D] text-[#F39211]'
+                            ? 'bg-white/20 text-white dark:bg-zinc-900/15 dark:text-zinc-900'
                             : 'bg-zinc-200 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200'
                         }`}
                       >

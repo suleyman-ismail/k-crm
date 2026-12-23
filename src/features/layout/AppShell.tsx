@@ -142,18 +142,14 @@ export function AppShell({ children }: AppShellProps) {
                   aria-label={`Masaüstü menü: ${item.label}`}
                   className={`inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-semibold transition ${
                     isActive
-                      ? 'bg-[#F39211] text-[#1D1D1D]'
+                      ? 'relative bg-zinc-800/90 text-white after:absolute after:inset-x-2.5 after:bottom-0.5 after:h-0.5 after:rounded-full after:bg-[#F39211]'
                       : 'text-zinc-300 hover:bg-zinc-800 hover:text-white'
                   }`}
                 >
                   <Icon className="h-4 w-4" />
                   {item.label}
                   {item.id === 'calendar' && myOpenTasks > 0 && (
-                    <span
-                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
-                        isActive ? 'bg-[#1D1D1D] text-[#F39211]' : 'bg-[#F39211] text-[#1D1D1D]'
-                      }`}
-                    >
+                    <span className="rounded-full bg-[#F39211] px-1.5 py-0.5 text-[10px] font-extrabold text-[#1D1D1D]">
                       {myOpenTasks}
                     </span>
                   )}
@@ -226,7 +222,7 @@ export function AppShell({ children }: AppShellProps) {
               title="Genel Ekip Sohbeti"
               className={`relative flex h-8 w-8 items-center justify-center rounded-lg transition sm:h-9 sm:w-9 ${
                 generalChatOpen
-                  ? 'bg-[#F39211] text-[#1D1D1D]'
+                  ? 'bg-zinc-800 text-white ring-1 ring-[#F39211]/80'
                   : 'text-zinc-300 hover:bg-zinc-800 hover:text-white'
               }`}
             >
@@ -262,7 +258,7 @@ export function AppShell({ children }: AppShellProps) {
                 onClick={() => setProfileMenuOpen((prev) => !prev)}
                 className={`flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition sm:h-9 sm:px-2.5 ${
                   profileMenuOpen || activeTab === 'settings'
-                    ? 'bg-[#F39211] text-[#1D1D1D]'
+                    ? 'bg-zinc-800 text-white ring-1 ring-[#F39211]/80'
                     : 'text-zinc-200 hover:bg-zinc-800'
                 }`}
               >
@@ -270,7 +266,7 @@ export function AppShell({ children }: AppShellProps) {
                   aria-hidden="true"
                   className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-extrabold ${
                     profileMenuOpen || activeTab === 'settings'
-                      ? 'bg-[#1D1D1D] text-[#F39211]'
+                      ? 'bg-[#F39211] text-[#1D1D1D]'
                       : 'bg-zinc-700 text-white'
                   }`}
                 >
@@ -349,7 +345,7 @@ export function AppShell({ children }: AppShellProps) {
                     }}
                     className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-start text-xs font-semibold transition ${
                       activeTab === 'settings'
-                        ? 'bg-[#F39211]/15 text-[#D97706] dark:text-[#F39211]'
+                        ? 'kcrm-orange-text bg-[#F39211]/15'
                         : 'hover:bg-zinc-100 dark:hover:bg-zinc-800'
                     }`}
                   >

@@ -385,7 +385,7 @@ export function CadViewer({
                 <button
                   type="button"
                   onClick={() => setVisibleLayers(new Set(doc.layers.map((l) => l.name)))}
-                  className="font-semibold text-[#B46300] hover:underline dark:text-[#F39211]"
+                  className="kcrm-orange-text font-semibold hover:underline"
                 >
                   Tümü
                 </button>

@@ -138,7 +138,7 @@ export function InstallAppBanner({
             {isIos ? (
               <ol className="mt-4 space-y-2.5 text-xs text-zinc-700 dark:text-zinc-200">
                 <li className="flex items-start gap-2.5 rounded-xl bg-zinc-50 p-2.5 dark:bg-zinc-900/70">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#F39211]/20 text-[11px] font-extrabold text-[#B86A00] dark:text-[#F39211]">
+                  <span className="kcrm-orange-text flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#F39211]/20 text-[11px] font-extrabold">
                     1
                   </span>
                   <span className="leading-relaxed">
@@ -150,7 +150,7 @@ export function InstallAppBanner({
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5 rounded-xl bg-zinc-50 p-2.5 dark:bg-zinc-900/70">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#F39211]/20 text-[11px] font-extrabold text-[#B86A00] dark:text-[#F39211]">
+                  <span className="kcrm-orange-text flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#F39211]/20 text-[11px] font-extrabold">
                     2
                   </span>
                   <span className="leading-relaxed">
@@ -165,7 +165,7 @@ export function InstallAppBanner({
             ) : (
               <ol className="mt-4 space-y-2.5 text-xs text-zinc-700 dark:text-zinc-200">
                 <li className="flex items-start gap-2.5 rounded-xl bg-zinc-50 p-2.5 dark:bg-zinc-900/70">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#F39211]/20 text-[11px] font-extrabold text-[#B86A00] dark:text-[#F39211]">
+                  <span className="kcrm-orange-text flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#F39211]/20 text-[11px] font-extrabold">
                     1
                   </span>
                   <span className="leading-relaxed">
@@ -177,7 +177,7 @@ export function InstallAppBanner({
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5 rounded-xl bg-zinc-50 p-2.5 dark:bg-zinc-900/70">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#F39211]/20 text-[11px] font-extrabold text-[#B86A00] dark:text-[#F39211]">
+                  <span className="kcrm-orange-text flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#F39211]/20 text-[11px] font-extrabold">
                     2
                   </span>
                   <span className="leading-relaxed">

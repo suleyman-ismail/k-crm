@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { CustomerTagChips } from '@/components/ui/CustomerTagPicker/CustomerTagPicker';
 import { QuickStageMenu } from '@/components/ui/QuickStageMenu/QuickStageMenu';
-import { getCustomerCardColorMeta, getStageDef } from '@/domain/constants';
+import { getCustomerCardColorMeta } from '@/domain/constants';
 import { getUnreadInboundEmailSummary } from '@/domain/customerEmails';
 import {
   getActivePipelineStages,
@@ -368,7 +368,6 @@ export function CustomersBoardView({
                     ).length;
                     const owner = users.find((u) => u.id === c.assignedTo);
                     const lost = isLostStage(c.stage);
-                    const stageDef = getStageDef(c.stage);
                     const colorMeta = getCustomerCardColorMeta(c.cardColor);
                     const hasCustomColor = Boolean(c.cardColor && c.cardColor !== 'default');
 
@@ -386,11 +385,18 @@ export function CustomersBoardView({
                         onTouchMove={handleCardTouchMove}
                         onTouchEnd={cancelLongPress}
                         onTouchCancel={cancelLongPress}
-                        style={{ borderInlineStartColor: stageDef.dotColor, WebkitTouchCallout: 'none' }}
-                        className={`select-none rounded-xl border border-s-[3px] p-2.5 shadow-xs transition hover:border-[#F39211] ${
+                        style={{
+                          borderInlineStartColor: hasCustomColor
+                            ? colorMeta.stripeColor
+                            : lost
+                              ? '#E11D48'
+                              : undefined,
+                          WebkitTouchCallout: 'none',
+                        }}
+                        className={`select-none rounded-xl border border-s-4 border-s-zinc-200 p-2.5 shadow-xs transition hover:border-zinc-300 dark:border-s-zinc-700 dark:hover:border-zinc-600 ${
                           hasCustomColor
                             ? colorMeta.surfaceClass
-                            : 'border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900'
+                            : 'border-zinc-200 bg-white dark:border-[#2E3038] dark:bg-[#16171A]'
                         } ${
                           draggingId === c.id ? 'opacity-50 ring-2 ring-[#F39211]' : ''
                         } ${writable ? 'cursor-grab active:cursor-grabbing' : ''}`}
@@ -411,9 +417,18 @@ export function CustomersBoardView({
                               />
                             )}
                             <div className="min-w-0">
-                              <h3 className="truncate text-[13px] font-bold leading-snug text-zinc-900 dark:text-white">
-                                {c.companyName}
-                              </h3>
+                              <div className="flex items-center gap-1.5">
+                                {hasCustomColor && (
+                                  <span
+                                    aria-hidden="true"
+                                    style={{ backgroundColor: colorMeta.stripeColor }}
+                                    className="h-2 w-2 shrink-0 rounded-full"
+                                  />
+                                )}
+                                <h3 className="truncate text-[13px] font-bold leading-snug text-zinc-900 dark:text-white">
+                                  {c.companyName}
+                                </h3>
+                              </div>
                               <p className="truncate text-[11px] text-zinc-600 dark:text-zinc-300">
                                 {[c.contactName, [c.city, c.country].filter(Boolean).join(', ')]
                                   .filter(Boolean)
@@ -495,7 +510,7 @@ export function CustomersBoardView({
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 aria-label={`${c.companyName} ile WhatsApp üzerinden yazış`}
-                                className="inline-flex h-6.5 w-6.5 shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
+                                className="inline-flex h-6.5 w-6.5 shrink-0 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50/70 text-emerald-700 transition hover:border-emerald-600 hover:bg-emerald-600 hover:text-white dark:border-emerald-800/80 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-600 dark:hover:text-white"
                               >
                                 <MessageCircle className="h-3.5 w-3.5" />
                               </a>

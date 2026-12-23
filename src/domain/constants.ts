@@ -12,7 +12,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.3.35';
+export const APP_VERSION = '1.3.36';
 export const GENERAL_CHAT_ID = '__team_general__';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
@@ -120,6 +120,7 @@ export interface CustomerCardColorMeta {
   id: CustomerCardColor;
   label: string;
   swatch: string;
+  stripeColor: string;
   surfaceClass: string;
   heroClass: string;
 }
@@ -129,72 +130,81 @@ export const CUSTOMER_CARD_COLORS: CustomerCardColorMeta[] = [
     id: 'default',
     label: 'Varsayılan',
     swatch: '#FFFFFF',
+    stripeColor: '',
     surfaceClass: '',
-    heroClass: 'border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900',
+    heroClass: 'border-zinc-200 bg-white dark:border-[#2E3038] dark:bg-[#16171A]',
   },
   {
     id: 'amber',
     label: 'Kehribar',
     swatch: '#FBBF24',
+    stripeColor: '#F59E0B',
     surfaceClass:
-      'border-amber-300 bg-amber-100/90 hover:bg-amber-100 dark:border-amber-700/80 dark:bg-amber-950/60 dark:hover:bg-amber-950/80',
-    heroClass: 'border-amber-300 bg-amber-50/90 dark:border-amber-700/80 dark:bg-amber-950/45',
+      'border-zinc-200/95 bg-white hover:border-zinc-300 hover:bg-zinc-50/70 dark:border-[#2E3038] dark:bg-[#16171A] dark:hover:border-zinc-600 dark:hover:bg-zinc-900',
+    heroClass: 'border-zinc-200 bg-white dark:border-[#2E3038] dark:bg-[#16171A]',
   },
   {
     id: 'emerald',
     label: 'Zümrüt',
     swatch: '#34D399',
+    stripeColor: '#10B981',
     surfaceClass:
-      'border-emerald-300 bg-emerald-100/85 hover:bg-emerald-100 dark:border-emerald-700/80 dark:bg-emerald-950/60 dark:hover:bg-emerald-950/80',
-    heroClass: 'border-emerald-300 bg-emerald-50/90 dark:border-emerald-700/80 dark:bg-emerald-950/45',
+      'border-zinc-200/95 bg-white hover:border-zinc-300 hover:bg-zinc-50/70 dark:border-[#2E3038] dark:bg-[#16171A] dark:hover:border-zinc-600 dark:hover:bg-zinc-900',
+    heroClass: 'border-zinc-200 bg-white dark:border-[#2E3038] dark:bg-[#16171A]',
   },
   {
     id: 'sky',
     label: 'Buz Mavisi',
     swatch: '#38BDF8',
+    stripeColor: '#0EA5E9',
     surfaceClass:
-      'border-sky-300 bg-sky-100/85 hover:bg-sky-100 dark:border-sky-700/80 dark:bg-sky-950/60 dark:hover:bg-sky-950/80',
-    heroClass: 'border-sky-300 bg-sky-50/90 dark:border-sky-700/80 dark:bg-sky-950/45',
+      'border-zinc-200/95 bg-white hover:border-zinc-300 hover:bg-zinc-50/70 dark:border-[#2E3038] dark:bg-[#16171A] dark:hover:border-zinc-600 dark:hover:bg-zinc-900',
+    heroClass: 'border-zinc-200 bg-white dark:border-[#2E3038] dark:bg-[#16171A]',
   },
   {
     id: 'violet',
     label: 'Lavanta',
     swatch: '#A78BFA',
+    stripeColor: '#8B5CF6',
     surfaceClass:
-      'border-violet-300 bg-violet-100/85 hover:bg-violet-100 dark:border-violet-700/80 dark:bg-violet-950/60 dark:hover:bg-violet-950/80',
-    heroClass: 'border-violet-300 bg-violet-50/90 dark:border-violet-700/80 dark:bg-violet-950/45',
+      'border-zinc-200/95 bg-white hover:border-zinc-300 hover:bg-zinc-50/70 dark:border-[#2E3038] dark:bg-[#16171A] dark:hover:border-zinc-600 dark:hover:bg-zinc-900',
+    heroClass: 'border-zinc-200 bg-white dark:border-[#2E3038] dark:bg-[#16171A]',
   },
   {
     id: 'rose',
     label: 'Mercan',
     swatch: '#FB7185',
+    stripeColor: '#F43F5E',
     surfaceClass:
-      'border-rose-300 bg-rose-100/85 hover:bg-rose-100 dark:border-rose-700/80 dark:bg-rose-950/60 dark:hover:bg-rose-950/80',
-    heroClass: 'border-rose-300 bg-rose-50/90 dark:border-rose-700/80 dark:bg-rose-950/45',
+      'border-zinc-200/95 bg-white hover:border-zinc-300 hover:bg-zinc-50/70 dark:border-[#2E3038] dark:bg-[#16171A] dark:hover:border-zinc-600 dark:hover:bg-zinc-900',
+    heroClass: 'border-zinc-200 bg-white dark:border-[#2E3038] dark:bg-[#16171A]',
   },
   {
     id: 'cyan',
     label: 'Turkuaz',
     swatch: '#22D3EE',
+    stripeColor: '#06B6D4',
     surfaceClass:
-      'border-cyan-300 bg-cyan-100/85 hover:bg-cyan-100 dark:border-cyan-700/80 dark:bg-cyan-950/60 dark:hover:bg-cyan-950/80',
-    heroClass: 'border-cyan-300 bg-cyan-50/90 dark:border-cyan-700/80 dark:bg-cyan-950/45',
+      'border-zinc-200/95 bg-white hover:border-zinc-300 hover:bg-zinc-50/70 dark:border-[#2E3038] dark:bg-[#16171A] dark:hover:border-zinc-600 dark:hover:bg-zinc-900',
+    heroClass: 'border-zinc-200 bg-white dark:border-[#2E3038] dark:bg-[#16171A]',
   },
   {
     id: 'sand',
     label: 'Kum Beji',
     swatch: '#FDBA74',
+    stripeColor: '#EA580C',
     surfaceClass:
-      'border-orange-300 bg-orange-100/85 hover:bg-orange-100 dark:border-orange-700/80 dark:bg-orange-950/55 dark:hover:bg-orange-950/75',
-    heroClass: 'border-orange-300 bg-orange-50/90 dark:border-orange-700/80 dark:bg-orange-950/45',
+      'border-zinc-200/95 bg-white hover:border-zinc-300 hover:bg-zinc-50/70 dark:border-[#2E3038] dark:bg-[#16171A] dark:hover:border-zinc-600 dark:hover:bg-zinc-900',
+    heroClass: 'border-zinc-200 bg-white dark:border-[#2E3038] dark:bg-[#16171A]',
   },
   {
     id: 'slate',
     label: 'Antrasit Gri',
     swatch: '#94A3B8',
+    stripeColor: '#64748B',
     surfaceClass:
-      'border-slate-300 bg-slate-200/85 hover:bg-slate-200 dark:border-slate-600 dark:bg-slate-800/85 dark:hover:bg-slate-800',
-    heroClass: 'border-slate-300 bg-slate-100/90 dark:border-slate-600 dark:bg-slate-800/75',
+      'border-zinc-200/95 bg-white hover:border-zinc-300 hover:bg-zinc-50/70 dark:border-[#2E3038] dark:bg-[#16171A] dark:hover:border-zinc-600 dark:hover:bg-zinc-900',
+    heroClass: 'border-zinc-200 bg-white dark:border-[#2E3038] dark:bg-[#16171A]',
   },
 ];
 
@@ -266,6 +276,16 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.3.36',
+    releasedAt: '2026-12-23',
+    title: 'K CRM v1.3.36 — Sade Renk Hiyerarşisi, Temiz Kartlar & Mobil Ferahlık',
+    highlights: [
+      'Parlak Kadnar turuncusu ana aksiyonlara ayrıldı; seçili sekmeler ve filtreler açık/koyu modda tek tip yüksek kontrastlı stile alındı',
+      'Müşteri kartları temiz beyaz/koyu zemin ve yalnızca müşteri rengini taşıyan sol kenar şeridiyle sadeleştirildi; giden mailler sakin gri tona geçti',
+      'Açık mod turuncu metinler ve koyu mod ikincil yazılar daha okunaklı hale getirildi; mobil müşteri penceresinde başlık, sekme ve alt aksiyon çubuğu ferahlatıldı',
+    ],
+  },
   {
     version: '1.3.35',
     releasedAt: '2026-12-23',

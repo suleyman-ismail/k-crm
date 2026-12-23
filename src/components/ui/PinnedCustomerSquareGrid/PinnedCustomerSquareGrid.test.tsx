@@ -103,7 +103,8 @@ describe('PinnedCustomerSquareGrid & CustomersListView pinned/colored cards', ()
 
     const card = screen.getByTestId('pinned-square-card-cus_pinned');
     expect(card.className).toContain('min-h-[192px]');
-    expect(card.className).toContain('bg-emerald-100/85');
+    expect(card.className).toContain('bg-white');
+    expect(card.style.borderInlineStartColor.toLowerCase()).toBe('#10b981');
 
     expect(screen.getByText('Alpine Steel Structures GmbH')).toBeInTheDocument();
     expect(screen.getByText(/Hans Müller · Münih, Almanya/)).toBeInTheDocument();

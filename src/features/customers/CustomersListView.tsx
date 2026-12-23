@@ -25,7 +25,6 @@ import {
   PRODUCT_GROUP_LABELS,
   STAGE_DEFINITIONS,
   getCustomerCardColorMeta,
-  getStageDef,
 } from '@/domain/constants';
 import { isLostStage } from '@/domain/stages';
 import { getUnreadInboundEmailSummary } from '@/domain/customerEmails';
@@ -298,7 +297,7 @@ export function CustomersListView() {
               onClick={() => handleSetViewMode('list')}
               className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
                 viewMode === 'list'
-                  ? 'bg-[#1D1D1D] text-[#F39211] dark:bg-[#F39211] dark:text-[#1D1D1D]'
+                  ? 'bg-[#1D1D1D] text-white dark:bg-zinc-100 dark:text-zinc-950'
                   : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'
               }`}
             >
@@ -311,7 +310,7 @@ export function CustomersListView() {
               onClick={() => handleSetViewMode('board')}
               className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
                 viewMode === 'board'
-                  ? 'bg-[#1D1D1D] text-[#F39211] dark:bg-[#F39211] dark:text-[#1D1D1D]'
+                  ? 'bg-[#1D1D1D] text-white dark:bg-zinc-100 dark:text-zinc-950'
                   : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'
               }`}
             >
@@ -488,7 +487,6 @@ export function CustomersListView() {
             const owner = users.find((u) => u.id === c.assignedTo);
             const lost = isLostStage(c.stage);
             const completed = c.stage === 'completed';
-            const stageDef = getStageDef(c.stage);
             const colorMeta = getCustomerCardColorMeta(c.cardColor);
             const hasCustomColor = Boolean(c.cardColor && c.cardColor !== 'default');
             const locationText = [c.city, c.country].filter(Boolean).join(', ');
@@ -496,12 +494,12 @@ export function CustomersListView() {
             const cardToneClass = hasCustomColor
               ? colorMeta.surfaceClass
               : lost
-                ? 'border-rose-200/90 bg-rose-50/45 hover:bg-rose-50/80 dark:border-rose-900/60 dark:bg-rose-950/20 dark:hover:bg-rose-950/35'
+                ? 'border-rose-200/80 bg-white hover:bg-zinc-50 dark:border-rose-900/60 dark:bg-[#16171A] dark:hover:bg-zinc-800/60'
                 : completed
-                  ? 'border-emerald-200/90 bg-emerald-50/40 hover:bg-emerald-50/75 dark:border-emerald-900/60 dark:bg-emerald-950/15 dark:hover:bg-emerald-950/30'
+                  ? 'border-emerald-200/80 bg-white hover:bg-zinc-50 dark:border-emerald-900/60 dark:bg-[#16171A] dark:hover:bg-zinc-800/60'
                   : idx % 2 === 0
-                    ? 'border-zinc-200/95 bg-white hover:bg-amber-50/45 dark:border-zinc-700/80 dark:bg-[#16171A] dark:hover:bg-zinc-800/70'
-                    : 'border-zinc-300/85 bg-[#F8F9FB] hover:bg-amber-50/45 dark:border-zinc-700/75 dark:bg-[#1D2026] dark:hover:bg-zinc-800/70';
+                    ? 'border-zinc-200/95 bg-white hover:bg-zinc-50 dark:border-[#2E3038] dark:bg-[#16171A] dark:hover:bg-zinc-800/60'
+                    : 'border-zinc-200/95 bg-[#FAFAFB] hover:bg-zinc-50 dark:border-[#2E3038] dark:bg-[#1B1D22] dark:hover:bg-zinc-800/60';
 
             return (
               <div
@@ -511,8 +509,15 @@ export function CustomersListView() {
                 onTouchMove={handleRowTouchMove}
                 onTouchEnd={cancelLongPress}
                 onTouchCancel={cancelLongPress}
-                style={{ borderInlineStartColor: stageDef.dotColor, WebkitTouchCallout: 'none' }}
-                className={`group flex select-none flex-col gap-2 rounded-xl border border-s-4 px-3 py-2.5 shadow-xs transition sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-4 sm:py-2.5 ${cardToneClass}`}
+                style={{
+                  borderInlineStartColor: hasCustomColor
+                    ? colorMeta.stripeColor
+                    : lost
+                      ? '#E11D48'
+                      : undefined,
+                  WebkitTouchCallout: 'none',
+                }}
+                className={`group flex select-none flex-col gap-2 rounded-xl border border-s-4 border-s-zinc-200 px-3 py-2.5 shadow-xs transition dark:border-s-zinc-700 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-4 sm:py-2.5 ${cardToneClass}`}
               >
                 {/* Row main info (clickable) */}
                 <button
@@ -522,7 +527,14 @@ export function CustomersListView() {
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                      <h2 className="truncate text-sm font-bold text-zinc-900 group-hover:text-[#D97706] dark:text-white dark:group-hover:text-[#F39211]">
+                      {hasCustomColor && (
+                        <span
+                          aria-hidden="true"
+                          style={{ backgroundColor: colorMeta.stripeColor }}
+                          className="h-2 w-2 shrink-0 rounded-full"
+                        />
+                      )}
+                      <h2 className="truncate text-sm font-bold text-zinc-900 group-hover:text-[#9A5200] dark:text-white dark:group-hover:text-[#F39211]">
                         {c.companyName}
                       </h2>
                       {c.includesInstallation && (
@@ -640,7 +652,7 @@ export function CustomersListView() {
                         rel="noopener noreferrer"
                         aria-label={`${c.companyName} ile WhatsApp üzerinden yazış`}
                         title="WhatsApp"
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white transition hover:bg-emerald-700"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50/70 text-emerald-700 transition hover:border-emerald-600 hover:bg-emerald-600 hover:text-white dark:border-emerald-800/80 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-600 dark:hover:text-white"
                       >
                         <MessageCircle className="h-3.5 w-3.5" />
                       </a>

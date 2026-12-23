@@ -187,10 +187,10 @@ export function CustomerChatWidget({ customer, inModal = false }: CustomerChatWi
         onClick={() => setOpen(true)}
         aria-label={`${customer.companyName} ekip sohbetini aç (${unread} okunmamış)`}
         title="Ekip Sohbeti"
-        className={`fixed flex h-12 w-12 items-center justify-center gap-2 rounded-full bg-[#1D1D1D] text-xs font-bold text-white shadow-xl ring-2 ring-[#F39211] transition hover:scale-105 active:scale-95 sm:h-auto sm:w-auto sm:px-4 sm:py-3 ${
+        className={`fixed h-12 w-12 items-center justify-center gap-2 rounded-full bg-[#1D1D1D] text-xs font-bold text-white shadow-xl ring-2 ring-[#F39211] transition hover:scale-105 active:scale-95 sm:h-auto sm:w-auto sm:px-4 sm:py-3 ${
           inModal
-            ? 'end-3.5 bottom-20 z-[45] sm:bottom-6 sm:end-6'
-            : 'end-3.5 bottom-22 z-30 lg:bottom-6 lg:end-6'
+            ? 'hidden sm:flex end-3.5 bottom-20 z-[45] sm:bottom-6 sm:end-6'
+            : 'flex end-3.5 bottom-22 z-30 lg:bottom-6 lg:end-6'
         }`}
       >
         <MessageSquare className="h-5 w-5 text-[#F39211]" />

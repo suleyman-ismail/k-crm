@@ -226,6 +226,8 @@ describe('CustomerMailboxPanel', () => {
     const outCards = screen.getAllByTestId(/customer-email-card-/);
     expect(outCards).toHaveLength(1);
     expect(outCards[0]).toHaveAttribute('data-testid', 'customer-email-card-2');
+    expect(outCards[0].className).toContain('border-s-slate-400');
+    expect(outCards[0].className).not.toContain('border-s-[#F39211]');
 
     // Expand #2 by clicking its title row to reveal body, attachments & Reply
     fireEvent.click(screen.getByRole('button', { name: /#2.*Re: Plovdiv Steel Hangar Inquiry/i }));

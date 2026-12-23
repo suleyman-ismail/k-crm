@@ -147,7 +147,7 @@ export function CustomerTimelinePanel({ customer, onOpenTab }: CustomerTimelineP
                 onClick={() => setFilter(opt.id)}
                 className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition ${
                   active
-                    ? 'bg-[#F39211] text-[#1D1D1D]'
+                    ? 'bg-[#1D1D1D] text-white dark:bg-zinc-100 dark:text-zinc-950'
                     : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700'
                 }`}
               >
@@ -220,7 +220,7 @@ export function CustomerTimelinePanel({ customer, onOpenTab }: CustomerTimelineP
                         </p>
                       )}
                       {entry.actorName && (
-                        <p className="text-[10px] text-zinc-400 dark:text-zinc-500">
+                        <p className="text-[10px] text-zinc-500 dark:text-zinc-400">
                           {entry.actorName}
                         </p>
                       )}
@@ -230,7 +230,7 @@ export function CustomerTimelinePanel({ customer, onOpenTab }: CustomerTimelineP
                       <button
                         type="button"
                         onClick={() => onOpenTab(entry.targetTab!)}
-                        className="shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold text-[#C97305] transition hover:bg-amber-50 dark:text-[#F39211] dark:hover:bg-amber-950/40"
+                        className="kcrm-orange-text shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold transition hover:bg-amber-50 dark:hover:bg-amber-950/40"
                       >
                         Sekmede Aç →
                       </button>

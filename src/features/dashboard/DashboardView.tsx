@@ -34,6 +34,7 @@ import {
   computeLossAnalytics,
   getActivePipelineStages,
   isActivePipelineStage,
+  isLostStage,
   isWonStage,
 } from '@/domain/stages';
 import { findStaleQuoteCustomers, STALE_QUOTE_DAYS } from '@/domain/staleQuotes';
@@ -575,15 +576,29 @@ export function DashboardView() {
                     onTouchMove={handleRecentTouchMove}
                     onTouchEnd={cancelLongPress}
                     onTouchCancel={cancelLongPress}
-                    style={{ WebkitTouchCallout: 'none' }}
-                    className={`flex w-full select-none items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-start transition hover:border-[#F39211] ${
+                    style={{
+                      borderInlineStartColor: hasCustomColor
+                        ? colorMeta.stripeColor
+                        : isLostStage(c.stage)
+                          ? '#E11D48'
+                          : undefined,
+                      WebkitTouchCallout: 'none',
+                    }}
+                    className={`flex w-full select-none items-center justify-between gap-2 rounded-xl border border-s-4 border-s-zinc-200 px-3 py-2.5 text-start transition hover:border-zinc-300 dark:border-s-zinc-700 dark:hover:border-zinc-600 ${
                       hasCustomColor
                         ? colorMeta.surfaceClass
-                        : 'border-zinc-100 bg-zinc-50/80 dark:border-zinc-800 dark:bg-zinc-800/40'
+                        : 'border-zinc-200/80 bg-zinc-50/50 hover:bg-white dark:border-[#2E3038] dark:bg-zinc-800/35 dark:hover:bg-zinc-800/60'
                     }`}
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
+                        {hasCustomColor && (
+                          <span
+                            aria-hidden="true"
+                            style={{ backgroundColor: colorMeta.stripeColor }}
+                            className="h-2 w-2 shrink-0 rounded-full"
+                          />
+                        )}
                         <p className="truncate text-sm font-semibold text-zinc-900 dark:text-white">
                           {c.companyName}
                         </p>
