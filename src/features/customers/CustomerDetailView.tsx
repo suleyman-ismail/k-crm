@@ -33,7 +33,11 @@ import {
 import { LossReasonModal } from '@/components/ui/LossReasonModal/LossReasonModal';
 import { StagePipelineBar } from '@/components/ui/StagePipelineBar/StagePipelineBar';
 import { getCustomerCardColorMeta, PRODUCT_GROUP_LABELS } from '@/domain/constants';
-import { buildEmailReplyDraft, type SequencedCustomerEmail } from '@/domain/customerEmails';
+import {
+  buildEmailReplyDraft,
+  getUnreadInboundEmailSummary,
+  type SequencedCustomerEmail,
+} from '@/domain/customerEmails';
 import { buildFollowUpDueDate } from '@/domain/stages';
 import { buildWhatsAppUrl } from '@/domain/pricing';
 import { canManageUsers, canWrite } from '@/domain/permissions';
@@ -67,6 +71,9 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
   const saveTask = useCrmStore((s) => s.saveTask);
   const workspaceItems = useCrmStore((s) => s.workspaceItems);
   const customerEmails = useCrmStore((s) => s.customerEmails);
+  const emailReadAtByCustomer = useCrmStore((s) => s.emailReadAtByCustomer);
+  const emailReadIds = useCrmStore((s) => s.emailReadIds);
+  const emailUnreadIds = useCrmStore((s) => s.emailUnreadIds);
   const customerProjects = useCrmStore((s) => s.customerProjects);
   const tasks = useCrmStore((s) => s.tasks);
 
@@ -138,6 +145,13 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
     (w) => w.customerId === customer.id && w.bucket === 'note',
   ).length;
   const emailsCount = customerEmails.filter((e) => e.customerId === customer.id).length;
+  const unreadEmailsCount = getUnreadInboundEmailSummary(
+    customerEmails,
+    customer.id,
+    emailReadAtByCustomer,
+    emailReadIds,
+    emailUnreadIds,
+  ).count;
   const clientFilesCount = workspaceItems.filter(
     (w) => w.customerId === customer.id && w.bucket === 'client_file',
   ).length;
@@ -440,7 +454,11 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
                 {typeof t.badge === 'number' && t.badge > 0 && (
                   <span
                     className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
-                      active ? 'bg-[#1D1D1D] text-[#F39211]' : 'bg-zinc-200 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200'
+                      active
+                        ? 'bg-[#1D1D1D] text-[#F39211]'
+                        : t.id === 'emails' && unreadEmailsCount > 0
+                          ? 'bg-sky-600 text-white'
+                          : 'bg-zinc-200 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200'
                     }`}
                   >
                     {t.badge}

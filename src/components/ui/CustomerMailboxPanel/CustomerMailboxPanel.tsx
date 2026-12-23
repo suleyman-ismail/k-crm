@@ -8,6 +8,7 @@ import {
   ExternalLink,
   FolderOpen,
   Mail,
+  MailOpen,
   MessageSquarePlus,
   Paperclip,
   RefreshCw,
@@ -21,6 +22,8 @@ import {
 import {
   filterAndSortCustomerEmails,
   formatEmailDateTime,
+  getUnreadInboundEmailSummary,
+  isInboundEmailUnread,
   sequenceCustomerEmails,
   type CustomerEmailFilter,
   type CustomerEmailOrder,
@@ -53,6 +56,11 @@ export function CustomerMailboxPanel({
   const user = useCrmStore((s) => s.user);
   const users = useCrmStore((s) => s.users);
   const customerEmails = useCrmStore((s) => s.customerEmails);
+  const emailReadAtByCustomer = useCrmStore((s) => s.emailReadAtByCustomer);
+  const emailReadIds = useCrmStore((s) => s.emailReadIds);
+  const emailUnreadIds = useCrmStore((s) => s.emailUnreadIds);
+  const markCustomerEmailsRead = useCrmStore((s) => s.markCustomerEmailsRead);
+  const setCustomerEmailRead = useCrmStore((s) => s.setCustomerEmailRead);
   const workspaceItems = useCrmStore((s) => s.workspaceItems);
   const itemComments = useCrmStore((s) => s.itemComments);
   const addItemComment = useCrmStore((s) => s.addItemComment);
@@ -171,12 +179,24 @@ export function CustomerMailboxPanel({
     }
   };
 
-  const toggleExpanded = (id: string, currentlyOpen: boolean) => {
+  const toggleExpanded = (id: string, currentlyOpen: boolean, isUnread: boolean) => {
+    const nextOpen = !currentlyOpen;
     setExpandedMap((prev) => ({
       ...prev,
-      [id]: !currentlyOpen,
+      [id]: nextOpen,
     }));
+    if (nextOpen && isUnread) {
+      setCustomerEmailRead(id, true);
+    }
   };
+
+  const unreadSummary = getUnreadInboundEmailSummary(
+    customerEmails,
+    customer.id,
+    emailReadAtByCustomer,
+    emailReadIds,
+    emailUnreadIds,
+  );
 
   return (
     <section
@@ -194,6 +214,11 @@ export function CustomerMailboxPanel({
             <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-bold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
               {sequenced.length} ileti
             </span>
+            {unreadSummary.count > 0 && (
+              <span className="rounded-full bg-sky-600 px-2 py-0.5 text-[11px] font-extrabold text-white">
+                {unreadSummary.count} okunmamış
+              </span>
+            )}
           </div>
           <p className="break-words text-xs text-zinc-600 dark:text-zinc-400">
             {customer.email ? (
@@ -212,32 +237,45 @@ export function CustomerMailboxPanel({
           </p>
         </div>
 
-        {writable && (
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {unreadSummary.count > 0 && (
             <button
               type="button"
-              disabled={inboundSyncing}
-              onClick={() => void handleSyncClick()}
-              aria-label="Bu müşteri için gelen ve gönderilen Gmail iletilerini şimdi tara"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs font-bold text-zinc-800 transition hover:border-[#F39211] hover:bg-orange-50/50 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+              onClick={() => markCustomerEmailsRead(customer.id)}
+              aria-label="Bu müşterideki tüm gelen e-postaları okundu olarak işaretle"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-sky-300 bg-sky-50 px-3 py-2 text-xs font-bold text-sky-900 transition hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-200"
             >
-              <RefreshCw className={`h-3.5 w-3.5 text-[#F39211] ${inboundSyncing ? 'animate-spin' : ''}`} />
-              <span>{inboundSyncing ? 'Taranıyor...' : 'E-postaları Şimdi Tara'}</span>
+              <MailOpen className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Tümünü Okundu Yap</span>
             </button>
-
-            {onComposeNew && (
+          )}
+          {writable && (
+            <>
               <button
                 type="button"
-                onClick={onComposeNew}
-                aria-label={`${customer.companyName} müşterisine yeni e-posta gönder`}
-                className="kcrm-orange-btn inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs shadow-xs"
+                disabled={inboundSyncing}
+                onClick={() => void handleSyncClick()}
+                aria-label="Bu müşteri için gelen ve gönderilen Gmail iletilerini şimdi tara"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs font-bold text-zinc-800 transition hover:border-[#F39211] hover:bg-orange-50/50 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
               >
-                <Send className="h-3.5 w-3.5" />
-                <span>Yeni E-posta Gönder</span>
+                <RefreshCw className={`h-3.5 w-3.5 text-[#F39211] ${inboundSyncing ? 'animate-spin' : ''}`} />
+                <span>{inboundSyncing ? 'Taranıyor...' : 'E-postaları Şimdi Tara'}</span>
               </button>
-            )}
-          </div>
-        )}
+
+              {onComposeNew && (
+                <button
+                  type="button"
+                  onClick={onComposeNew}
+                  aria-label={`${customer.companyName} müşterisine yeni e-posta gönder`}
+                  className="kcrm-orange-btn inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs shadow-xs"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  <span>Yeni E-posta Gönder</span>
+                </button>
+              )}
+            </>
+          )}
+        </div>
       </div>
 
       {/* Filter, Search & Sort Direction Bar */}
@@ -352,6 +390,12 @@ export function CustomerMailboxPanel({
         <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-xs divide-y divide-zinc-200/80 dark:border-zinc-800 dark:bg-zinc-900 dark:divide-zinc-800">
           {visibleEmails.map((email) => {
             const isInbound = email.direction === 'inbound';
+            const isUnread = isInboundEmailUnread(
+              email,
+              emailReadAtByCustomer,
+              emailReadIds,
+              emailUnreadIds,
+            );
             const bodyText = (email.bodyText || '').trim();
             const isOpen = Boolean(expandedMap[email.id]);
             const sentByName = email.sentByUserId ? usersById.get(email.sentByUserId) : undefined;
@@ -372,14 +416,20 @@ export function CustomerMailboxPanel({
                   isInbound
                     ? 'border-s-sky-500 dark:border-s-sky-400'
                     : 'border-s-[#F39211] dark:border-s-[#F39211]'
-                } ${isOpen ? 'bg-zinc-50/40 dark:bg-zinc-950/30' : ''}`}
+                } ${
+                  isUnread
+                    ? 'bg-sky-50/60 dark:bg-sky-950/20'
+                    : isOpen
+                      ? 'bg-zinc-50/40 dark:bg-zinc-950/30'
+                      : ''
+                }`}
               >
                 {/* Compact single-line header row (tap/click to expand full email) */}
                 <button
                   type="button"
                   aria-expanded={isOpen}
                   aria-controls={panelId}
-                  onClick={() => toggleExpanded(email.id, isOpen)}
+                  onClick={() => toggleExpanded(email.id, isOpen, isUnread)}
                   className="flex w-full items-center gap-1.5 px-3 py-2.5 text-start transition hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-[#F39211] sm:gap-2.5 sm:px-4 dark:hover:bg-zinc-800/60"
                 >
                   <span
@@ -407,6 +457,13 @@ export function CustomerMailboxPanel({
                   </span>
 
                   <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
+                    {isUnread && (
+                      <span
+                        title="Okunmadı"
+                        aria-label="Okunmadı"
+                        className="inline-block h-2 w-2 shrink-0 rounded-full bg-sky-600 dark:bg-sky-400"
+                      />
+                    )}
                     {email.isSpam && (
                       <span
                         title="Bu e-posta Gmail'de Spam klasöründeydi"
@@ -416,7 +473,11 @@ export function CustomerMailboxPanel({
                         <span>Spam</span>
                       </span>
                     )}
-                    <span className="min-w-0 truncate text-xs font-bold text-zinc-900 sm:text-[13px] dark:text-white">
+                    <span
+                      className={`min-w-0 truncate text-xs sm:text-[13px] dark:text-white ${
+                        isUnread ? 'font-extrabold text-zinc-950' : 'font-bold text-zinc-900'
+                      }`}
+                    >
                       {email.subject || '(Konusuz E-posta)'}
                     </span>
                     {visibleNoteChips.length > 0 && (
@@ -521,6 +582,34 @@ export function CustomerMailboxPanel({
                       </div>
 
                       <div className="flex flex-wrap items-center gap-1.5">
+                        {isInbound && (
+                          <button
+                            type="button"
+                            onClick={() => setCustomerEmailRead(email.id, isUnread)}
+                            aria-label={
+                              isUnread
+                                ? `#${email.sequenceNumber} numaralı e-postayı okundu olarak işaretle`
+                                : `#${email.sequenceNumber} numaralı e-postayı okunmadı olarak işaretle`
+                            }
+                            className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-bold transition ${
+                              isUnread
+                                ? 'border-sky-300 bg-sky-50 text-sky-900 hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-200'
+                                : 'border-zinc-300 bg-white text-zinc-700 hover:border-sky-400 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200'
+                            }`}
+                          >
+                            {isUnread ? (
+                              <>
+                                <MailOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>Okundu İşaretle</span>
+                              </>
+                            ) : (
+                              <>
+                                <Mail className="h-3.5 w-3.5 text-sky-600" aria-hidden="true" />
+                                <span>Okunmadı İşaretle</span>
+                              </>
+                            )}
+                          </button>
+                        )}
                         {writable && email.isSpam && (
                           <button
                             type="button"

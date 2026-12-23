@@ -134,4 +134,48 @@ describe('PinnedCustomerSquareGrid & CustomersListView pinned/colored cards', ()
     expect(screen.getByText('Diğer Müşteriler (1)')).toBeInTheDocument();
     expect(screen.getByText('Balkan Modular EOOD')).toBeInTheDocument();
   });
+
+  it('shows unread inbound email badge on pinned card and opens E-postalar tab on click', () => {
+    const onOpenCustomer = vi.fn();
+    render(
+      <PinnedCustomerSquareGrid
+        customers={[PINNED_CUSTOMER]}
+        customerTags={useCrmStore.getState().customerTags}
+        users={useCrmStore.getState().users}
+        currentUserId="usr_1"
+        customerMessages={[]}
+        customerEmails={[
+          {
+            id: 'eml_u1',
+            customerId: 'cus_pinned',
+            gmailMessageId: 'gm_u1',
+            threadId: 'th_u1',
+            direction: 'inbound',
+            source: 'gmail_sync',
+            fromName: 'Hans',
+            fromEmail: 'hans@alpine.de',
+            toEmail: 'export@kadnargroup.com',
+            ccEmail: '',
+            subject: 'New reply',
+            bodyText: 'Please check attached.',
+            attachments: [],
+            sentByUserId: '',
+            occurredAt: new Date().toISOString(),
+            createdAt: new Date().toISOString(),
+          },
+        ]}
+        emailReadAtByCustomer={{}}
+        tasks={[]}
+        writable={true}
+        onOpenCustomer={onOpenCustomer}
+      />,
+    );
+
+    const badge = screen.getByRole('button', {
+      name: 'Alpine Steel Structures GmbH yeni gelen e-postaları aç (1)',
+    });
+    expect(badge).toBeInTheDocument();
+    fireEvent.click(badge);
+    expect(onOpenCustomer).toHaveBeenCalledWith('cus_pinned', false, 'emails');
+  });
 });

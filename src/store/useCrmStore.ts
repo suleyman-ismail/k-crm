@@ -40,6 +40,16 @@ import {
 } from '@/data/apiClient';
 import { deleteLocalFileBlob } from '@/data/fileStore';
 import { DEFAULT_CUSTOMER_TAGS, getStageDef } from '@/domain/constants';
+import {
+  loadEmailReadIds,
+  loadEmailReadMap,
+  loadEmailUnreadIds,
+  loadInboundReadIds,
+  saveEmailReadIds,
+  saveEmailReadMap,
+  saveEmailUnreadIds,
+  saveInboundReadIds,
+} from '@/domain/customerEmails';
 import { triggerHaptic } from '@/domain/haptics';
 import { buildFollowUpDueDate } from '@/domain/stages';
 import {
@@ -102,6 +112,10 @@ interface CrmStoreState {
   customerProjects: CustomerProject[];
   inboundEmails: InboundEmailItem[];
   customerEmails: CustomerEmailRecord[];
+  emailReadAtByCustomer: Record<string, string>;
+  emailReadIds: string[];
+  emailUnreadIds: string[];
+  inboundReadIds: string[];
   workspaceItems: WorkspaceItem[];
   itemComments: ItemComment[];
   pricingItems: PricingItem[];
@@ -229,6 +243,9 @@ interface CrmStoreState {
   toggleCustomerMessageReaction: (messageId: string, emoji: string) => Promise<void>;
   sendCustomerEmail: (input: SendCustomerEmailInput) => Promise<SendCustomerEmailResult>;
   markCustomerMessagesRead: (customerId: string) => Promise<void>;
+  markCustomerEmailsRead: (customerId: string) => void;
+  setCustomerEmailRead: (emailId: string, read: boolean) => void;
+  setInboundEmailRead: (inboundId: string, read: boolean) => void;
 
   saveTask: (
     input: Omit<CustomerTask, 'id' | 'completed' | 'completedAt' | 'createdBy' | 'createdAt'> & {
@@ -650,6 +667,10 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
     customerProjects: bootCache?.payload.customerProjects ?? [],
     inboundEmails: bootCache?.payload.inboundEmails ?? [],
     customerEmails: bootCache?.payload.customerEmails ?? [],
+    emailReadAtByCustomer: loadEmailReadMap(bootCache?.payload.user?.id),
+    emailReadIds: loadEmailReadIds(bootCache?.payload.user?.id),
+    emailUnreadIds: loadEmailUnreadIds(bootCache?.payload.user?.id),
+    inboundReadIds: loadInboundReadIds(bootCache?.payload.user?.id),
     workspaceItems: bootCache?.payload.workspaceItems ?? [],
     itemComments: bootCache?.payload.itemComments ?? [],
     pricingItems: bootCache?.payload.pricingItems ?? [],
@@ -964,6 +985,22 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
             customerProjects: data.customerProjects ?? s.customerProjects,
             inboundEmails: data.inboundEmails ?? s.inboundEmails,
             customerEmails: data.customerEmails ?? s.customerEmails,
+            emailReadAtByCustomer:
+              Object.keys(s.emailReadAtByCustomer).length > 0
+                ? s.emailReadAtByCustomer
+                : loadEmailReadMap((data.user ?? s.user)?.id),
+            emailReadIds:
+              s.emailReadIds.length > 0
+                ? s.emailReadIds
+                : loadEmailReadIds((data.user ?? s.user)?.id),
+            emailUnreadIds:
+              s.emailUnreadIds.length > 0
+                ? s.emailUnreadIds
+                : loadEmailUnreadIds((data.user ?? s.user)?.id),
+            inboundReadIds:
+              s.inboundReadIds.length > 0
+                ? s.inboundReadIds
+                : loadInboundReadIds((data.user ?? s.user)?.id),
             workspaceItems: data.workspaceItems ?? s.workspaceItems,
             itemComments: data.itemComments ?? s.itemComments,
             pricingItems: data.pricingItems ?? s.pricingItems,
@@ -995,6 +1032,10 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
             customerProjects: data.customerProjects ?? [],
             inboundEmails: data.inboundEmails ?? [],
             customerEmails: data.customerEmails ?? [],
+            emailReadAtByCustomer: loadEmailReadMap(data.user?.id),
+            emailReadIds: loadEmailReadIds(data.user?.id),
+            emailUnreadIds: loadEmailUnreadIds(data.user?.id),
+            inboundReadIds: loadInboundReadIds(data.user?.id),
             workspaceItems: data.workspaceItems ?? [],
             itemComments: data.itemComments ?? [],
             pricingItems: data.pricingItems ?? [],
@@ -1077,6 +1118,10 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
         customerProjects: [],
         inboundEmails: [],
         customerEmails: [],
+        emailReadAtByCustomer: {},
+        emailReadIds: [],
+        emailUnreadIds: [],
+        inboundReadIds: [],
         workspaceItems: [],
         itemComments: [],
         pricingItems: [],
@@ -1851,6 +1896,49 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
         await crmApi.markCustomerMessagesRead(customerId);
         await get().hydrate(true);
       }
+    },
+
+    markCustomerEmailsRead: (customerId) => {
+      if (!customerId) return;
+      const state = get();
+      let maxMs = Date.now();
+      const customerEmailIdSet = new Set<string>();
+      for (const em of state.customerEmails) {
+        if (em.customerId !== customerId || em.direction !== 'inbound') continue;
+        customerEmailIdSet.add(em.id);
+        const ms = Date.parse(em.occurredAt || em.createdAt || '');
+        if (Number.isFinite(ms) && ms > maxMs) maxMs = ms;
+      }
+      const nextIso = new Date(maxMs).toISOString();
+      const nextMap = { ...state.emailReadAtByCustomer, [customerId]: nextIso };
+      const nextUnread = state.emailUnreadIds.filter((id) => !customerEmailIdSet.has(id));
+      saveEmailReadMap(state.user?.id, nextMap);
+      saveEmailUnreadIds(state.user?.id, nextUnread);
+      set({ emailReadAtByCustomer: nextMap, emailUnreadIds: nextUnread });
+    },
+
+    setCustomerEmailRead: (emailId, read) => {
+      if (!emailId) return;
+      const state = get();
+      const nextRead = read
+        ? Array.from(new Set([...state.emailReadIds, emailId]))
+        : state.emailReadIds.filter((id) => id !== emailId);
+      const nextUnread = read
+        ? state.emailUnreadIds.filter((id) => id !== emailId)
+        : Array.from(new Set([...state.emailUnreadIds, emailId]));
+      saveEmailReadIds(state.user?.id, nextRead);
+      saveEmailUnreadIds(state.user?.id, nextUnread);
+      set({ emailReadIds: nextRead, emailUnreadIds: nextUnread });
+    },
+
+    setInboundEmailRead: (inboundId, read) => {
+      if (!inboundId) return;
+      const state = get();
+      const next = read
+        ? Array.from(new Set([...state.inboundReadIds, inboundId]))
+        : state.inboundReadIds.filter((id) => id !== inboundId);
+      saveInboundReadIds(state.user?.id, next);
+      set({ inboundReadIds: next });
     },
 
     saveTask: async (input) => {

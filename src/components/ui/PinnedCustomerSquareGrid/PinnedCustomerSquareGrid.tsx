@@ -1,5 +1,6 @@
 import { useEffect, useRef, type MouseEvent, type TouchEvent } from 'react';
 import {
+  Mail,
   MapPin,
   MessageCircle,
   MessageSquare,
@@ -14,11 +15,14 @@ import {
   getCustomerCardColorMeta,
   getStageDef,
 } from '@/domain/constants';
+import { getUnreadInboundEmailSummary } from '@/domain/customerEmails';
 import { getUnreadCustomerChatCount } from '@/domain/permissions';
 import { buildWhatsAppUrl } from '@/domain/pricing';
 import { isLostStage } from '@/domain/stages';
 import type {
   Customer,
+  CustomerDetailTab,
+  CustomerEmailRecord,
   CustomerMessage,
   CustomerStage,
   CustomerTag,
@@ -33,10 +37,14 @@ export interface PinnedCustomerSquareGridProps {
   users: UserProfile[];
   currentUserId?: string;
   customerMessages: CustomerMessage[];
+  customerEmails?: CustomerEmailRecord[];
+  emailReadAtByCustomer?: Record<string, string>;
+  emailReadIds?: string[];
+  emailUnreadIds?: string[];
   tasks: CustomerTask[];
   writable: boolean;
   title?: string;
-  onOpenCustomer: (customerId: string, openChat?: boolean) => void;
+  onOpenCustomer: (customerId: string, openChat?: boolean, initialTab?: CustomerDetailTab) => void;
   onTogglePin?: (customerId: string) => void;
   onOpenCardMenu?: (customerId: string, anchor: { x: number; y: number }) => void;
   onChangeStage?: (customerId: string, stage: CustomerStage) => void;
@@ -49,6 +57,10 @@ export function PinnedCustomerSquareGrid({
   users,
   currentUserId,
   customerMessages,
+  customerEmails = [],
+  emailReadAtByCustomer = {},
+  emailReadIds = [],
+  emailUnreadIds = [],
   tasks,
   writable,
   title = 'Başa Tutturulan Müşteriler',
@@ -151,6 +163,13 @@ export function PinnedCustomerSquareGrid({
           const lost = isLostStage(c.stage);
           const completed = c.stage === 'completed';
           const unread = getUnreadCustomerChatCount(customerMessages, c.id, currentUserId);
+          const mailUnread = getUnreadInboundEmailSummary(
+            customerEmails,
+            c.id,
+            emailReadAtByCustomer,
+            emailReadIds,
+            emailUnreadIds,
+          );
           const openTaskCount = tasks.filter((t) => t.customerId === c.id && !t.completed).length;
           const owner = users.find((u) => u.id === c.assignedTo);
           const locationText = [c.city, c.country].filter(Boolean).join(', ');
@@ -296,6 +315,24 @@ export function PinnedCustomerSquareGrid({
                       </span>
                     )}
                   </button>
+                  {mailUnread.count > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenCustomer(c.id, false, 'emails')}
+                      aria-label={`${c.companyName} yeni gelen e-postaları aç (${mailUnread.count}${mailUnread.hasSpam ? ', Spam dahil' : ''})`}
+                      title={mailUnread.hasSpam ? `${mailUnread.count} yeni e-posta (Spam dahil)` : `${mailUnread.count} yeni e-posta`}
+                      className={`relative inline-flex h-6.5 w-6.5 items-center justify-center rounded-lg transition ${
+                        mailUnread.hasSpam
+                          ? 'bg-rose-100 text-rose-800 hover:bg-rose-200 dark:bg-rose-950/70 dark:text-rose-200'
+                          : 'bg-sky-100 text-sky-900 hover:bg-sky-200 dark:bg-sky-950/70 dark:text-sky-200'
+                      }`}
+                    >
+                      <Mail className="h-3 w-3" aria-hidden="true" />
+                      <span className="absolute -end-1 -top-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-sky-700 px-0.5 text-[9px] font-extrabold text-white">
+                        {mailUnread.count > 9 ? '9+' : mailUnread.count}
+                      </span>
+                    </button>
+                  )}
                   {writable && onOpenCardMenu && (
                     <button
                       type="button"

@@ -11,6 +11,7 @@ import {
   ChevronLeft,
   ChevronRight,
   GripVertical,
+  Mail,
   MessageCircle,
   MessageSquare,
   MoreHorizontal,
@@ -19,6 +20,7 @@ import {
 import { CustomerTagChips } from '@/components/ui/CustomerTagPicker/CustomerTagPicker';
 import { QuickStageMenu } from '@/components/ui/QuickStageMenu/QuickStageMenu';
 import { getCustomerCardColorMeta, getStageDef } from '@/domain/constants';
+import { getUnreadInboundEmailSummary } from '@/domain/customerEmails';
 import {
   getActivePipelineStages,
   isLostStage,
@@ -27,6 +29,8 @@ import { buildWhatsAppUrl } from '@/domain/pricing';
 import { getUnreadCustomerChatCount } from '@/domain/permissions';
 import type {
   Customer,
+  CustomerDetailTab,
+  CustomerEmailRecord,
   CustomerMessage,
   CustomerStage,
   CustomerTag,
@@ -41,9 +45,13 @@ interface CustomersBoardViewProps {
   users: UserProfile[];
   currentUserId?: string;
   customerMessages: CustomerMessage[];
+  customerEmails?: CustomerEmailRecord[];
+  emailReadAtByCustomer?: Record<string, string>;
+  emailReadIds?: string[];
+  emailUnreadIds?: string[];
   tasks: CustomerTask[];
   writable: boolean;
-  onOpenCustomer: (customerId: string, openChat?: boolean) => void;
+  onOpenCustomer: (customerId: string, openChat?: boolean, initialTab?: CustomerDetailTab) => void;
   onChangeStage: (customerId: string, stage: CustomerStage) => void;
   onRequestLost: (customer: Customer, lossType?: LostCustomerStage) => void;
   onOpenTagMenu?: (customerId: string, anchor: { x: number; y: number }) => void;
@@ -65,6 +73,10 @@ export function CustomersBoardView({
   users,
   currentUserId,
   customerMessages,
+  customerEmails = [],
+  emailReadAtByCustomer = {},
+  emailReadIds = [],
+  emailUnreadIds = [],
   tasks,
   writable,
   onOpenCustomer,
@@ -344,6 +356,13 @@ export function CustomersBoardView({
                 ) : (
                   colCustomers.map((c) => {
                     const unread = getUnreadCustomerChatCount(customerMessages, c.id, currentUserId);
+                    const mailUnread = getUnreadInboundEmailSummary(
+                      customerEmails,
+                      c.id,
+                      emailReadAtByCustomer,
+                      emailReadIds,
+                      emailUnreadIds,
+                    );
                     const openTaskCount = tasks.filter(
                       (t) => t.customerId === c.id && !t.completed,
                     ).length;
@@ -492,6 +511,22 @@ export function CustomersBoardView({
                                 <span className="font-extrabold text-[#F39211]">{unread}</span>
                               )}
                             </button>
+                            {mailUnread.count > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => onOpenCustomer(c.id, false, 'emails')}
+                                aria-label={`${c.companyName} yeni gelen e-postaları aç (${mailUnread.count}${mailUnread.hasSpam ? ', Spam dahil' : ''})`}
+                                title={mailUnread.hasSpam ? `${mailUnread.count} yeni e-posta (Spam dahil)` : `${mailUnread.count} yeni e-posta`}
+                                className={`relative inline-flex h-6.5 shrink-0 items-center gap-1 rounded-lg px-1.5 text-[10px] font-extrabold transition ${
+                                  mailUnread.hasSpam
+                                    ? 'bg-rose-100 text-rose-800 hover:bg-rose-200 dark:bg-rose-950/70 dark:text-rose-200'
+                                    : 'bg-sky-100 text-sky-900 hover:bg-sky-200 dark:bg-sky-950/70 dark:text-sky-200'
+                                }`}
+                              >
+                                <Mail className="h-3 w-3" aria-hidden="true" />
+                                <span>{mailUnread.count > 9 ? '9+' : mailUnread.count}</span>
+                              </button>
+                            )}
                             {owner && (
                               <span className="truncate ps-1 text-[10px] text-zinc-500">
                                 {owner.fullName.split(' ')[0]}

@@ -4,6 +4,7 @@ import {
   Inbox,
   Kanban,
   List,
+  Mail,
   MapPin,
   MessageCircle,
   MessageSquare,
@@ -29,6 +30,7 @@ import {
   getStageDef,
 } from '@/domain/constants';
 import { isLostStage } from '@/domain/stages';
+import { getUnreadInboundEmailSummary } from '@/domain/customerEmails';
 import { countPendingInboundEmails } from '@/domain/inboundEmail';
 import { buildWhatsAppUrl } from '@/domain/pricing';
 import { canWrite, getUnreadCustomerChatCount } from '@/domain/permissions';
@@ -57,6 +59,10 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
   const users = useCrmStore((s) => s.users);
   const currentUser = useCrmStore((s) => s.user);
   const customerMessages = useCrmStore((s) => s.customerMessages);
+  const customerEmails = useCrmStore((s) => s.customerEmails);
+  const emailReadAtByCustomer = useCrmStore((s) => s.emailReadAtByCustomer);
+  const emailReadIds = useCrmStore((s) => s.emailReadIds);
+  const emailUnreadIds = useCrmStore((s) => s.emailUnreadIds);
   const tasks = useCrmStore((s) => s.tasks);
   const inboundEmails = useCrmStore((s) => s.inboundEmails);
   const setInboundInboxOpen = useCrmStore((s) => s.setInboundInboxOpen);
@@ -436,9 +442,13 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
           users={users}
           currentUserId={currentUser?.id}
           customerMessages={customerMessages}
+          customerEmails={customerEmails}
+          emailReadAtByCustomer={emailReadAtByCustomer}
+          emailReadIds={emailReadIds}
+          emailUnreadIds={emailUnreadIds}
           tasks={tasks}
           writable={writable}
-          onOpenCustomer={(id, openChat) => openCustomer(id, openChat)}
+          onOpenCustomer={(id, openChat, tab) => openCustomer(id, openChat, tab)}
           onTogglePin={(id) => void toggleCustomerPin(id)}
           onOpenCardMenu={openTagContextMenu}
           onChangeStage={handleQuickStageChange}
@@ -463,9 +473,13 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
           users={users}
           currentUserId={currentUser?.id}
           customerMessages={customerMessages}
+          customerEmails={customerEmails}
+          emailReadAtByCustomer={emailReadAtByCustomer}
+          emailReadIds={emailReadIds}
+          emailUnreadIds={emailUnreadIds}
           tasks={tasks}
           writable={writable}
-          onOpenCustomer={(id, openChat) => openCustomer(id, openChat)}
+          onOpenCustomer={(id, openChat, tab) => openCustomer(id, openChat, tab)}
           onChangeStage={handleQuickStageChange}
           onRequestLost={(customer, lossType) => setLossTarget({ customer, lossType })}
           onOpenTagMenu={openTagContextMenu}
@@ -480,6 +494,13 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
           )}
           {regularCustomers.map((c, idx) => {
             const unread = getUnreadCustomerChatCount(customerMessages, c.id, currentUser?.id);
+            const mailUnread = getUnreadInboundEmailSummary(
+              customerEmails,
+              c.id,
+              emailReadAtByCustomer,
+              emailReadIds,
+              emailUnreadIds,
+            );
             const openTaskCount = tasks.filter((t) => t.customerId === c.id && !t.completed).length;
             const owner = users.find((u) => u.id === c.assignedTo);
             const lost = isLostStage(c.stage);
@@ -606,6 +627,29 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
                   </div>
 
                   <div className="flex shrink-0 items-center gap-1.5">
+                    {mailUnread.count > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => openCustomer(c.id, false, 'emails')}
+                        aria-label={`${c.companyName} yeni gelen e-postaları aç (${mailUnread.count}${mailUnread.hasSpam ? ', Spam dahil' : ''})`}
+                        title={
+                          mailUnread.hasSpam
+                            ? `${mailUnread.count} yeni e-posta (Spam dahil)`
+                            : `${mailUnread.count} yeni e-posta`
+                        }
+                        className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-[11px] font-extrabold transition ${
+                          mailUnread.hasSpam
+                            ? 'bg-rose-100 text-rose-800 hover:bg-rose-200 dark:bg-rose-950/70 dark:text-rose-200'
+                            : 'bg-sky-100 text-sky-900 hover:bg-sky-200 dark:bg-sky-950/70 dark:text-sky-200'
+                        }`}
+                      >
+                        <Mail className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span className="hidden sm:inline">Yeni Mail</span>
+                        <span className="rounded-full bg-white/80 px-1.5 text-[10px] font-extrabold text-zinc-900 dark:bg-black/30 dark:text-white">
+                          {mailUnread.count > 9 ? '9+' : mailUnread.count}
+                        </span>
+                      </button>
+                    )}
                     {Boolean(c.phone.trim()) && (
                       <a
                         href={buildWhatsAppUrl(c.phone)}

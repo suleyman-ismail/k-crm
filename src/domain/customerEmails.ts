@@ -118,3 +118,150 @@ export function buildEmailReplyDraft(
 
   return { to, subject, body };
 }
+
+const UNREAD_EMAIL_DEFAULT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function getEmailReadStorageKey(userId?: string): string {
+  return `kcrm:emailReadAt:${userId || 'anon'}`;
+}
+
+export function getEmailReadIdsStorageKey(userId?: string): string {
+  return `kcrm:emailReadIds:${userId || 'anon'}`;
+}
+
+export function getEmailUnreadIdsStorageKey(userId?: string): string {
+  return `kcrm:emailUnreadIds:${userId || 'anon'}`;
+}
+
+export function getInboundReadIdsStorageKey(userId?: string): string {
+  return `kcrm:inboundReadIds:${userId || 'anon'}`;
+}
+
+function loadStringArray(key: string): string[] {
+  if (typeof window === 'undefined' || !window.localStorage) return [];
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((v): v is string => typeof v === 'string' && v.length > 0);
+  } catch {
+    return [];
+  }
+}
+
+function saveStringArray(key: string, values: string[]): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(values.slice(-500)));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function loadEmailReadMap(userId?: string): Record<string, string> {
+  if (typeof window === 'undefined' || !window.localStorage) return {};
+  try {
+    const raw = window.localStorage.getItem(getEmailReadStorageKey(userId));
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (typeof v === 'string' && v) out[k] = v;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function saveEmailReadMap(userId: string | undefined, map: Record<string, string>): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    window.localStorage.setItem(getEmailReadStorageKey(userId), JSON.stringify(map));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function loadEmailReadIds(userId?: string): string[] {
+  return loadStringArray(getEmailReadIdsStorageKey(userId));
+}
+
+export function saveEmailReadIds(userId: string | undefined, ids: string[]): void {
+  saveStringArray(getEmailReadIdsStorageKey(userId), ids);
+}
+
+export function loadEmailUnreadIds(userId?: string): string[] {
+  return loadStringArray(getEmailUnreadIdsStorageKey(userId));
+}
+
+export function saveEmailUnreadIds(userId: string | undefined, ids: string[]): void {
+  saveStringArray(getEmailUnreadIdsStorageKey(userId), ids);
+}
+
+export function loadInboundReadIds(userId?: string): string[] {
+  return loadStringArray(getInboundReadIdsStorageKey(userId));
+}
+
+export function saveInboundReadIds(userId: string | undefined, ids: string[]): void {
+  saveStringArray(getInboundReadIdsStorageKey(userId), ids);
+}
+
+export function isInboundEmailUnread(
+  em: Pick<CustomerEmailRecord, 'id' | 'customerId' | 'direction' | 'occurredAt' | 'createdAt'>,
+  readAtMap: Record<string, string>,
+  manualReadIds: string[] = [],
+  manualUnreadIds: string[] = [],
+  nowMs: number = Date.now(),
+): boolean {
+  if (em.direction !== 'inbound') return false;
+  if (manualUnreadIds.includes(em.id)) return true;
+  if (manualReadIds.includes(em.id)) return false;
+  const rawReadAt = readAtMap[em.customerId];
+  const readMs = rawReadAt ? Date.parse(rawReadAt) : NaN;
+  const cutoffMs = Number.isFinite(readMs) ? readMs : nowMs - UNREAD_EMAIL_DEFAULT_WINDOW_MS;
+  const emMs = parseTimestampSafe(em.occurredAt || em.createdAt);
+  return emMs > cutoffMs;
+}
+
+export interface UnreadInboundEmailSummary {
+  count: number;
+  hasSpam: boolean;
+  latestAt: string;
+}
+
+/**
+ * Returns unread inbound emails for a customer card.
+ * Priority per email: explicit unread > explicit read > readAt watermark (defaults to last 7 days).
+ */
+export function getUnreadInboundEmailSummary(
+  customerEmails: CustomerEmailRecord[],
+  customerId: string,
+  readAtMap: Record<string, string>,
+  manualReadIds: string[] = [],
+  manualUnreadIds: string[] = [],
+  nowMs: number = Date.now(),
+): UnreadInboundEmailSummary {
+  if (!customerId) return { count: 0, hasSpam: false, latestAt: '' };
+
+  let count = 0;
+  let hasSpam = false;
+  let latestMs = -1;
+  let latestAt = '';
+
+  for (const em of customerEmails) {
+    if (em.customerId !== customerId) continue;
+    if (!isInboundEmailUnread(em, readAtMap, manualReadIds, manualUnreadIds, nowMs)) continue;
+    const emMs = parseTimestampSafe(em.occurredAt || em.createdAt);
+    count++;
+    if (em.isSpam) hasSpam = true;
+    if (emMs > latestMs) {
+      latestMs = emMs;
+      latestAt = em.occurredAt || em.createdAt || '';
+    }
+  }
+
+  return { count, hasSpam, latestAt };
+}

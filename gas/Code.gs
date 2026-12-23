@@ -3271,6 +3271,17 @@ function syncInboundEmailsInternal_(ss, opts) {
   );
   const customerByEmail = mailIndexes.customerByEmail;
   const recentCustomerEmails = mailIndexes.recentCustomerEmails;
+  const nowIso = new Date().toISOString();
+
+  // Auto-rematch any previously-pending emails whose customer card or thread now exists
+  const autoRematched = rematchPendingInboundInternal_(
+    ss,
+    '',
+    existingInbound,
+    existingCustomerEmails,
+    mailIndexes,
+    nowIso,
+  );
 
   const processedSet = {};
   for (let ii = 0; ii < existingInbound.length; ii++) {
@@ -3355,11 +3366,10 @@ function syncInboundEmailsInternal_(ss, opts) {
   };
 
   let scannedMessages = 0;
-  let matchedCount = 0;
+  let matchedCount = autoRematched.matchedCount;
   let outboundCount = 0;
   let candidateCount = 0;
   let attachmentsSaved = 0;
-  const nowIso = new Date().toISOString();
 
   for (let ti = 0; ti < threads.length; ti++) {
     const thread = threads[ti];
@@ -3704,26 +3714,14 @@ function handleSyncInboundEmailsNow_(ss, actor) {
   });
 }
 
-function handleRematchInboundEmails_(ss, actor) {
-  requireWrite_(actor);
-  const ownEmailSet = {};
-  const activeUsers = readTable_(ss, 'users').filter(function (u) { return toBool_(u.active); });
-  for (let ui = 0; ui < activeUsers.length; ui++) {
-    const ue = String(activeUsers[ui].email || '').trim().toLowerCase();
-    if (ue) ownEmailSet[ue] = true;
-  }
-
-  const customers = readTable_(ss, 'customers');
-  const existingInbound = readTable_(ss, 'inbound_emails');
-  const existingCustomerEmails = readTable_(ss, 'customer_emails');
-  const mailIndexes = buildCustomerMailIndexes_(
-    customers,
-    existingInbound,
-    existingCustomerEmails,
-    ownEmailSet,
-  );
-
-  const nowIso = new Date().toISOString();
+function rematchPendingInboundInternal_(
+  ss,
+  actorId,
+  existingInbound,
+  existingCustomerEmails,
+  mailIndexes,
+  nowIso,
+) {
   let matchedCount = 0;
   let byEmail = 0;
   let byThread = 0;
@@ -3751,7 +3749,7 @@ function handleRematchInboundEmails_(ss, actor) {
         customer,
         gmailMsg,
         String(row.subject || ''),
-        actor.id,
+        actorId,
         nowIso,
         'client_file',
       );
@@ -3788,7 +3786,7 @@ function handleRematchInboundEmails_(ss, actor) {
       logActivity_(
         ss,
         customer.id,
-        actor.id,
+        actorId,
         'Gelen E-posta Eşleştirildi',
         String(row.fromEmail || '') + ' otomatik olarak müşteriye bağlandı (' + reasonLabel + ')',
       );
@@ -3800,6 +3798,8 @@ function handleRematchInboundEmails_(ss, actor) {
       matchedCustomerId: customer.id,
       processedAt: nowIso,
     });
+    row.status = 'matched';
+    row.matchedCustomerId = customer.id;
 
     matchedCount++;
     if (match.reason === 'email') byEmail++;
@@ -3812,6 +3812,43 @@ function handleRematchInboundEmails_(ss, actor) {
     byEmail: byEmail,
     byThread: byThread,
     byDomain: byDomain,
+  };
+}
+
+function handleRematchInboundEmails_(ss, actor) {
+  requireWrite_(actor);
+  const ownEmailSet = {};
+  const activeUsers = readTable_(ss, 'users').filter(function (u) { return toBool_(u.active); });
+  for (let ui = 0; ui < activeUsers.length; ui++) {
+    const ue = String(activeUsers[ui].email || '').trim().toLowerCase();
+    if (ue) ownEmailSet[ue] = true;
+  }
+
+  const customers = readTable_(ss, 'customers');
+  const existingInbound = readTable_(ss, 'inbound_emails');
+  const existingCustomerEmails = readTable_(ss, 'customer_emails');
+  const mailIndexes = buildCustomerMailIndexes_(
+    customers,
+    existingInbound,
+    existingCustomerEmails,
+    ownEmailSet,
+  );
+
+  const nowIso = new Date().toISOString();
+  const res = rematchPendingInboundInternal_(
+    ss,
+    actor.id,
+    existingInbound,
+    existingCustomerEmails,
+    mailIndexes,
+    nowIso,
+  );
+
+  return {
+    matchedCount: res.matchedCount,
+    byEmail: res.byEmail,
+    byThread: res.byThread,
+    byDomain: res.byDomain,
     inboundEmails: readInboundEmailsForBootstrap_(ss),
     customerEmails: readCustomerEmailsForBootstrap_(ss),
   };

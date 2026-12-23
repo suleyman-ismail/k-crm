@@ -8,6 +8,7 @@ import {
   Link2,
   Loader2,
   Mail,
+  MailOpen,
   Paperclip,
   RefreshCw,
   Search,
@@ -63,6 +64,8 @@ export function InboundEmailInboxModal() {
   const inboundSyncing = useCrmStore((s) => s.inboundSyncing);
   const syncInboundEmailsNow = useCrmStore((s) => s.syncInboundEmailsNow);
   const rematchInboundEmails = useCrmStore((s) => s.rematchInboundEmails);
+  const inboundReadIds = useCrmStore((s) => s.inboundReadIds);
+  const setInboundEmailRead = useCrmStore((s) => s.setInboundEmailRead);
   const approveInboundEmail = useCrmStore((s) => s.approveInboundEmail);
   const linkInboundEmail = useCrmStore((s) => s.linkInboundEmail);
   const dismissInboundEmail = useCrmStore((s) => s.dismissInboundEmail);
@@ -523,6 +526,7 @@ export function InboundEmailInboxModal() {
                   : pendingItems
               ).map((item) => {
                 const isSupplier = classifyInboundEmail(item) === 'supplier';
+                const isRead = inboundReadIds.includes(item.id);
                 const suggested = findSuggestedCustomerForInbound(
                   item,
                   customers,
@@ -540,11 +544,22 @@ export function InboundEmailInboxModal() {
                 return (
                   <article
                     key={item.id}
-                    className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900"
+                    className={`rounded-2xl border p-4 shadow-xs transition ${
+                      isRead
+                        ? 'border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900'
+                        : 'border-sky-300/90 bg-sky-50/40 dark:border-sky-900/70 dark:bg-sky-950/20'
+                    }`}
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
                         <h3 className="flex flex-wrap items-center gap-1.5 break-words text-sm font-extrabold text-zinc-900 dark:text-white">
+                          {!isRead && (
+                            <span
+                              title="Okunmadı"
+                              aria-label="Okunmadı"
+                              className="inline-block h-2 w-2 shrink-0 rounded-full bg-sky-600 dark:bg-sky-400"
+                            />
+                          )}
                           {item.isSpam && (
                             <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-800 dark:bg-rose-950/70 dark:text-rose-200">
                               <ShieldAlert className="h-3 w-3" aria-hidden="true" />
@@ -557,6 +572,12 @@ export function InboundEmailInboxModal() {
                               Tedarikçi
                             </span>
                           )}
+                          {!suggested && !isSupplier && (
+                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-200">
+                              <UserPlus className="h-3 w-3" aria-hidden="true" />
+                              Yeni Müşteri
+                            </span>
+                          )}
                           <span>{item.subject || '(Konusuz E-posta)'}</span>
                         </h3>
                         <p className="mt-0.5 break-all text-xs font-semibold text-zinc-700 dark:text-zinc-300">
@@ -564,9 +585,37 @@ export function InboundEmailInboxModal() {
                           <span className="kcrm-orange-text">{item.fromEmail}</span>
                         </p>
                       </div>
-                      <span className="shrink-0 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-                        {formatDateLabel(item.receivedAt)}
-                      </span>
+                      <div className="flex shrink-0 flex-col items-end gap-1.5">
+                        <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                          {formatDateLabel(item.receivedAt)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setInboundEmailRead(item.id, !isRead)}
+                          aria-label={
+                            isRead
+                              ? `${item.fromEmail} mailini okunmadı olarak işaretle`
+                              : `${item.fromEmail} mailini okundu olarak işaretle`
+                          }
+                          className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-bold transition ${
+                            isRead
+                              ? 'border-zinc-200 bg-white text-zinc-600 hover:border-sky-400 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
+                              : 'border-sky-300 bg-sky-100 text-sky-900 hover:bg-sky-200 dark:border-sky-800 dark:bg-sky-950/70 dark:text-sky-200'
+                          }`}
+                        >
+                          {isRead ? (
+                            <>
+                              <Mail className="h-3 w-3 text-sky-600" aria-hidden="true" />
+                              <span>Okunmadı</span>
+                            </>
+                          ) : (
+                            <>
+                              <MailOpen className="h-3 w-3" aria-hidden="true" />
+                              <span>Okundu</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
                     </div>
 
                     {item.snippet && (

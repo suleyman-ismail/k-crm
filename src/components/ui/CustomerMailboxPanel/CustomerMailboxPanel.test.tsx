@@ -339,4 +339,33 @@ describe('CustomerMailboxPanel', () => {
     fireEvent.click(screen.getByLabelText('#3 numaralı e-postayı spam değil olarak işaretle'));
     expect(markEmailNotSpam).toHaveBeenCalledWith('email', 'eml_3');
   });
+
+  it('allows marking inbound emails as read and unread individually and via Tümünü Okundu Yap', () => {
+    window.localStorage.clear();
+    useCrmStore.setState({
+      emailReadAtByCustomer: {},
+      emailReadIds: ['eml_1'],
+      emailUnreadIds: ['eml_3'],
+    });
+
+    render(<CustomerMailboxPanel customer={customerA} />);
+
+    // Unread indicator is visible in header and on collapsed row #3
+    expect(screen.getByText('1 okunmamış')).toBeInTheDocument();
+    expect(screen.getByLabelText('Okunmadı')).toBeInTheDocument();
+
+    // Expanding unread #3 automatically marks it read
+    fireEvent.click(screen.getByRole('button', { name: /#3.*Re: Plovdiv Steel Hangar Inquiry/i }));
+    expect(screen.queryByText('1 okunmamış')).not.toBeInTheDocument();
+
+    // User can toggle it right back to unread
+    fireEvent.click(screen.getByLabelText('#3 numaralı e-postayı okunmadı olarak işaretle'));
+    expect(screen.getByText('1 okunmamış')).toBeInTheDocument();
+
+    // And clear all with Tümünü Okundu Yap
+    fireEvent.click(
+      screen.getByLabelText('Bu müşterideki tüm gelen e-postaları okundu olarak işaretle'),
+    );
+    expect(screen.queryByText('1 okunmamış')).not.toBeInTheDocument();
+  });
 });

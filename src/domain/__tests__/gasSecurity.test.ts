@@ -2039,9 +2039,13 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
           getMessages: () => [
             mockMessages.msg_matched_1,
             mockMessages.msg_outbound_gmail_1,
-            mockMessages.msg_candidate_1,
             mockMessages.msg_internal_cf7,
           ],
+        },
+        {
+          getId: () => 'th_candidate_1',
+          getLabels: () => [{ getName: () => 'Kadnar Group' }],
+          getMessages: () => [mockMessages.msg_candidate_1],
         },
         {
           getId: () => 'th_personal',
@@ -2741,5 +2745,71 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
         'We need 4 units.',
       ),
     ).toBe(false);
+  });
+
+  it('v1.3.32: syncInboundEmailsNow automatically rematches previously-pending inbound emails', () => {
+    const { ctx, sheets } = createGasHarness();
+    ctx.GmailApp = {
+      getAliases: () => [],
+      search: () => [],
+      getMessageById: () => null,
+    };
+    (ctx.setupKCRM as (...a: string[]) => unknown)(
+      'superboss',
+      'SuperPass#2026!',
+      'Super Boss',
+      'export@kadnargroup.com',
+    );
+    const adminToken = (
+      callDoPost(ctx, {
+        action: 'login',
+        payload: { username: 'superboss', password: 'SuperPass#2026!' },
+      }).data as { token: string }
+    ).token;
+
+    const cNord = (
+      callDoPost(ctx, {
+        action: 'createCustomer',
+        token: adminToken,
+        payload: {
+          companyName: 'Nord Modular AB',
+          contactName: 'Sven',
+          phone: '+46700000000',
+          email: 'sven@nordmodular.se',
+          country: 'İsveç',
+          productGroup: 'prefab_materials',
+        },
+      }).data as { id: string }
+    ).id;
+
+    const inbSheet = sheets.get('inbound_emails')!;
+    const headers = inbSheet.rows[0] as string[];
+    const pendingObj: Record<string, unknown> = {
+      id: 'inb_auto_1',
+      gmailMessageId: 'gm_auto_1',
+      threadId: 'th_auto_1',
+      fromName: 'Sven',
+      fromEmail: 'sven@nordmodular.se',
+      toEmail: 'export@kadnargroup.com',
+      subject: 'Late arrival match',
+      snippet: 'Hi again',
+      attachmentsJson: '[]',
+      status: 'pending',
+      matchedCustomerId: '',
+      receivedAt: '2026-12-23T12:00:00.000Z',
+      processedAt: '2026-12-23T12:00:05.000Z',
+      isSpam: false,
+    };
+    inbSheet.rows.push(headers.map((h) => (h in pendingObj ? pendingObj[h] : '')));
+
+    const syncRes = callDoPost(ctx, { action: 'syncInboundEmailsNow', token: adminToken });
+    expect(syncRes.ok).toBe(true);
+    expect((syncRes.data as { matchedCount: number }).matchedCount).toBe(1);
+
+    const stIdx = headers.indexOf('status');
+    const mcIdx = headers.indexOf('matchedCustomerId');
+    const matchedRow = inbSheet.rows.slice(1).find((r: unknown[]) => r[headers.indexOf('id')] === 'inb_auto_1')!;
+    expect(matchedRow[stIdx]).toBe('matched');
+    expect(matchedRow[mcIdx]).toBe(cNord);
   });
 });

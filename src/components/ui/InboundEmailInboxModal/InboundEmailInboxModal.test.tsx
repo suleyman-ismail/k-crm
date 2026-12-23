@@ -413,5 +413,41 @@ describe('InboundEmailInboxModal', () => {
       screen.getByRole('button', { name: 'finance@reway.de mailini REWAY GmbH müşterisine bağla' }),
     );
     await waitFor(() => expect(linkInboundEmail).toHaveBeenCalledWith('inb_colleague', 'cus_reway'));
+    expect(screen.queryByText('Yeni Müşteri')).not.toBeInTheDocument();
+  });
+
+  it('labels unmatched customer emails as Yeni Müşteri and supports Okundu / Okunmadı toggle', () => {
+    window.localStorage.clear();
+    useCrmStore.setState({
+      inboundReadIds: [],
+      customers: [],
+      inboundEmails: [
+        {
+          id: 'inb_new_lead',
+          gmailMessageId: 'gm_new_1',
+          threadId: 'th_new_1',
+          fromName: 'Mark',
+          fromEmail: 'mark@newbuyer.nl',
+          toEmail: 'export@kadnargroup.com',
+          subject: 'Need quote for 5 containers',
+          snippet: 'Please quote 5 flat-pack units.',
+          attachments: [],
+          status: 'pending',
+          matchedCustomerId: '',
+          receivedAt: '2026-12-23T12:00:00.000Z',
+          processedAt: '2026-12-23T12:00:05.000Z',
+        },
+      ],
+    });
+
+    render(<InboundEmailInboxModal />);
+    expect(screen.getByText('Yeni Müşteri')).toBeInTheDocument();
+    expect(screen.getByLabelText('Okunmadı')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText('mark@newbuyer.nl mailini okundu olarak işaretle'));
+    expect(screen.queryByLabelText('Okunmadı')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText('mark@newbuyer.nl mailini okunmadı olarak işaretle'));
+    expect(screen.getByLabelText('Okunmadı')).toBeInTheDocument();
   });
 });
