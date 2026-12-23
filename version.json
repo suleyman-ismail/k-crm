@@ -1,11 +1,11 @@
 {
-  "version": "1.3.31",
+  "version": "1.3.32",
   "releasedAt": "2026-12-23",
-  "title": "K CRM v1.3.31 — Genel Mailler, Akıllı Eşleştirme & Yeni Talep Bildirimi",
+  "title": "K CRM v1.3.32 — Yeni Müşteri Etiketi, Kart Mail İşareti & Okundu/Okunmadı",
   "highlights": [
-    "Aday Kutusu adı her yerde \"Genel Mailler\" oldu; sekmelere göre açıklayıcı alt başlıklar ve sekme erişilebilirliği eklendi",
-    "Mevcut müşteri mailleri artık birebir adresin yanı sıra aynı yazışma zinciri ve aynı şirket alan adından da otomatik tanınıp müşteri kartına bağlanır",
-    "Bekleyen mailleri tek tıkla mevcut müşterilere eşleştiren \"Müşterileri Eşleştir\" düğmesi ve önerilen müşteri kartı rozeti eklendi",
-    "Spam ve Tedarikçi dışındaki yeni müşteri talepleri Genel Mailler'e düştüğünde yöneticilere otomatik bildirim gider"
+    "Her Gmail taramasında bekleyen mailler de mevcut müşterilerle otomatik yeniden eşleştirilir",
+    "Genel Mailler'de mevcut müşteriye eşleşmeyen ve tedarikçi olmayan maillerde \"Yeni Müşteri\" etiketi görünür",
+    "Yeni gelen maili olan müşteri kartlarında (Liste, Pano ve Başa Tutturulanlar) tıklanınca doğrudan E-postalar sekmesini açan bildirim rozeti belirir",
+    "Hem müşteri kartındaki hem Genel Mailler'deki e-postalar tek tıkla Okundu / Okunmadı olarak işaretlenebilir"
   ]
 }
