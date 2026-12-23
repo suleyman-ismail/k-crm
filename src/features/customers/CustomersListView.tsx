@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type TouchEvent } from 'react';
 import {
-  FileSpreadsheet,
   Inbox,
   Kanban,
   List,
@@ -38,10 +37,6 @@ import { useCrmStore } from '@/store/useCrmStore';
 import type { Customer, CustomerStage, LostCustomerStage } from '@/types/crm';
 import { CustomersBoardView } from './CustomersBoardView';
 
-interface CustomersListViewProps {
-  onOpenExcelImport: () => void;
-}
-
 type CustomersViewMode = 'list' | 'board';
 type StageFilterValue = CustomerStage | 'all' | 'active_all' | 'lost_all';
 
@@ -53,7 +48,7 @@ function readInitialViewMode(): CustomersViewMode {
   }
 }
 
-export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps) {
+export function CustomersListView() {
   const customers = useCrmStore((s) => s.customers);
   const customerTags = useCrmStore((s) => s.customerTags);
   const users = useCrmStore((s) => s.users);
@@ -343,14 +338,6 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
           </button>
           <button
             type="button"
-            onClick={onOpenExcelImport}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
-          >
-            <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
-            Excel İçe Aktar
-          </button>
-          <button
-            type="button"
             onClick={() => setNewCustomerModalOpen(true)}
             className="kcrm-orange-btn inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs"
           >
@@ -463,7 +450,7 @@ export function CustomersListView({ onOpenExcelImport }: CustomersListViewProps)
             Eşleşen müşteri kaydı bulunamadı.
           </p>
           <p className="mt-1 text-xs text-zinc-500">
-            Alttaki <strong>+</strong> butonundan yeni müşteri ekleyebilir veya Excel listesi yükleyebilirsiniz.
+            Alttaki <strong>+</strong> butonundan yeni müşteri ekleyebilir veya Ayarlar → Sistem bölümünden Excel listesi yükleyebilirsiniz.
           </p>
         </div>
       ) : viewMode === 'board' ? (

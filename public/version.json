@@ -1,11 +1,9 @@
 {
-  "version": "1.3.32",
+  "version": "1.3.33",
   "releasedAt": "2026-12-23",
-  "title": "K CRM v1.3.32 — Yeni Müşteri Etiketi, Kart Mail İşareti & Okundu/Okunmadı",
+  "title": "K CRM v1.3.33 — Sadeleştirilmiş Arayüz (Excel İçe Aktarım Ayarlar'da)",
   "highlights": [
-    "Her Gmail taramasında bekleyen mailler de mevcut müşterilerle otomatik yeniden eşleştirilir",
-    "Genel Mailler'de mevcut müşteriye eşleşmeyen ve tedarikçi olmayan maillerde \"Yeni Müşteri\" etiketi görünür",
-    "Yeni gelen maili olan müşteri kartlarında (Liste, Pano ve Başa Tutturulanlar) tıklanınca doğrudan E-postalar sekmesini açan bildirim rozeti belirir",
-    "Hem müşteri kartındaki hem Genel Mailler'deki e-postalar tek tıkla Okundu / Okunmadı olarak işaretlenebilir"
+    "Excel / CSV İçe Aktar düğmesi Pano ve Müşteriler ekranlarından kaldırılarak Ayarlar → Sistem sekmesine taşındı",
+    "Toplu içe aktarma düğmesi yalnızca yazma yetkisi olan kullanıcılara gösterilir"
   ]
 }

@@ -11,6 +11,7 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  FileSpreadsheet,
   KeyRound,
   Link2,
   Lock,
@@ -30,7 +31,7 @@ import { Modal } from '@/components/ui/Modal/Modal';
 import { PasswordInput } from '@/components/ui/PasswordInput/PasswordInput';
 import { APP_VERSION, CHANGELOG_RELEASES, ROLE_LABELS } from '@/domain/constants';
 import { buildWhatsAppUrl } from '@/domain/pricing';
-import { canAssignRole, canManageUsers } from '@/domain/permissions';
+import { canAssignRole, canManageUsers, canWrite } from '@/domain/permissions';
 import {
   crmApi,
   getConfiguredApiUrl,
@@ -46,6 +47,7 @@ interface AdminSettingsViewProps {
   onEnablePush: () => Promise<{ ok: boolean; message: string }>;
   onSendTestPush: () => Promise<{ ok: boolean; message: string }>;
   onInstallPwa: () => Promise<boolean>;
+  onOpenExcelImport: () => void;
 }
 
 interface PendingInviteCard {
@@ -77,6 +79,7 @@ export function AdminSettingsView({
   onEnablePush,
   onSendTestPush,
   onInstallPwa,
+  onOpenExcelImport,
 }: AdminSettingsViewProps) {
   const user = useCrmStore((s) => s.user);
   const users = useCrmStore((s) => s.users);
@@ -91,6 +94,7 @@ export function AdminSettingsView({
   const pushToast = useCrmStore((s) => s.pushToast);
 
   const isAdmin = canManageUsers(user);
+  const writable = canWrite(user);
   const [settingsTab, setSettingsTab] = useState<'account' | 'notifications' | 'team' | 'system'>(
     'account',
   );
@@ -1218,6 +1222,35 @@ export function AdminSettingsView({
               </div>
             )}
           </div>
+        </section>
+      )}
+
+      {/* Excel / CSV Bulk Customer Import (hidden inside Settings > System) */}
+      {settingsTab === 'system' && writable && (
+        <section
+          aria-label="Toplu müşteri içe aktarımı"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900"
+        >
+          <div className="min-w-0 space-y-0.5">
+            <div className="flex items-center gap-2">
+              <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
+              <h2 className="text-sm font-bold text-zinc-900 dark:text-white">
+                Veri İçe Aktarma
+              </h2>
+            </div>
+            <p className="text-xs text-zinc-500">
+              Excel (.xlsx / .xls) veya CSV dosyasından toplu müşteri listesi yükleyin.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenExcelImport}
+            aria-label="Excel veya CSV müşteri listesi içe aktar"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-200 dark:hover:bg-zinc-800"
+          >
+            <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
+            Excel İçe Aktar
+          </button>
         </section>
       )}
 

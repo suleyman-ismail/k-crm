@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   ChevronDown,
   ClockAlert,
-  FileSpreadsheet,
   FileX2,
   Globe2,
   Inbox,
@@ -46,11 +45,7 @@ import { buildWhatsAppUrl, calculatePricingSummary, formatMoney } from '@/domain
 import { canViewCosts, canWrite } from '@/domain/permissions';
 import { useCrmStore } from '@/store/useCrmStore';
 
-interface DashboardViewProps {
-  onOpenExcelImport: () => void;
-}
-
-export function DashboardView({ onOpenExcelImport }: DashboardViewProps) {
+export function DashboardView() {
   const user = useCrmStore((s) => s.user);
   const users = useCrmStore((s) => s.users);
   const customers = useCrmStore((s) => s.customers);
@@ -251,14 +246,6 @@ export function DashboardView({ onOpenExcelImport }: DashboardViewProps) {
                 {pendingInboundCount}
               </span>
             )}
-          </button>
-          <button
-            type="button"
-            onClick={onOpenExcelImport}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 shadow-xs hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
-          >
-            <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
-            Excel İçe Aktar
           </button>
           <button
             type="button"

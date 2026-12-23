@@ -336,9 +336,9 @@ export function App() {
           {activeCustomer && customerViewMode === 'page' ? (
             <CustomerDetailView customer={activeCustomer} mode="page" />
           ) : activeTab === 'dashboard' ? (
-            <DashboardView onOpenExcelImport={() => setExcelImportOpen(true)} />
+            <DashboardView />
           ) : activeTab === 'customers' ? (
-            <CustomersListView onOpenExcelImport={() => setExcelImportOpen(true)} />
+            <CustomersListView />
           ) : activeTab === 'tasks' ? (
             <CalendarView initialSection="tasks" />
           ) : activeTab === 'calendar' ? (
@@ -352,6 +352,7 @@ export function App() {
               onEnablePush={pwa.enablePushNotifications}
               onSendTestPush={pwa.sendTestPushNotification}
               onInstallPwa={pwa.triggerInstallPrompt}
+              onOpenExcelImport={() => setExcelImportOpen(true)}
             />
           )}
         </AppShell>

@@ -126,13 +126,14 @@ describe('PinnedCustomerSquareGrid & CustomersListView pinned/colored cards', ()
   });
 
   it('keeps pinned customers strictly in the top square grid in list mode without duplicating them as long rows', () => {
-    render(<CustomersListView onOpenExcelImport={vi.fn()} />);
+    render(<CustomersListView />);
 
     // Pinned customer appears once (inside the top square grid), not twice
     expect(screen.getByTestId('pinned-customers-square-grid')).toBeInTheDocument();
     expect(screen.getAllByText('Alpine Steel Structures GmbH')).toHaveLength(1);
     expect(screen.getByText('Diğer Müşteriler (1)')).toBeInTheDocument();
     expect(screen.getByText('Balkan Modular EOOD')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Excel İçe Aktar/i })).not.toBeInTheDocument();
   });
 
   it('shows unread inbound email badge on pinned card and opens E-postalar tab on click', () => {

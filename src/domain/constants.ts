@@ -12,7 +12,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.3.32';
+export const APP_VERSION = '1.3.33';
 export const GENERAL_CHAT_ID = '__team_general__';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
@@ -266,6 +266,15 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.3.33',
+    releasedAt: '2026-12-23',
+    title: 'K CRM v1.3.33 — Sadeleştirilmiş Arayüz (Excel İçe Aktarım Ayarlar\'da)',
+    highlights: [
+      'Excel / CSV İçe Aktar düğmesi Pano ve Müşteriler ekranlarından kaldırılarak Ayarlar → Sistem sekmesine taşındı',
+      'Toplu içe aktarma düğmesi yalnızca yazma yetkisi olan kullanıcılara gösterilir',
+    ],
+  },
   {
     version: '1.3.32',
     releasedAt: '2026-12-23',
