@@ -1,10 +1,10 @@
 {
-  "version": "1.4.1",
+  "version": "1.4.3",
   "releasedAt": "2026-12-23",
-  "title": "K CRM v1.4.1 — Mobil Sekme Çubuğu, Sol Menü Ferahlığı & Koyu Mod Cilası",
+  "title": "K CRM v1.4.3 — Sağ Alt Köşede Belirgin Müşteri Sohbeti",
   "highlights": [
-    "Mobil müşteri penceresinde yatay iç sekme çubuğundaki sol kırpılma ve sağ ok çakışması doğal kaydırma ile düzeltildi; ince kaydırma çubuğu eklendi",
-    "Daraltılmış sol menüde Yenile ve Koyu simgeleri arasına net boşluk eklendi; masaüstündeki tekrarlanan Genel Mailler düğmeleri ve yüzen sohbet yerine satır içi Müşteri Sohbeti kullanıldı",
-    "E-postalar sekme rozeti yalnızca okunmamış sayısını mavi gösterecek şekilde netleştirildi; koyu modda etiket, silme ikonu ve aşama seçici kontrastı artırıldı"
+    "Müşteri Sohbeti düğmesi masaüstü, tablet ve tam sayfa mobilde sağ alt köşeye sabitlenen belirgin Kadnar turuncusu rozetli hap düğmeye taşındı",
+    "Hızlı müşteri penceresinin (modal) masaüstü/tablet görünümünde aynı belirgin sağ alt düğme, mobilde ise alt araç çubuğunda öne çıkan Sohbet düğmesi eklendi",
+    "Üst bilgi kartındaki sönük satır içi sohbet tekrarı kaldırıldı; alt boşluklar sohbet düğmesinin içerik örtmesini engelleyecek şekilde ayarlandı"
   ]
 }
