@@ -1,6 +1,6 @@
-// K CRM (Kadnar Group) Service Worker v1.4.3
+// K CRM (Kadnar Group) Service Worker v1.4.4
 // Cache-first for immutable Vite hashed assets & versioned icons/manifest + network-first (no-cache) HTML navigation + RFC 8291 encrypted & tickle fallback VAPID Web Push receiver
-const CACHE_NAME = 'k-crm-v1.4.3';
+const CACHE_NAME = 'k-crm-v1.4.4';
 const CORE_SHELL = [
   './',
   'index.html',

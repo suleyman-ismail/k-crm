@@ -403,4 +403,34 @@ describe('CustomerMailboxPanel', () => {
       countTotalUnreadCustomerEmails([customerA], sampleEmails, {}, ['eml_1', 'eml_3'], [], nowMs),
     ).toBe(0);
   });
+
+  it('keeps only one email expanded at a time (accordion behavior)', () => {
+    render(<CustomerMailboxPanel customer={customerA} />);
+
+    const row3Btn = screen.getByRole('button', { name: /#3.*Re: Plovdiv Steel Hangar Inquiry/i });
+    const row2Btn = screen.getByRole('button', { name: /#2.*Re: Plovdiv Steel Hangar Inquiry/i });
+
+    fireEvent.click(row3Btn);
+    expect(row3Btn).toHaveAttribute('aria-expanded', 'true');
+    expect(row2Btn).toHaveAttribute('aria-expanded', 'false');
+    expect(
+      screen.getByText('Thank you, can we revise the roof slope to 25 degrees?'),
+    ).toBeInTheDocument();
+
+    fireEvent.click(row2Btn);
+    expect(row2Btn).toHaveAttribute('aria-expanded', 'true');
+    expect(row3Btn).toHaveAttribute('aria-expanded', 'false');
+    expect(
+      screen.getByText('Dear Miroslav, please find our initial offer attached.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('Thank you, can we revise the roof slope to 25 degrees?'),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(row2Btn);
+    expect(row2Btn).toHaveAttribute('aria-expanded', 'false');
+    expect(
+      screen.queryByText('Dear Miroslav, please find our initial offer attached.'),
+    ).not.toBeInTheDocument();
+  });
 });

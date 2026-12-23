@@ -75,7 +75,7 @@ export function CustomerMailboxPanel({
   const [filter, setFilter] = useState<CustomerEmailFilter>('all');
   const [order, setOrder] = useState<CustomerEmailOrder>('newest');
   const [query, setQuery] = useState('');
-  const [expandedMap, setExpandedMap] = useState<Record<string, boolean>>({});
+  const [expandedEmailId, setExpandedEmailId] = useState<string | null>(null);
   const [bubbleEmailId, setBubbleEmailId] = useState<string | null>(null);
   const [commentText, setCommentText] = useState('');
 
@@ -83,7 +83,7 @@ export function CustomerMailboxPanel({
     setFilter('all');
     setOrder('newest');
     setQuery('');
-    setExpandedMap({});
+    setExpandedEmailId(null);
     setBubbleEmailId(null);
     setCommentText('');
   }, [customer.id]);
@@ -181,10 +181,7 @@ export function CustomerMailboxPanel({
 
   const toggleExpanded = (id: string, currentlyOpen: boolean, isUnread: boolean) => {
     const nextOpen = !currentlyOpen;
-    setExpandedMap((prev) => ({
-      ...prev,
-      [id]: nextOpen,
-    }));
+    setExpandedEmailId(nextOpen ? id : null);
     if (nextOpen && isUnread) {
       setCustomerEmailRead(id, true);
     }
@@ -397,7 +394,7 @@ export function CustomerMailboxPanel({
               emailUnreadIds,
             );
             const bodyText = (email.bodyText || '').trim();
-            const isOpen = Boolean(expandedMap[email.id]);
+            const isOpen = expandedEmailId === email.id;
             const sentByName = email.sentByUserId ? usersById.get(email.sentByUserId) : undefined;
             const attachments = email.attachments ?? [];
             const emailComments = (emailCommentsMap.get(email.id) ?? []).slice().sort((a, b) =>

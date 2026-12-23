@@ -555,4 +555,113 @@ describe('InboundEmailInboxModal', () => {
     const ids = [...document.querySelectorAll('[id]')].map((el) => el.id);
     expect(new Set(ids).size).toBe(ids.length);
   });
+
+  it('keeps only one email expanded at a time in pending and history tabs and closes stale inline forms', () => {
+    useCrmStore.setState({
+      inboundReadIds: [],
+      inboundEmails: [
+        {
+          id: 'inb_p1',
+          gmailMessageId: 'gm_p1',
+          threadId: 'th_p1',
+          fromName: 'Lead One',
+          fromEmail: 'one@alpha.de',
+          toEmail: 'export@kadnargroup.com',
+          subject: 'First Pending Quote',
+          snippet: 'First pending body text.',
+          attachments: [],
+          status: 'pending',
+          matchedCustomerId: '',
+          receivedAt: '2026-12-23T11:00:00.000Z',
+          processedAt: '2026-12-23T11:00:05.000Z',
+        },
+        {
+          id: 'inb_p2',
+          gmailMessageId: 'gm_p2',
+          threadId: 'th_p2',
+          fromName: 'Lead Two',
+          fromEmail: 'two@beta.fr',
+          toEmail: 'export@kadnargroup.com',
+          subject: 'Second Pending Quote',
+          snippet: 'Second pending body text.',
+          attachments: [],
+          status: 'pending',
+          matchedCustomerId: '',
+          receivedAt: '2026-12-23T10:00:00.000Z',
+          processedAt: '2026-12-23T10:00:05.000Z',
+        },
+        {
+          id: 'inb_h1',
+          gmailMessageId: 'gm_h1',
+          threadId: 'th_h1',
+          fromName: 'Hist One',
+          fromEmail: 'h1@gamma.de',
+          toEmail: 'export@kadnargroup.com',
+          subject: 'First Archived Mail',
+          snippet: 'First archived body text.',
+          attachments: [],
+          status: 'dismissed',
+          matchedCustomerId: '',
+          receivedAt: '2026-12-20T11:00:00.000Z',
+          processedAt: '2026-12-20T11:05:00.000Z',
+        },
+        {
+          id: 'inb_h2',
+          gmailMessageId: 'gm_h2',
+          threadId: 'th_h2',
+          fromName: 'Hist Two',
+          fromEmail: 'h2@delta.de',
+          toEmail: 'export@kadnargroup.com',
+          subject: 'Second Archived Mail',
+          snippet: 'Second archived body text.',
+          attachments: [],
+          status: 'dismissed',
+          matchedCustomerId: '',
+          receivedAt: '2026-12-19T11:00:00.000Z',
+          processedAt: '2026-12-19T11:05:00.000Z',
+        },
+      ],
+    });
+
+    render(<InboundEmailInboxModal />);
+
+    const p1Toggle = screen.getByRole('button', { name: /First Pending Quote/i });
+    const p2Toggle = screen.getByRole('button', { name: /Second Pending Quote/i });
+
+    fireEvent.click(p1Toggle);
+    expect(p1Toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('First pending body text.')).toBeInTheDocument();
+
+    // Open inline approve form on item 1
+    fireEvent.click(screen.getByLabelText('one@alpha.de adresini yeni müşteri olarak ekle'));
+    expect(screen.getByLabelText('Firma veya müşteri adı')).toBeInTheDocument();
+
+    // Opening item 2 collapses item 1 and clears its inline form
+    fireEvent.click(p2Toggle);
+    expect(p1Toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(p2Toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.queryByText('First pending body text.')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Firma veya müşteri adı')).not.toBeInTheDocument();
+    expect(screen.getByText('Second pending body text.')).toBeInTheDocument();
+
+    // Clicking item 2 again closes it
+    fireEvent.click(p2Toggle);
+    expect(p2Toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('Second pending body text.')).not.toBeInTheDocument();
+
+    // History tab enforces the same single-open accordion
+    fireEvent.click(screen.getByRole('tab', { name: /Eşleşen & Arşiv/i }));
+    const h1Toggle = screen.getByRole('button', { name: /First Archived Mail/i });
+    const h2Toggle = screen.getByRole('button', { name: /Second Archived Mail/i });
+
+    fireEvent.click(h1Toggle);
+    expect(h1Toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('First archived body text.')).toBeInTheDocument();
+
+    fireEvent.click(h2Toggle);
+    expect(h1Toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(h2Toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.queryByText('First archived body text.')).not.toBeInTheDocument();
+    expect(screen.getByText('Second archived body text.')).toBeInTheDocument();
+  });
 });

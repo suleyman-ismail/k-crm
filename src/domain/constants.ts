@@ -12,7 +12,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.4.3';
+export const APP_VERSION = '1.4.4';
 export const GENERAL_CHAT_ID = '__team_general__';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
@@ -276,6 +276,15 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.4.4',
+    releasedAt: '2026-12-23',
+    title: 'K CRM v1.4.4 — Tek Açık E-posta (Akordeon) Görünümü',
+    highlights: [
+      'Müşteri E-posta Kutusu ve Genel Mailler listelerinde aynı anda yalnızca bir e-posta açık kalır; yeni bir mail açıldığında önceki otomatik kapanır',
+      'Genel Mailler sekmeleri arasında geçiş yapılırken veya başka mail açıldığında açık kalan işlem formları temizlenir',
+    ],
+  },
   {
     version: '1.4.3',
     releasedAt: '2026-12-23',

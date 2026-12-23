@@ -83,7 +83,7 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
   const panelId = `${mode}-inbound-panel`;
 
   const [section, setSection] = useState<InboxSection>('pending');
-  const [expandedMap, setExpandedMap] = useState<Record<string, boolean>>({});
+  const [expandedItemId, setExpandedItemId] = useState<string | null>(null);
   const [activeAction, setActiveAction] = useState<{
     id: string;
     mode: 'approve' | 'link';
@@ -176,6 +176,13 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
     return activeSectionItems.filter((item) => !readSet.has(item.id)).map((item) => item.id);
   }, [activeSectionItems, inboundReadIds]);
 
+  const selectSection = (next: InboxSection) => {
+    setSection(next);
+    setExpandedItemId(null);
+    setActiveAction(null);
+    setFormError('');
+  };
+
   const toggleRowExpanded = (
     id: string,
     currentlyOpen: boolean,
@@ -183,15 +190,13 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
     markReadOnOpen: boolean,
   ) => {
     const nextOpen = !currentlyOpen;
-    setExpandedMap((prev) => ({
-      ...prev,
-      [id]: nextOpen,
-    }));
+    setExpandedItemId(nextOpen ? id : null);
     if (nextOpen && markReadOnOpen && !isRead) {
       setInboundEmailRead(id, true);
     }
-    if (!nextOpen && activeAction?.id === id) {
+    if (activeAction && (!nextOpen || activeAction.id !== id)) {
       setActiveAction(null);
+      setFormError('');
     }
   };
 
@@ -230,6 +235,7 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
   };
 
   const handleClose = () => {
+    setExpandedItemId(null);
     setActiveAction(null);
     setFormError('');
     setOpen(false);
@@ -259,6 +265,7 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
     try {
       await linkInboundEmail(item.id, customerId);
       setActiveAction(null);
+      setExpandedItemId((prev) => (prev === item.id ? null : prev));
     } catch (err) {
       pushToast('error', err instanceof Error ? err.message : 'Müşteriye bağlanamadı.');
     } finally {
@@ -289,6 +296,7 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
     try {
       const res = await approveInboundEmail(parsed.data);
       setActiveAction(null);
+      setExpandedItemId((prev) => (prev === item.id ? null : prev));
       if (res.customer) {
         if (mode === 'modal') {
           setOpen(false);
@@ -319,6 +327,7 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
     try {
       await linkInboundEmail(parsed.data.id, parsed.data.customerId);
       setActiveAction(null);
+      setExpandedItemId((prev) => (prev === item.id ? null : prev));
       if (mode === 'modal') {
         setOpen(false);
       }
@@ -335,6 +344,7 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
     setBusyId(item.id);
     try {
       await dismissInboundEmail(item.id);
+      setExpandedItemId((prev) => (prev === item.id ? null : prev));
       if (activeAction?.id === item.id) {
         setActiveAction(null);
       }
@@ -409,7 +419,7 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
               role="tab"
               aria-selected={section === 'pending'}
               aria-controls={panelId}
-              onClick={() => setSection('pending')}
+              onClick={() => selectSection('pending')}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
                 section === 'pending'
                   ? 'bg-[#1D1D1D] text-white dark:bg-zinc-100 dark:text-zinc-950'
@@ -443,7 +453,7 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
               role="tab"
               aria-selected={section === 'supplier'}
               aria-controls={panelId}
-              onClick={() => setSection('supplier')}
+              onClick={() => selectSection('supplier')}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
                 section === 'supplier'
                   ? 'bg-[#1D1D1D] text-white dark:bg-zinc-100 dark:text-zinc-950'
@@ -475,7 +485,7 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
               role="tab"
               aria-selected={section === 'spam'}
               aria-controls={panelId}
-              onClick={() => setSection('spam')}
+              onClick={() => selectSection('spam')}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
                 section === 'spam'
                   ? 'bg-[#1D1D1D] text-white dark:bg-zinc-100 dark:text-zinc-950'
@@ -507,7 +517,7 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
               role="tab"
               aria-selected={section === 'history'}
               aria-controls={panelId}
-              onClick={() => setSection('history')}
+              onClick={() => selectSection('history')}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
                 section === 'history'
                   ? 'bg-[#1D1D1D] text-white dark:bg-zinc-100 dark:text-zinc-950'
@@ -615,7 +625,7 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
                     customers,
                     customerEmails,
                   );
-                  const isOpen = Boolean(expandedMap[item.id]);
+                  const isOpen = expandedItemId === item.id;
                   const isApproving = activeAction?.id === item.id && activeAction.mode === 'approve';
                   const isLinking = activeAction?.id === item.id && activeAction.mode === 'link';
                   const isBusy = busyId === item.id;
@@ -1140,7 +1150,7 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
                   const matchedCustomer = item.matchedCustomerId
                     ? customers.find((c) => c.id === item.matchedCustomerId)
                     : undefined;
-                  const isOpen = Boolean(expandedMap[item.id]);
+                  const isOpen = expandedItemId === item.id;
                   const histPanelId = `${mode}-inbound-item-${item.id}`;
 
                   return (

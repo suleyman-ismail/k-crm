@@ -1,10 +1,9 @@
 {
-  "version": "1.4.3",
+  "version": "1.4.4",
   "releasedAt": "2026-12-23",
-  "title": "K CRM v1.4.3 — Sağ Alt Köşede Belirgin Müşteri Sohbeti",
+  "title": "K CRM v1.4.4 — Tek Açık E-posta (Akordeon) Görünümü",
   "highlights": [
-    "Müşteri Sohbeti düğmesi masaüstü, tablet ve tam sayfa mobilde sağ alt köşeye sabitlenen belirgin Kadnar turuncusu rozetli hap düğmeye taşındı",
-    "Hızlı müşteri penceresinin (modal) masaüstü/tablet görünümünde aynı belirgin sağ alt düğme, mobilde ise alt araç çubuğunda öne çıkan Sohbet düğmesi eklendi",
-    "Üst bilgi kartındaki sönük satır içi sohbet tekrarı kaldırıldı; alt boşluklar sohbet düğmesinin içerik örtmesini engelleyecek şekilde ayarlandı"
+    "Müşteri E-posta Kutusu ve Genel Mailler listelerinde aynı anda yalnızca bir e-posta açık kalır; yeni bir mail açıldığında önceki otomatik kapanır",
+    "Genel Mailler sekmeleri arasında geçiş yapılırken veya başka mail açıldığında açık kalan işlem formları temizlenir"
   ]
 }
