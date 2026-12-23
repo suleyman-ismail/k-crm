@@ -15,7 +15,6 @@ import {
   Mail,
   MapPin,
   MessageCircle,
-  MessageSquare,
   Phone,
   Pin,
   StickyNote,
@@ -42,7 +41,7 @@ import {
 } from '@/domain/customerEmails';
 import { buildFollowUpDueDate } from '@/domain/stages';
 import { buildWhatsAppUrl } from '@/domain/pricing';
-import { canManageUsers, canWrite, getUnreadCustomerChatCount } from '@/domain/permissions';
+import { canManageUsers, canWrite } from '@/domain/permissions';
 import { useCrmStore } from '@/store/useCrmStore';
 import type { Customer, CustomerDetailTab, CustomerStage, LostCustomerStage } from '@/types/crm';
 import { NewCustomerModal } from './NewCustomerModal';
@@ -73,8 +72,6 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
   const deleteCustomer = useCrmStore((s) => s.deleteCustomer);
   const saveTask = useCrmStore((s) => s.saveTask);
   const workspaceItems = useCrmStore((s) => s.workspaceItems);
-  const customerMessages = useCrmStore((s) => s.customerMessages);
-  const setChatDrawerOpen = useCrmStore((s) => s.setChatDrawerOpen);
   const customerEmails = useCrmStore((s) => s.customerEmails);
   const emailReadAtByCustomer = useCrmStore((s) => s.emailReadAtByCustomer);
   const emailReadIds = useCrmStore((s) => s.emailReadIds);
@@ -217,9 +214,6 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
   ).length;
   const openTasksCount = tasks.filter((t) => t.customerId === customer.id && !t.completed).length;
   const projectsCount = customerProjects.filter((p) => p.customerId === customer.id).length;
-  const unreadCustomerChat = getUnreadCustomerChatCount(customerMessages, customer.id, user?.id);
-  const hasContactPillsBeforeChat =
-    Boolean(customer.phone.trim()) || writable || Boolean(customer.email);
 
   const handleStageSelect = async (stage: CustomerStage) => {
     if (!writable || stage === customer.stage) return;
@@ -340,7 +334,7 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
   );
 
   return (
-    <div className="space-y-3 pb-16">
+    <div className={`space-y-3 ${isModal ? 'pb-4 sm:pb-20' : 'pb-24 lg:pb-20'}`}>
       {/* Top Back button on tablet/mobile full-page only; utility actions live inside hero card */}
       {!isModal && (
         <div className="flex flex-wrap items-center justify-between gap-2 lg:hidden">
@@ -467,30 +461,6 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
                   </a>
                 )
               )}
-              {hasContactPillsBeforeChat && (
-                <span
-                  aria-hidden="true"
-                  className={`mx-0.5 h-6 w-px shrink-0 bg-zinc-200 dark:bg-zinc-700 ${
-                    isModal ? 'inline-block' : 'hidden lg:inline-block'
-                  }`}
-                />
-              )}
-              <button
-                type="button"
-                onClick={() => setChatDrawerOpen(true)}
-                aria-label={`${customer.companyName} ekip sohbetini aç (${unreadCustomerChat} okunmamış)`}
-                className={`${
-                  isModal ? 'inline-flex' : 'hidden lg:inline-flex'
-                } items-center gap-1.5 rounded-xl border border-zinc-300 bg-zinc-100/90 px-3 py-2 text-xs font-semibold text-zinc-900 transition hover:border-zinc-400 hover:bg-zinc-200/80 dark:border-zinc-700 dark:bg-zinc-800/90 dark:text-zinc-100 dark:hover:bg-zinc-700`}
-              >
-                <MessageSquare className="h-3.5 w-3.5 shrink-0 text-zinc-700 dark:text-zinc-200" aria-hidden="true" />
-                <span>Müşteri Sohbeti</span>
-                {unreadCustomerChat > 0 && (
-                  <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#F39211] px-1 text-[10px] font-extrabold leading-none text-[#1D1D1D]">
-                    {unreadCustomerChat > 9 ? '9+' : unreadCustomerChat}
-                  </span>
-                )}
-              </button>
             </div>
           </div>
         </div>

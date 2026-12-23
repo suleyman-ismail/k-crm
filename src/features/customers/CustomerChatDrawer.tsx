@@ -181,24 +181,40 @@ export function CustomerChatWidget({ customer, inModal = false }: CustomerChatWi
 
   return (
     <>
-      {/* Floating Team Chat Button on mobile/tablet full-page only (desktop uses inline button; modal uses toolbar/inline) */}
-      {!inModal && (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          aria-label={`${customer.companyName} hızlı ekip sohbeti (${unread} okunmamış)`}
-          title="Ekip Sohbeti"
-          className="fixed end-3.5 bottom-22 z-30 flex h-12 w-12 items-center justify-center gap-2 rounded-full bg-[#1D1D1D] text-xs font-bold text-white shadow-xl ring-2 ring-[#F39211] transition hover:scale-105 active:scale-95 sm:h-auto sm:w-auto sm:px-4 sm:py-3 lg:hidden"
+      {/* Always-prominent bottom-right Kadnar orange floating Müşteri Sohbeti pill */}
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-label={`${customer.companyName} müşteri sohbetini aç (${unread} okunmamış)`}
+        title={`${customer.companyName} — Müşteri Sohbeti`}
+        className={`fixed h-12 items-center gap-2.5 rounded-full bg-[#F39211] ps-2.5 pe-4 text-xs font-extrabold tracking-tight text-[#1D1D1D] shadow-[0_10px_28px_rgba(243,146,17,0.42)] ring-2 ring-white/95 transition hover:scale-[1.03] hover:bg-[#D97F0A] active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D1D1D] dark:shadow-[0_10px_30px_rgba(0,0,0,0.68)] dark:ring-[#1D1D1D] dark:focus-visible:outline-white sm:text-[13px] ${
+          inModal
+            ? 'hidden end-6 bottom-6 z-[45] sm:inline-flex'
+            : 'inline-flex end-4 bottom-22 z-30 lg:end-6 lg:bottom-6'
+        }`}
+      >
+        <span
+          aria-hidden="true"
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1D1D1D] text-[#F39211]"
         >
-          <MessageSquare className="h-5 w-5 text-[#F39211]" />
-          <span className="hidden sm:inline">Ekip Sohbeti</span>
-          {unread > 0 && (
-            <span className="absolute -end-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#F39211] px-1 text-[11px] font-extrabold text-[#1D1D1D] sm:static">
-              {unread}
+          <MessageSquare className="h-3.5 w-3.5" />
+        </span>
+        <span className="whitespace-nowrap">Müşteri Sohbeti</span>
+        {unread > 0 ? (
+          <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#1D1D1D] px-1.5 text-[11px] font-extrabold text-white">
+            {unread > 9 ? '9+' : unread}
+          </span>
+        ) : (
+          customerMsgs.length > 0 && (
+            <span
+              aria-hidden="true"
+              className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#1D1D1D]/15 px-1.5 text-[11px] font-bold text-[#1D1D1D]"
+            >
+              {customerMsgs.length > 99 ? '99+' : customerMsgs.length}
             </span>
-          )}
-        </button>
-      )}
+          )
+        )}
+      </button>
 
       {/* Slide-Over Team Chat Drawer for this Customer */}
       {open && (

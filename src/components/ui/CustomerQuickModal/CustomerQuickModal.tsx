@@ -278,14 +278,14 @@ export function CustomerQuickModal({
           <button
             type="button"
             onClick={() => setChatDrawerOpen(true)}
-            aria-label={`Ekip Sohbet (${unreadChat} okunmamış)`}
-            title="Ekip Sohbeti"
-            className="relative inline-flex h-10 flex-1 items-center justify-center gap-1 rounded-xl border border-zinc-300 bg-zinc-100/90 px-2.5 text-xs font-bold text-zinc-900 transition active:scale-95 hover:bg-zinc-200/80 dark:border-zinc-700 dark:bg-zinc-800/90 dark:text-zinc-100 dark:hover:bg-zinc-700"
+            aria-label={`Müşteri Sohbeti (${unreadChat} okunmamış)`}
+            title="Müşteri Sohbeti"
+            className="relative inline-flex h-10 flex-1 items-center justify-center gap-1 rounded-xl bg-[#F39211] px-2.5 text-xs font-extrabold text-[#1D1D1D] shadow-xs transition active:scale-95 hover:bg-[#D97F0A]"
           >
-            <MessageSquare className="h-4 w-4 shrink-0 text-zinc-700 dark:text-zinc-200" aria-hidden="true" />
-            <span>Ekip</span>
+            <MessageSquare className="h-4 w-4 shrink-0 text-[#1D1D1D]" aria-hidden="true" />
+            <span>Sohbet</span>
             {unreadChat > 0 && (
-              <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#F39211] px-1 text-[10px] font-extrabold text-[#1D1D1D]">
+              <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#1D1D1D] px-1 text-[10px] font-extrabold text-white">
                 {unreadChat > 9 ? '9+' : unreadChat}
               </span>
             )}

@@ -12,7 +12,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.4.2';
+export const APP_VERSION = '1.4.3';
 export const GENERAL_CHAT_ID = '__team_general__';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
@@ -276,6 +276,16 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.4.3',
+    releasedAt: '2026-12-23',
+    title: 'K CRM v1.4.3 — Sağ Alt Köşede Belirgin Müşteri Sohbeti',
+    highlights: [
+      'Müşteri Sohbeti düğmesi masaüstü, tablet ve tam sayfa mobilde sağ alt köşeye sabitlenen belirgin Kadnar turuncusu rozetli hap düğmeye taşındı',
+      'Hızlı müşteri penceresinin (modal) masaüstü/tablet görünümünde aynı belirgin sağ alt düğme, mobilde ise alt araç çubuğunda öne çıkan Sohbet düğmesi eklendi',
+      'Üst bilgi kartındaki sönük satır içi sohbet tekrarı kaldırıldı; alt boşluklar sohbet düğmesinin içerik örtmesini engelleyecek şekilde ayarlandı',
+    ],
+  },
   {
     version: '1.4.2',
     releasedAt: '2026-12-23',

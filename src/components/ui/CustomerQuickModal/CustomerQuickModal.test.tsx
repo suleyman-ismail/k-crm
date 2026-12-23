@@ -135,7 +135,7 @@ describe('CustomerQuickModal', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /ekip sohbetini aç/i }));
+    fireEvent.click(screen.getByRole('button', { name: /müşteri sohbetini aç/i }));
     expect(screen.getAllByRole('dialog')).toHaveLength(2);
 
     fireEvent.keyDown(window, { key: 'Escape' });
@@ -187,9 +187,11 @@ describe('CustomerQuickModal', () => {
       `tel:${SAMPLE_CUSTOMER.phone.replace(/[^\d+*#]/g, '')}`,
     );
 
-    const chatBtn = screen.getByRole('button', { name: /Ekip Sohbet \(0 okunmamış\)/i });
+    const chatBtn = screen.getByRole('button', { name: /Müşteri Sohbeti \(0 okunmamış\)/i });
     expect(toolbar.contains(chatBtn)).toBe(true);
-    expect(chatBtn).toHaveTextContent('Ekip');
+    expect(chatBtn).toHaveTextContent('Sohbet');
+    expect(chatBtn.className).toContain('bg-[#F39211]');
+    expect(chatBtn.querySelector('svg')?.getAttribute('class')).toContain('text-[#1D1D1D]');
     expect(chatBtn.querySelector('svg')?.getAttribute('class')).not.toContain('text-[#F39211]');
     expect(chatBtn.previousElementSibling?.getAttribute('aria-hidden')).toBe('true');
     expect(screen.getAllByRole('dialog')).toHaveLength(1);

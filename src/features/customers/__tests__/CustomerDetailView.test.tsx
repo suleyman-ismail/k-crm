@@ -217,14 +217,21 @@ describe('CustomerDetailView tab strip overflow', () => {
     expect(readBadge?.className).not.toContain('bg-sky-600');
   });
 
-  it('renders inline Müşteri Sohbeti trigger and high-contrast dark delete button', () => {
+  it('renders single prominent fixed bottom-right Müşteri Sohbeti trigger and high-contrast dark delete button', () => {
     render(<CustomerDetailView customer={SAMPLE_CUSTOMER} mode="page" />);
 
     const deleteBtn = screen.getByRole('button', { name: 'Müşteriyi sil' });
     expect(deleteBtn.className).toContain('dark:text-rose-400');
 
-    const chatBtn = screen.getByRole('button', { name: /WMG Construction ekip sohbetini aç/i });
+    const chatButtons = screen.getAllByRole('button', {
+      name: /WMG Construction müşteri sohbetini aç/i,
+    });
+    expect(chatButtons).toHaveLength(1);
+    const chatBtn = chatButtons[0];
     expect(chatBtn).toHaveTextContent('Müşteri Sohbeti');
+    expect(chatBtn.className).toContain('fixed');
+    expect(chatBtn.className).toContain('bg-[#F39211]');
+    expect(chatBtn.className).not.toContain('lg:hidden');
     fireEvent.click(chatBtn);
     expect(useCrmStore.getState().chatDrawerOpen).toBe(true);
   });

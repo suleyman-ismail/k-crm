@@ -173,4 +173,54 @@ describe('CustomerChatWidget emoji composer, reactions & message pinning', () =>
       expect(screen.getByText('Başa Tutturulan Mesaj')).toBeInTheDocument();
     });
   });
+
+  it('renders prominent fixed bottom-right Müşteri Sohbeti pill on full page with total/unread counts', () => {
+    useCrmStore.setState({ chatDrawerOpen: false });
+    const { rerender } = render(<CustomerChatWidget customer={CUSTOMER} inModal={false} />);
+
+    const trigger = screen.getByRole('button', {
+      name: 'Nordic Modular AB müşteri sohbetini aç (0 okunmamış)',
+    });
+    expect(trigger).toHaveTextContent('Müşteri Sohbeti');
+    expect(trigger).toHaveTextContent('2');
+    expect(trigger.className).toContain('fixed');
+    expect(trigger.className).toContain('bg-[#F39211]');
+    expect(trigger.className).toContain('lg:end-6');
+    expect(trigger.className).toContain('lg:bottom-6');
+    expect(trigger.className).not.toContain('lg:hidden');
+
+    useCrmStore.setState({
+      customerMessages: INITIAL_MESSAGES.map((m, idx) => ({
+        ...m,
+        readBy: idx === 0 ? ['usr_b'] : m.readBy,
+      })),
+    });
+    rerender(<CustomerChatWidget customer={CUSTOMER} inModal={false} />);
+
+    const unreadTrigger = screen.getByRole('button', {
+      name: 'Nordic Modular AB müşteri sohbetini aç (1 okunmamış)',
+    });
+    const badge = unreadTrigger.querySelector('span.bg-\\[\\#1D1D1D\\].text-white');
+    expect(badge?.textContent).toBe('1');
+
+    fireEvent.click(unreadTrigger);
+    expect(useCrmStore.getState().chatDrawerOpen).toBe(true);
+  });
+
+  it('renders tablet/desktop fixed bottom-right pill inside quick modal above z-40 backdrop', () => {
+    useCrmStore.setState({ chatDrawerOpen: false });
+    render(<CustomerChatWidget customer={CUSTOMER} inModal />);
+
+    const trigger = screen.getByRole('button', {
+      name: 'Nordic Modular AB müşteri sohbetini aç (0 okunmamış)',
+    });
+    expect(trigger.className).toContain('hidden');
+    expect(trigger.className).toContain('sm:inline-flex');
+    expect(trigger.className).toContain('z-[45]');
+    expect(trigger.className).toContain('end-6');
+    expect(trigger.className).toContain('bottom-6');
+
+    fireEvent.click(trigger);
+    expect(useCrmStore.getState().chatDrawerOpen).toBe(true);
+  });
 });
