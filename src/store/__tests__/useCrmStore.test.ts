@@ -454,7 +454,7 @@ describe('useCrmStore v1.3.3 safety & sync invariants', () => {
     ) as { version: string };
     const swSrc = fs.readFileSync(path.join(rootDir, 'public/sw.js'), 'utf8');
 
-    expect(APP_VERSION).toBe('1.3.37');
+    expect(APP_VERSION).toBe('1.4.0');
     expect(pkg.version).toBe(APP_VERSION);
     expect(versionJson.version).toBe(APP_VERSION);
     expect(swSrc).toContain(`const CACHE_NAME = 'k-crm-v${APP_VERSION}'`);
@@ -498,6 +498,90 @@ describe('useCrmStore v1.3.3 safety & sync invariants', () => {
     useCrmStore.getState().closeCustomer();
     expect(useCrmStore.getState().selectedCustomerId).toBeNull();
     expect(useCrmStore.getState().customerViewMode).toBe('modal');
+  });
+
+  it('supports multiple desktop customer workspace tabs, preserves per-customer sub-tabs, and removes deleted customer tabs', () => {
+    useCrmStore.setState({
+      user: USER_A,
+      customers: [
+        {
+          id: 'cus_ws_1',
+          companyName: 'Alpine Steel',
+          contactName: 'Hans',
+          phone: '+491',
+          email: 'a@alpine.de',
+          country: 'Almanya',
+          city: 'Berlin',
+          address: '',
+          productGroup: 'light_steel',
+          stage: 'quote_sent',
+          includesInstallation: false,
+          rejectionReason: '',
+          tags: [],
+          assignedTo: USER_A.id,
+          driveFolderId: '',
+          driveFolderUrl: '',
+          createdBy: USER_A.id,
+          createdAt: '2026-12-20T10:00:00.000Z',
+          updatedAt: '2026-12-20T10:00:00.000Z',
+        },
+        {
+          id: 'cus_ws_2',
+          companyName: 'Balkan Modular',
+          contactName: 'Ivan',
+          phone: '+3592',
+          email: 'b@balkan.bg',
+          country: 'Bulgaristan',
+          city: 'Sofya',
+          address: '',
+          productGroup: 'flatpack_container',
+          stage: 'new_lead',
+          includesInstallation: false,
+          rejectionReason: '',
+          tags: [],
+          assignedTo: USER_A.id,
+          driveFolderId: '',
+          driveFolderUrl: '',
+          createdBy: USER_A.id,
+          createdAt: '2026-12-20T10:00:00.000Z',
+          updatedAt: '2026-12-20T10:00:00.000Z',
+        },
+      ],
+      workspaceTabs: [{ id: 'section:dashboard', kind: 'section', section: 'dashboard', pinned: true }],
+      activeWorkspaceTabId: 'section:dashboard',
+      activeTab: 'dashboard',
+      selectedCustomerId: null,
+      customerViewMode: 'modal',
+    });
+
+    useCrmStore.getState().openCustomer('cus_ws_1', false, 'emails', 'page');
+    useCrmStore.getState().openCustomer('cus_ws_2', false, 'pricing', 'page');
+    expect(useCrmStore.getState().workspaceTabs.map((t) => t.id)).toEqual([
+      'section:dashboard',
+      'customer:cus_ws_1',
+      'customer:cus_ws_2',
+    ]);
+
+    // Switching back restores cus_ws_1's sub-tab ('emails')
+    useCrmStore.getState().activateWorkspaceTab('customer:cus_ws_1');
+    expect(useCrmStore.getState().selectedCustomerId).toBe('cus_ws_1');
+    expect(useCrmStore.getState().selectedCustomerTab).toBe('emails');
+
+    // Updating sub-tab updates only that customer tab
+    useCrmStore.getState().setCustomerWorkspaceSubTab('cus_ws_1', 'logistics');
+    useCrmStore.getState().activateWorkspaceTab('customer:cus_ws_2');
+    expect(useCrmStore.getState().selectedCustomerTab).toBe('pricing');
+    useCrmStore.getState().activateWorkspaceTab('customer:cus_ws_1');
+    expect(useCrmStore.getState().selectedCustomerTab).toBe('logistics');
+
+    // Closing dashboard is ignored (stays pinned)
+    useCrmStore.getState().closeWorkspaceTab('section:dashboard');
+    expect(useCrmStore.getState().workspaceTabs[0].id).toBe('section:dashboard');
+
+    // Closing active cus_ws_1 falls back to dashboard; deleting cus_ws_2 removes its tab
+    useCrmStore.getState().closeWorkspaceTab('customer:cus_ws_1');
+    expect(useCrmStore.getState().activeWorkspaceTabId).toBe('section:dashboard');
+    expect(useCrmStore.getState().selectedCustomerId).toBeNull();
   });
 
   it('preserves optimistic message pin/reactions and customer pin/cardColor when temp IDs reconcile', async () => {

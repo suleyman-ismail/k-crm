@@ -65,8 +65,63 @@ import {
   writeMutationQueue,
   type QueuedMutation,
 } from '@/data/syncCache';
+import {
+  closeAllCustomerTabsInList,
+  closeOtherWorkspaceTabsInList,
+  closeWorkspaceTabInList,
+  createDefaultWorkspaceState,
+  DASHBOARD_TAB_ID,
+  isDesktopWorkspaceViewport,
+  loadPersistedWorkspaceState,
+  loadSidebarCollapsed,
+  makeSectionTab,
+  pruneMissingCustomerTabs,
+  savePersistedWorkspaceState,
+  saveSidebarCollapsed,
+  updateCustomerTabSubTab,
+  upsertCustomerWorkspaceTab,
+  upsertSectionWorkspaceTab,
+  type ActiveSectionId,
+  type WorkspaceTab,
+} from '@/domain/workspaceTabs';
 
-export type ActiveTab = 'dashboard' | 'customers' | 'tasks' | 'calendar' | 'journal' | 'settings';
+export type ActiveTab = ActiveSectionId;
+
+function syncFromWorkspaceTab(
+  tabs: WorkspaceTab[],
+  activeTabId: string,
+  currentActiveTab: ActiveTab,
+): {
+  workspaceTabs: WorkspaceTab[];
+  activeWorkspaceTabId: string;
+  activeTab: ActiveTab;
+  selectedCustomerId: string | null;
+  customerViewMode: 'modal' | 'page';
+  selectedCustomerTab: CustomerDetailTab;
+} {
+  const active = tabs.find((t) => t.id === activeTabId) ?? tabs[0];
+  if (active && active.kind === 'customer') {
+    return {
+      workspaceTabs: tabs,
+      activeWorkspaceTabId: active.id,
+      activeTab: 'customers',
+      selectedCustomerId: active.customerId,
+      customerViewMode: 'page',
+      selectedCustomerTab: active.customerTab,
+    };
+  }
+  const section = active && active.kind === 'section' ? active.section : 'dashboard';
+  const nextActiveTab: ActiveTab =
+    section === 'calendar' && currentActiveTab === 'tasks' ? 'tasks' : section;
+  return {
+    workspaceTabs: tabs,
+    activeWorkspaceTabId: active?.id ?? DASHBOARD_TAB_ID,
+    activeTab: nextActiveTab,
+    selectedCustomerId: null,
+    customerViewMode: 'modal',
+    selectedCustomerTab: 'notes',
+  };
+}
 
 export interface ToastNotice {
   id: string;
@@ -91,6 +146,9 @@ interface CrmStoreState {
   lastSyncedAt: string;
   syncMeta: SyncMetadata | null;
   darkMode: boolean;
+  sidebarCollapsed: boolean;
+  workspaceTabs: WorkspaceTab[];
+  activeWorkspaceTabId: string;
   activeTab: ActiveTab;
   selectedCustomerId: string | null;
   customerViewMode: 'modal' | 'page';
@@ -137,7 +195,13 @@ interface CrmStoreState {
   dismissToast: (id: string) => void;
   setOnlineStatus: (online: boolean) => void;
   toggleDarkMode: () => void;
+  toggleSidebarCollapsed: () => void;
   setActiveTab: (tab: ActiveTab) => void;
+  activateWorkspaceTab: (tabId: string) => void;
+  closeWorkspaceTab: (tabId: string) => void;
+  closeOtherWorkspaceTabs: (keepTabId: string) => void;
+  closeAllCustomerTabs: () => void;
+  setCustomerWorkspaceSubTab: (customerId: string, subTab: CustomerDetailTab) => void;
   openCustomer: (
     customerId: string,
     openChat?: boolean,
@@ -633,6 +697,20 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
   const bootToken = getStoredToken();
   const bootCache = bootApiUrl && bootToken ? readCachedSnapshot(bootApiUrl, bootToken) : null;
   const bootQueue = bootApiUrl && bootToken ? readMutationQueue(bootApiUrl, bootToken) : [];
+  const bootCustomerIds = new Set((bootCache?.payload.customers ?? []).map((c) => c.id));
+  const bootWorkspace = bootCache?.payload.user?.id
+    ? loadPersistedWorkspaceState(bootCache.payload.user.id, bootCustomerIds)
+    : createDefaultWorkspaceState();
+  const bootSynced = isDesktopWorkspaceViewport()
+    ? syncFromWorkspaceTab(bootWorkspace.tabs, bootWorkspace.activeTabId, 'dashboard')
+    : {
+        workspaceTabs: bootWorkspace.tabs,
+        activeWorkspaceTabId: bootWorkspace.activeTabId,
+        activeTab: 'dashboard' as ActiveTab,
+        selectedCustomerId: null,
+        customerViewMode: 'modal' as const,
+        selectedCustomerTab: 'notes' as CustomerDetailTab,
+      };
 
   return {
     initialized: Boolean(bootCache),
@@ -643,10 +721,13 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
     lastSyncedAt: bootCache?.cachedAt ?? '',
     syncMeta: bootCache?.syncMeta ?? null,
     darkMode: initialDark,
-    activeTab: 'dashboard',
-    selectedCustomerId: null,
-    customerViewMode: 'modal',
-    selectedCustomerTab: 'notes',
+    sidebarCollapsed: loadSidebarCollapsed(),
+    workspaceTabs: bootSynced.workspaceTabs,
+    activeWorkspaceTabId: bootSynced.activeWorkspaceTabId,
+    activeTab: bootSynced.activeTab,
+    selectedCustomerId: bootSynced.selectedCustomerId,
+    customerViewMode: bootSynced.customerViewMode,
+    selectedCustomerTab: bootSynced.selectedCustomerTab,
     chatDrawerOpen: false,
     generalChatOpen: false,
     newCustomerModalOpen: false,
@@ -722,41 +803,157 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
         return { darkMode: next };
       }),
 
-    setActiveTab: (tab) =>
-      set({
-        activeTab: tab,
-        selectedCustomerId: null,
-        customerViewMode: 'modal',
-        selectedCustomerTab: 'notes',
-        chatDrawerOpen: false,
-        generalChatOpen: false,
+    toggleSidebarCollapsed: () =>
+      set((s) => {
+        const next = !s.sidebarCollapsed;
+        saveSidebarCollapsed(next);
+        return { sidebarCollapsed: next };
       }),
 
-    openCustomer: (customerId, openChat = false, initialTab = 'notes', viewMode = 'modal') =>
-      set((s) => ({
-        activeTab: viewMode === 'page' ? 'customers' : s.activeTab,
-        selectedCustomerId: customerId,
-        customerViewMode: viewMode,
-        selectedCustomerTab: initialTab,
-        chatDrawerOpen: openChat,
-        generalChatOpen: false,
-        notificationsDrawerOpen: false,
-        quickSearchOpen: false,
-      })),
+    setActiveTab: (tab) =>
+      set((s) => {
+        const next = upsertSectionWorkspaceTab(s.workspaceTabs, tab);
+        savePersistedWorkspaceState(s.user?.id, next.tabs, next.activeTabId);
+        return {
+          workspaceTabs: next.tabs,
+          activeWorkspaceTabId: next.activeTabId,
+          activeTab: tab,
+          selectedCustomerId: null,
+          customerViewMode: 'modal',
+          selectedCustomerTab: 'notes',
+          chatDrawerOpen: false,
+          generalChatOpen: false,
+          inboundInboxOpen: false,
+        };
+      }),
+
+    activateWorkspaceTab: (tabId) =>
+      set((s) => {
+        if (!s.workspaceTabs.some((t) => t.id === tabId)) return s;
+        savePersistedWorkspaceState(s.user?.id, s.workspaceTabs, tabId);
+        const synced = syncFromWorkspaceTab(s.workspaceTabs, tabId, s.activeTab);
+        return {
+          ...synced,
+          chatDrawerOpen: false,
+          generalChatOpen: false,
+          notificationsDrawerOpen: false,
+          quickSearchOpen: false,
+          inboundInboxOpen: false,
+        };
+      }),
+
+    closeWorkspaceTab: (tabId) =>
+      set((s) => {
+        const next = closeWorkspaceTabInList(s.workspaceTabs, s.activeWorkspaceTabId, tabId);
+        savePersistedWorkspaceState(s.user?.id, next.tabs, next.activeTabId);
+        const synced = syncFromWorkspaceTab(next.tabs, next.activeTabId, s.activeTab);
+        const activeChanged = next.activeTabId !== s.activeWorkspaceTabId;
+        return {
+          ...synced,
+          chatDrawerOpen: activeChanged ? false : s.chatDrawerOpen,
+        };
+      }),
+
+    closeOtherWorkspaceTabs: (keepTabId) =>
+      set((s) => {
+        const next = closeOtherWorkspaceTabsInList(s.workspaceTabs, keepTabId);
+        savePersistedWorkspaceState(s.user?.id, next.tabs, next.activeTabId);
+        const synced = syncFromWorkspaceTab(next.tabs, next.activeTabId, s.activeTab);
+        return {
+          ...synced,
+          chatDrawerOpen: next.activeTabId !== s.activeWorkspaceTabId ? false : s.chatDrawerOpen,
+        };
+      }),
+
+    closeAllCustomerTabs: () =>
+      set((s) => {
+        const next = closeAllCustomerTabsInList(s.workspaceTabs, s.activeWorkspaceTabId);
+        savePersistedWorkspaceState(s.user?.id, next.tabs, next.activeTabId);
+        const synced = syncFromWorkspaceTab(next.tabs, next.activeTabId, s.activeTab);
+        return {
+          ...synced,
+          chatDrawerOpen: next.activeTabId !== s.activeWorkspaceTabId ? false : s.chatDrawerOpen,
+        };
+      }),
+
+    setCustomerWorkspaceSubTab: (customerId, subTab) =>
+      set((s) => {
+        const nextTabs = updateCustomerTabSubTab(s.workspaceTabs, customerId, subTab);
+        savePersistedWorkspaceState(s.user?.id, nextTabs, s.activeWorkspaceTabId);
+        return {
+          workspaceTabs: nextTabs,
+          selectedCustomerTab: s.selectedCustomerId === customerId ? subTab : s.selectedCustomerTab,
+        };
+      }),
+
+    openCustomer: (customerId, openChat = false, initialTab, viewMode) =>
+      set((s) => {
+        const resolvedMode = viewMode ?? (isDesktopWorkspaceViewport() ? 'page' : 'modal');
+        if (resolvedMode === 'page') {
+          const next = upsertCustomerWorkspaceTab(s.workspaceTabs, customerId, initialTab);
+          savePersistedWorkspaceState(s.user?.id, next.tabs, next.activeTabId);
+          return {
+            activeTab: 'customers',
+            workspaceTabs: next.tabs,
+            activeWorkspaceTabId: next.activeTabId,
+            selectedCustomerId: customerId,
+            customerViewMode: 'page',
+            selectedCustomerTab: next.customerTab,
+            chatDrawerOpen: openChat,
+            generalChatOpen: false,
+            notificationsDrawerOpen: false,
+            quickSearchOpen: false,
+            inboundInboxOpen: false,
+          };
+        }
+        return {
+          activeTab: s.activeTab,
+          selectedCustomerId: customerId,
+          customerViewMode: 'modal',
+          selectedCustomerTab: initialTab ?? 'notes',
+          chatDrawerOpen: openChat,
+          generalChatOpen: false,
+          notificationsDrawerOpen: false,
+          quickSearchOpen: false,
+        };
+      }),
 
     expandCustomerToPage: () =>
-      set((s) =>
-        s.selectedCustomerId
-          ? { activeTab: 'customers', customerViewMode: 'page' }
-          : s,
-      ),
+      set((s) => {
+        if (!s.selectedCustomerId) return s;
+        const next = upsertCustomerWorkspaceTab(
+          s.workspaceTabs,
+          s.selectedCustomerId,
+          s.selectedCustomerTab,
+        );
+        savePersistedWorkspaceState(s.user?.id, next.tabs, next.activeTabId);
+        return {
+          activeTab: 'customers',
+          workspaceTabs: next.tabs,
+          activeWorkspaceTabId: next.activeTabId,
+          customerViewMode: 'page',
+          selectedCustomerTab: next.customerTab,
+        };
+      }),
 
     closeCustomer: () =>
-      set({
-        selectedCustomerId: null,
-        customerViewMode: 'modal',
-        selectedCustomerTab: 'notes',
-        chatDrawerOpen: false,
+      set((s) => {
+        if (s.customerViewMode === 'page' && s.selectedCustomerId) {
+          const targetId = `customer:${s.selectedCustomerId}`;
+          const next = closeWorkspaceTabInList(s.workspaceTabs, s.activeWorkspaceTabId, targetId);
+          savePersistedWorkspaceState(s.user?.id, next.tabs, next.activeTabId);
+          const synced = syncFromWorkspaceTab(next.tabs, next.activeTabId, s.activeTab);
+          return {
+            ...synced,
+            chatDrawerOpen: false,
+          };
+        }
+        return {
+          selectedCustomerId: null,
+          customerViewMode: 'modal',
+          selectedCustomerTab: 'notes',
+          chatDrawerOpen: false,
+        };
       }),
     setChatDrawerOpen: (open) => set({ chatDrawerOpen: open }),
     setGeneralChatOpen: (open) =>
@@ -769,7 +966,13 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
     setNewCustomerModalOpen: (open) => set({ newCustomerModalOpen: open }),
     setNotificationsDrawerOpen: (open) => set({ notificationsDrawerOpen: open }),
     setQuickSearchOpen: (open) => set({ quickSearchOpen: open }),
-    setInboundInboxOpen: (open) => set({ inboundInboxOpen: open }),
+    setInboundInboxOpen: (open) => {
+      if (open && isDesktopWorkspaceViewport()) {
+        get().setActiveTab('inbox');
+        return;
+      }
+      set({ inboundInboxOpen: open });
+    },
 
     flushPendingQueue: async () => {
       const apiUrl = getConfiguredApiUrl();
@@ -973,57 +1176,120 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
         }
 
         if (data.partial) {
-          set((s) => ({
-            user: data.user ?? s.user,
-            users: data.users ?? s.users,
-            customers: data.customers ?? s.customers,
-            customerTags:
-              data.customerTags && data.customerTags.length > 0
-                ? data.customerTags
-                : s.customerTags,
-            quoteTemplates: data.quoteTemplates ?? s.quoteTemplates,
-            customerProjects: data.customerProjects ?? s.customerProjects,
-            inboundEmails: data.inboundEmails ?? s.inboundEmails,
-            customerEmails: data.customerEmails ?? s.customerEmails,
-            emailReadAtByCustomer:
-              Object.keys(s.emailReadAtByCustomer).length > 0
-                ? s.emailReadAtByCustomer
-                : loadEmailReadMap((data.user ?? s.user)?.id),
-            emailReadIds:
-              s.emailReadIds.length > 0
-                ? s.emailReadIds
-                : loadEmailReadIds((data.user ?? s.user)?.id),
-            emailUnreadIds:
-              s.emailUnreadIds.length > 0
-                ? s.emailUnreadIds
-                : loadEmailUnreadIds((data.user ?? s.user)?.id),
-            inboundReadIds:
-              s.inboundReadIds.length > 0
-                ? s.inboundReadIds
-                : loadInboundReadIds((data.user ?? s.user)?.id),
-            workspaceItems: data.workspaceItems ?? s.workspaceItems,
-            itemComments: data.itemComments ?? s.itemComments,
-            pricingItems: data.pricingItems ?? s.pricingItems,
-            logisticsPayments: data.logisticsPayments ?? s.logisticsPayments,
-            customerMessages: data.customerMessages ?? s.customerMessages,
-            tasks: data.tasks ?? s.tasks,
-            calendarEvents: data.calendarEvents ?? s.calendarEvents,
-            managementJournal: data.managementJournal ?? s.managementJournal,
-            notifications: data.notifications ?? s.notifications,
-            activityLogs: data.activityLogs ?? s.activityLogs,
-            backupStatus: data.backupStatus ?? s.backupStatus,
-            vapidPublicKey: data.vapidPublicKey ?? s.vapidPublicKey,
-            syncMeta: nextMeta,
-            initialized: true,
-            loading: false,
-            syncing: false,
-            lastSyncedAt: new Date().toISOString(),
-          }));
+          set((s) => {
+            const nextCustomers = data.customers ?? s.customers;
+            const validCustomerIds = new Set(nextCustomers.map((c) => c.id));
+            const pruned = data.customers
+              ? pruneMissingCustomerTabs(s.workspaceTabs, s.activeWorkspaceTabId, validCustomerIds)
+              : null;
+            if (pruned?.changed) {
+              savePersistedWorkspaceState((data.user ?? s.user)?.id, pruned.tabs, pruned.activeTabId);
+            }
+            const workspacePatch =
+              pruned && pruned.changed
+                ? isDesktopWorkspaceViewport()
+                  ? syncFromWorkspaceTab(pruned.tabs, pruned.activeTabId, s.activeTab)
+                  : {
+                      workspaceTabs: pruned.tabs,
+                      activeWorkspaceTabId: pruned.activeTabId,
+                      selectedCustomerId:
+                        s.selectedCustomerId && validCustomerIds.has(s.selectedCustomerId)
+                          ? s.selectedCustomerId
+                          : null,
+                      customerViewMode:
+                        s.selectedCustomerId && validCustomerIds.has(s.selectedCustomerId)
+                          ? s.customerViewMode
+                          : ('modal' as const),
+                    }
+                : {};
+            return {
+              ...workspacePatch,
+              user: data.user ?? s.user,
+              users: data.users ?? s.users,
+              customers: nextCustomers,
+              customerTags:
+                data.customerTags && data.customerTags.length > 0
+                  ? data.customerTags
+                  : s.customerTags,
+              quoteTemplates: data.quoteTemplates ?? s.quoteTemplates,
+              customerProjects: data.customerProjects ?? s.customerProjects,
+              inboundEmails: data.inboundEmails ?? s.inboundEmails,
+              customerEmails: data.customerEmails ?? s.customerEmails,
+              emailReadAtByCustomer:
+                Object.keys(s.emailReadAtByCustomer).length > 0
+                  ? s.emailReadAtByCustomer
+                  : loadEmailReadMap((data.user ?? s.user)?.id),
+              emailReadIds:
+                s.emailReadIds.length > 0
+                  ? s.emailReadIds
+                  : loadEmailReadIds((data.user ?? s.user)?.id),
+              emailUnreadIds:
+                s.emailUnreadIds.length > 0
+                  ? s.emailUnreadIds
+                  : loadEmailUnreadIds((data.user ?? s.user)?.id),
+              inboundReadIds:
+                s.inboundReadIds.length > 0
+                  ? s.inboundReadIds
+                  : loadInboundReadIds((data.user ?? s.user)?.id),
+              workspaceItems: data.workspaceItems ?? s.workspaceItems,
+              itemComments: data.itemComments ?? s.itemComments,
+              pricingItems: data.pricingItems ?? s.pricingItems,
+              logisticsPayments: data.logisticsPayments ?? s.logisticsPayments,
+              customerMessages: data.customerMessages ?? s.customerMessages,
+              tasks: data.tasks ?? s.tasks,
+              calendarEvents: data.calendarEvents ?? s.calendarEvents,
+              managementJournal: data.managementJournal ?? s.managementJournal,
+              notifications: data.notifications ?? s.notifications,
+              activityLogs: data.activityLogs ?? s.activityLogs,
+              backupStatus: data.backupStatus ?? s.backupStatus,
+              vapidPublicKey: data.vapidPublicKey ?? s.vapidPublicKey,
+              syncMeta: nextMeta,
+              initialized: true,
+              loading: false,
+              syncing: false,
+              lastSyncedAt: new Date().toISOString(),
+            };
+          });
         } else {
+          const prevState = get();
+          const nextCustomers = data.customers ?? [];
+          const validCustomerIds = new Set(nextCustomers.map((c) => c.id));
+          const userChanged = prevState.user?.id !== data.user?.id;
+          const nextWorkspace = userChanged
+            ? loadPersistedWorkspaceState(data.user?.id, validCustomerIds)
+            : pruneMissingCustomerTabs(
+                prevState.workspaceTabs,
+                prevState.activeWorkspaceTabId,
+                validCustomerIds,
+              );
+          if (!userChanged && 'changed' in nextWorkspace && nextWorkspace.changed) {
+            savePersistedWorkspaceState(data.user?.id, nextWorkspace.tabs, nextWorkspace.activeTabId);
+          }
+          const syncedWorkspace = isDesktopWorkspaceViewport()
+            ? syncFromWorkspaceTab(nextWorkspace.tabs, nextWorkspace.activeTabId, prevState.activeTab)
+            : {
+                workspaceTabs: nextWorkspace.tabs,
+                activeWorkspaceTabId: nextWorkspace.activeTabId,
+                activeTab: userChanged ? ('dashboard' as ActiveTab) : prevState.activeTab,
+                selectedCustomerId:
+                  !userChanged &&
+                  prevState.selectedCustomerId &&
+                  validCustomerIds.has(prevState.selectedCustomerId)
+                    ? prevState.selectedCustomerId
+                    : null,
+                customerViewMode:
+                  !userChanged &&
+                  prevState.selectedCustomerId &&
+                  validCustomerIds.has(prevState.selectedCustomerId)
+                    ? prevState.customerViewMode
+                    : ('modal' as const),
+                selectedCustomerTab: userChanged ? ('notes' as CustomerDetailTab) : prevState.selectedCustomerTab,
+              };
           set({
+            ...syncedWorkspace,
             user: data.user,
             users: data.users ?? [],
-            customers: data.customers ?? [],
+            customers: nextCustomers,
             customerTags:
               data.customerTags && data.customerTags.length > 0
                 ? data.customerTags
@@ -1134,6 +1400,8 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
         activityLogs: [],
         syncMeta: null,
         pendingSyncCount: 0,
+        workspaceTabs: [makeSectionTab('dashboard')],
+        activeWorkspaceTabId: DASHBOARD_TAB_ID,
         selectedCustomerId: null,
         customerViewMode: 'modal',
         chatDrawerOpen: false,
@@ -1474,25 +1742,44 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
       for (const wid of removedWorkspaceIds) {
         void deleteLocalFileBlob(wid);
       }
-      set((s) => ({
-        customers: s.customers.filter((c) => c.id !== id),
-        customerProjects: s.customerProjects.filter((p) => p.customerId !== id),
-        inboundEmails: s.inboundEmails.map((e) =>
-          e.matchedCustomerId === id ? { ...e, matchedCustomerId: '' } : e,
-        ),
-        customerEmails: s.customerEmails.filter((em) => em.customerId !== id),
-        workspaceItems: s.workspaceItems.filter((w) => w.customerId !== id),
-        itemComments: s.itemComments.filter((c) => c.customerId !== id),
-        pricingItems: s.pricingItems.filter((p) => p.customerId !== id),
-        logisticsPayments: s.logisticsPayments.filter((l) => l.customerId !== id),
-        customerMessages: s.customerMessages.filter((m) => m.customerId !== id),
-        tasks: s.tasks.filter((t) => t.customerId !== id),
-        calendarEvents: s.calendarEvents.filter((e) => e.customerId !== id),
-        activityLogs: s.activityLogs.filter((a) => a.customerId !== id),
-        notifications: s.notifications.filter((n) => !isCustomerNotificationLink(n.linkPath, id)),
-        selectedCustomerId: s.selectedCustomerId === id ? null : s.selectedCustomerId,
-        customerViewMode: s.selectedCustomerId === id ? 'modal' : s.customerViewMode,
-      }));
+      set((s) => {
+        const nextTabs = closeWorkspaceTabInList(
+          s.workspaceTabs,
+          s.activeWorkspaceTabId,
+          `customer:${id}`,
+        );
+        const tabRemoved = nextTabs.tabs.length !== s.workspaceTabs.length;
+        if (tabRemoved) {
+          savePersistedWorkspaceState(s.user?.id, nextTabs.tabs, nextTabs.activeTabId);
+        }
+        const syncedDelete =
+          tabRemoved && s.selectedCustomerId === id && s.customerViewMode === 'page'
+            ? syncFromWorkspaceTab(nextTabs.tabs, nextTabs.activeTabId, s.activeTab)
+            : {
+                workspaceTabs: nextTabs.tabs,
+                activeWorkspaceTabId: nextTabs.activeTabId,
+                selectedCustomerId: s.selectedCustomerId === id ? null : s.selectedCustomerId,
+                customerViewMode: s.selectedCustomerId === id ? ('modal' as const) : s.customerViewMode,
+              };
+        return {
+          ...syncedDelete,
+          customers: s.customers.filter((c) => c.id !== id),
+          customerProjects: s.customerProjects.filter((p) => p.customerId !== id),
+          inboundEmails: s.inboundEmails.map((e) =>
+            e.matchedCustomerId === id ? { ...e, matchedCustomerId: '' } : e,
+          ),
+          customerEmails: s.customerEmails.filter((em) => em.customerId !== id),
+          workspaceItems: s.workspaceItems.filter((w) => w.customerId !== id),
+          itemComments: s.itemComments.filter((c) => c.customerId !== id),
+          pricingItems: s.pricingItems.filter((p) => p.customerId !== id),
+          logisticsPayments: s.logisticsPayments.filter((l) => l.customerId !== id),
+          customerMessages: s.customerMessages.filter((m) => m.customerId !== id),
+          tasks: s.tasks.filter((t) => t.customerId !== id),
+          calendarEvents: s.calendarEvents.filter((e) => e.customerId !== id),
+          activityLogs: s.activityLogs.filter((a) => a.customerId !== id),
+          notifications: s.notifications.filter((n) => !isCustomerNotificationLink(n.linkPath, id)),
+        };
+      });
       get().pushToast('info', 'Müşteri ve bağlı kayıtları silindi.');
 
       if (getConfiguredApiUrl()) {

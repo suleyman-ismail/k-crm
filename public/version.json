@@ -1,8 +1,10 @@
 {
-  "version": "1.3.37",
+  "version": "1.4.0",
   "releasedAt": "2026-12-23",
-  "title": "K CRM v1.3.37 — Sekme Çubuğu Kaydırma İyileştirmesi",
+  "title": "K CRM v1.4.0 — Masaüstü Sol Menü & Çoklu Çalışma Alanı Sekmeleri",
   "highlights": [
-    "Müşteri kartındaki yatay sekme çubuğunda sağ kaydırma oku için ek boşluk ve dinamik yeniden boyut takibi eklendi; son sekme artık okun altında kalmıyor"
+    "Masaüstünde tüm araçlar ve bölümler (Genel Mailler dahil) daraltılabilir sol menüde toplandı; tercihiniz otomatik hatırlanır",
+    "Üst çubuk açık ekranlar ve çoklu müşteri sekmelerine ayrıldı; aynı anda birden fazla müşteri arasında kaldığınız sekmeden geçiş yapabilirsiniz",
+    "Açık sekmeler sayfa yenilense de korunur; telefonda mevcut alt menü ve hızlı kayan müşteri penceresi aynen devam eder"
   ]
 }

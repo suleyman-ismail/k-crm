@@ -53,7 +53,7 @@ function matchesCustomerLinkQuery(
     .includes(q);
 }
 
-export function InboundEmailInboxModal() {
+function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
   const open = useCrmStore((s) => s.inboundInboxOpen);
   const setOpen = useCrmStore((s) => s.setInboundInboxOpen);
   const user = useCrmStore((s) => s.user);
@@ -235,7 +235,9 @@ export function InboundEmailInboxModal() {
       const res = await approveInboundEmail(parsed.data);
       setActiveAction(null);
       if (res.customer) {
-        setOpen(false);
+        if (mode === 'modal') {
+          setOpen(false);
+        }
         openCustomer(res.customer.id, false, 'emails');
       }
     } catch (err) {
@@ -262,7 +264,9 @@ export function InboundEmailInboxModal() {
     try {
       await linkInboundEmail(parsed.data.id, parsed.data.customerId);
       setActiveAction(null);
-      setOpen(false);
+      if (mode === 'modal') {
+        setOpen(false);
+      }
       openCustomer(parsed.data.customerId, false, 'emails');
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'E-posta müşteriye bağlanamadı.');
@@ -334,23 +338,18 @@ export function InboundEmailInboxModal() {
     }
   };
 
-  return (
-    <Modal
-      open={open}
-      onClose={handleClose}
-      title={section === 'spam' ? 'Spama Düşen Mailler' : 'Genel Mailler'}
-      subtitle={
-        section === 'spam'
-          ? 'Kayıtlı müşterilerin Spam’a düşen cevapları kendi kartına düşer; bilinmeyen Spam mailleri burada ayrı tutulur.'
-          : section === 'supplier'
-            ? 'Üretici, tedarikçi ve hizmet teklifi mailleri ana müşteri taleplerini karıştırmadan burada toplanır.'
-            : section === 'history'
-              ? 'Müşteri kartlarına bağlanan ve arşivlenen e-postaların geçmişi.'
-              : 'Kayıtlı müşterilerin mailleri otomatik kendi kartına düşer; yeni talepler burada toplanır ve yöneticilere bildirim gider.'
-      }
-      maxWidthClass="max-w-3xl"
-    >
-      <div className="space-y-4">
+  const headerTitle = section === 'spam' ? 'Spama Düşen Mailler' : 'Genel Mailler';
+  const headerSubtitle =
+    section === 'spam'
+      ? 'Kayıtlı müşterilerin Spam’a düşen cevapları kendi kartına düşer; bilinmeyen Spam mailleri burada ayrı tutulur.'
+      : section === 'supplier'
+        ? 'Üretici, tedarikçi ve hizmet teklifi mailleri ana müşteri taleplerini karıştırmadan burada toplanır.'
+        : section === 'history'
+          ? 'Müşteri kartlarına bağlanan ve arşivlenen e-postaların geçmişi.'
+          : 'Kayıtlı müşterilerin mailleri otomatik kendi kartına düşer; yeni talepler burada toplanır ve yöneticilere bildirim gider.';
+
+  const inboxContent = (
+    <div className="space-y-4">
         {/* Toolbar: Tabs + Sync/Rematch */}
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-200 bg-zinc-50 p-2 dark:border-zinc-800 dark:bg-zinc-900">
           <div role="tablist" aria-label="Genel mailler sekmeleri" className="flex flex-wrap items-center gap-1">
@@ -1028,7 +1027,9 @@ export function InboundEmailInboxModal() {
                       <button
                         type="button"
                         onClick={() => {
-                          setOpen(false);
+                          if (mode === 'modal') {
+                            setOpen(false);
+                          }
                           openCustomer(matchedCustomer.id, false, 'emails');
                         }}
                         aria-label={`${matchedCustomer.companyName} kartını aç`}
@@ -1045,6 +1046,45 @@ export function InboundEmailInboxModal() {
           </div>
         )}
       </div>
+  );
+
+  if (mode === 'page') {
+    return (
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h1 className="text-xl font-extrabold text-zinc-900 dark:text-white sm:text-2xl">
+              {headerTitle}
+            </h1>
+            <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">
+              {headerSubtitle}
+            </p>
+          </div>
+        </div>
+        <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-[#2E3038] dark:bg-[#16171A] sm:p-5">
+          {inboxContent}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <Modal
+      open={open}
+      onClose={handleClose}
+      title={headerTitle}
+      subtitle={headerSubtitle}
+      maxWidthClass="max-w-3xl"
+    >
+      {inboxContent}
     </Modal>
   );
+}
+
+export function InboundEmailInboxModal() {
+  return <InboundEmailInboxShell mode="modal" />;
+}
+
+export function InboundEmailInboxPage() {
+  return <InboundEmailInboxShell mode="page" />;
 }

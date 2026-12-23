@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CustomerQuickModal } from '@/components/ui/CustomerQuickModal/CustomerQuickModal';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary/ErrorBoundary';
-import { InboundEmailInboxModal } from '@/components/ui/InboundEmailInboxModal/InboundEmailInboxModal';
+import {
+  InboundEmailInboxModal,
+  InboundEmailInboxPage,
+} from '@/components/ui/InboundEmailInboxModal/InboundEmailInboxModal';
 import { InstallAppBanner } from '@/components/ui/InstallAppBanner/InstallAppBanner';
 import { NotificationsDrawer } from '@/components/ui/NotificationsDrawer/NotificationsDrawer';
 import { QuickSearchModal } from '@/components/ui/QuickSearchModal/QuickSearchModal';
@@ -334,11 +337,13 @@ export function App() {
 
         <AppShell>
           {activeCustomer && customerViewMode === 'page' ? (
-            <CustomerDetailView customer={activeCustomer} mode="page" />
+            <CustomerDetailView key={activeCustomer.id} customer={activeCustomer} mode="page" />
           ) : activeTab === 'dashboard' ? (
             <DashboardView />
           ) : activeTab === 'customers' ? (
             <CustomersListView />
+          ) : activeTab === 'inbox' ? (
+            <InboundEmailInboxPage />
           ) : activeTab === 'tasks' ? (
             <CalendarView initialSection="tasks" />
           ) : activeTab === 'calendar' ? (

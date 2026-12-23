@@ -12,7 +12,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.3.37';
+export const APP_VERSION = '1.4.0';
 export const GENERAL_CHAT_ID = '__team_general__';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
@@ -276,6 +276,16 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.4.0',
+    releasedAt: '2026-12-23',
+    title: 'K CRM v1.4.0 — Masaüstü Sol Menü & Çoklu Çalışma Alanı Sekmeleri',
+    highlights: [
+      'Masaüstünde tüm araçlar ve bölümler (Genel Mailler dahil) daraltılabilir sol menüde toplandı; tercihiniz otomatik hatırlanır',
+      'Üst çubuk açık ekranlar ve çoklu müşteri sekmelerine ayrıldı; aynı anda birden fazla müşteri arasında kaldığınız sekmeden geçiş yapabilirsiniz',
+      'Açık sekmeler sayfa yenilense de korunur; telefonda mevcut alt menü ve hızlı kayan müşteri penceresi aynen devam eder',
+    ],
+  },
   {
     version: '1.3.37',
     releasedAt: '2026-12-23',

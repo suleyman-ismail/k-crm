@@ -16,7 +16,9 @@ import {
   Sun,
   Users,
 } from 'lucide-react';
+import { DesktopSidebar } from '@/components/ui/DesktopSidebar/DesktopSidebar';
 import { TeamPhonePromptBanner } from '@/components/ui/TeamPhonePromptBanner/TeamPhonePromptBanner';
+import { WorkspaceTabBar } from '@/components/ui/WorkspaceTabBar/WorkspaceTabBar';
 import { GENERAL_CHAT_ID } from '@/domain/constants';
 import { getUnreadCustomerChatCount } from '@/domain/permissions';
 import { useMobileKeyboardOpen } from '@/hooks/useMobileKeyboardOpen';
@@ -26,17 +28,6 @@ import { useCrmStore, type ActiveTab } from '@/store/useCrmStore';
 interface AppShellProps {
   children: ReactNode;
 }
-
-const DESKTOP_NAV_ITEMS: Array<{
-  id: ActiveTab;
-  label: string;
-  icon: typeof LayoutDashboard;
-}> = [
-  { id: 'dashboard', label: 'Pano', icon: LayoutDashboard },
-  { id: 'customers', label: 'Müşteriler', icon: Users },
-  { id: 'calendar', label: 'Takvim & Görevler', icon: CalendarDays },
-  { id: 'journal', label: 'Günlük', icon: BookOpenText },
-];
 
 const MOBILE_NAV_ITEMS: Array<{
   id: ActiveTab;
@@ -67,11 +58,9 @@ export function AppShell({ children }: AppShellProps) {
   const user = useCrmStore((s) => s.user);
   const customerMessages = useCrmStore((s) => s.customerMessages);
   const notifications = useCrmStore((s) => s.notifications);
-  const tasks = useCrmStore((s) => s.tasks);
 
   const unreadNotifs = notifications.filter((n) => !n.read).length;
   const unreadGeneralChat = getUnreadCustomerChatCount(customerMessages, GENERAL_CHAT_ID, user?.id);
-  const myOpenTasks = tasks.filter((t) => !t.completed && t.assignedTo === user?.id).length;
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const keyboardOpen = useMobileKeyboardOpen();
@@ -100,9 +89,12 @@ export function AppShell({ children }: AppShellProps) {
   });
 
   return (
-    <div className="min-h-dvh overflow-x-clip bg-[#F5F6F8] text-zinc-900 dark:bg-[#0D0E10] dark:text-zinc-100">
-      {/* Compact Top App Header */}
-      <header className="sticky top-0 z-30 border-b border-zinc-200 bg-[#1D1D1D] text-white pt-safe dark:border-zinc-800">
+    <div className="min-h-dvh overflow-x-clip bg-[#F5F6F8] text-zinc-900 dark:bg-[#0D0E10] dark:text-zinc-100 lg:flex">
+      <DesktopSidebar />
+
+      <div className="flex min-h-dvh min-w-0 flex-1 flex-col">
+      {/* Compact Top App Header (Mobile & Tablet only; Desktop uses DesktopSidebar + WorkspaceTabBar) */}
+      <header className="sticky top-0 z-30 border-b border-zinc-200 bg-[#1D1D1D] text-white pt-safe dark:border-zinc-800 lg:hidden">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-3 sm:gap-3 sm:px-6">
           <button
             type="button"
@@ -127,45 +119,6 @@ export function AppShell({ children }: AppShellProps) {
               <p className="text-[11px] text-zinc-400 whitespace-nowrap">Kadnar Group</p>
             </div>
           </button>
-
-          {/* Desktop Navigation Bar */}
-          <nav aria-label="Masaüstü ana menü" className="hidden items-center gap-1 lg:flex">
-            {DESKTOP_NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const isActive =
-                activeTab === item.id || (item.id === 'calendar' && activeTab === 'tasks');
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setActiveTab(item.id)}
-                  aria-label={`Masaüstü menü: ${item.label}`}
-                  className={`inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-semibold transition ${
-                    isActive
-                      ? 'relative bg-zinc-800/90 text-white after:absolute after:inset-x-2.5 after:bottom-0.5 after:h-0.5 after:rounded-full after:bg-[#F39211]'
-                      : 'text-zinc-300 hover:bg-zinc-800 hover:text-white'
-                  }`}
-                >
-                  <Icon className="h-4 w-4" />
-                  {item.label}
-                  {item.id === 'calendar' && myOpenTasks > 0 && (
-                    <span className="rounded-full bg-[#F39211] px-1.5 py-0.5 text-[10px] font-extrabold text-[#1D1D1D]">
-                      {myOpenTasks}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-            <button
-              type="button"
-              onClick={() => setNewCustomerModalOpen(true)}
-              aria-label="Masaüstü yeni müşteri ekle"
-              className="ms-1.5 inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#F39211] px-3 py-2 text-sm font-semibold text-[#F39211] transition hover:bg-[#F39211] hover:text-[#1D1D1D]"
-            >
-              <Plus className="h-4 w-4 stroke-[2.5]" />
-              Yeni Müşteri
-            </button>
-          </nav>
 
           {/* Right Action Controls */}
           <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
@@ -359,6 +312,8 @@ export function AppShell({ children }: AppShellProps) {
         </div>
       </header>
 
+      <WorkspaceTabBar />
+
       {/* Pull-to-Refresh Indicator (Mobile) */}
       {(pullRefresh.isPulling || (syncing && pullRefresh.pullDistance > 0)) && (
         <div
@@ -384,10 +339,11 @@ export function AppShell({ children }: AppShellProps) {
       )}
 
       {/* Main Content Area (generous bottom clearance for mobile bottom bar + centered FAB) */}
-      <main className="mx-auto w-full max-w-7xl px-3 pt-4 pb-32 sm:px-6 lg:pb-10">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-3 pt-4 pb-32 sm:px-6 lg:max-w-[1440px] lg:pb-10">
         <TeamPhonePromptBanner />
         {children}
       </main>
+      </div>
 
       {/* Fixed Bottom Quick-Access Bar (Mobile & Tablet, centered + FAB; auto-hides when keyboard opens) */}
       <nav

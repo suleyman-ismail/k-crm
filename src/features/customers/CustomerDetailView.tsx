@@ -59,6 +59,7 @@ interface CustomerDetailViewProps {
 export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailViewProps) {
   const user = useCrmStore((s) => s.user);
   const selectedCustomerTab = useCrmStore((s) => s.selectedCustomerTab);
+  const setCustomerWorkspaceSubTab = useCrmStore((s) => s.setCustomerWorkspaceSubTab);
   const closeCustomer = useCrmStore((s) => s.closeCustomer);
   const updateCustomer = useCrmStore((s) => s.updateCustomer);
   const updateCustomerStage = useCrmStore((s) => s.updateCustomerStage);
@@ -96,6 +97,11 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
   const tabsScrollRef = useRef<HTMLDivElement>(null);
   const tabsListRef = useRef<HTMLDivElement>(null);
   const tabButtonRefs = useRef<Partial<Record<CustomerDetailTab, HTMLButtonElement | null>>>({});
+
+  const handleSelectTab = (next: CustomerDetailTab) => {
+    setTab(next);
+    setCustomerWorkspaceSubTab(customer.id, next);
+  };
 
   useEffect(() => {
     setTab(selectedCustomerTab);
@@ -332,12 +338,12 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
           <button
             type="button"
             onClick={closeCustomer}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 lg:hidden"
           >
             <ArrowLeft className="h-4 w-4" />
             Müşteri Listesine Dön
           </button>
-          {renderHeaderUtilityActions()}
+          <div className="ms-auto">{renderHeaderUtilityActions()}</div>
         </div>
       )}
 
@@ -496,7 +502,7 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
                   }}
                   type="button"
                   onClick={() => {
-                    setTab(t.id);
+                    handleSelectTab(t.id);
                     setMoreTabsOpen(false);
                   }}
                   className={`inline-flex shrink-0 items-center gap-1 rounded-xl px-2.5 py-2 text-xs font-bold transition ${
@@ -615,7 +621,7 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
                     type="button"
                     role="menuitem"
                     onClick={() => {
-                      setTab(t.id);
+                      handleSelectTab(t.id);
                       setMoreTabsOpen(false);
                     }}
                     className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-bold transition ${
@@ -650,7 +656,7 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
       {/* Active Workspace Tab Content */}
       <div>
         {tab === 'timeline' && (
-          <CustomerTimelinePanel customer={customer} onOpenTab={(target) => setTab(target)} />
+          <CustomerTimelinePanel customer={customer} onOpenTab={(target) => handleSelectTab(target)} />
         )}
         {tab === 'projects' && <CustomerProjectsPanel customer={customer} />}
         {tab === 'notes' && <WorkspaceBoard customer={customer} bucket="note" />}
@@ -659,7 +665,7 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
             customer={customer}
             onComposeNew={writable ? () => openEmailComposer(null, null) : undefined}
             onReply={writable ? handleReplyToEmail : undefined}
-            onOpenFilesTab={(targetTab) => setTab(targetTab)}
+            onOpenFilesTab={(targetTab) => handleSelectTab(targetTab)}
           />
         )}
         {tab === 'client_files' && (
