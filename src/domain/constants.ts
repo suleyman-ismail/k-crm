@@ -12,7 +12,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.3.29';
+export const APP_VERSION = '1.3.30';
 export const GENERAL_CHAT_ID = '__team_general__';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
@@ -266,6 +266,14 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.3.30',
+    releasedAt: '2026-12-23',
+    title: 'K CRM v1.3.30 — Spama Düşen Mailler Başlığı',
+    highlights: [
+      'Spam mail sekmesi, modal başlığı ve boş durum metni "Aday Kutusu" yerine "Spama Düşen Mailler" olarak netleştirildi',
+    ],
+  },
   {
     version: '1.3.29',
     releasedAt: '2026-12-23',

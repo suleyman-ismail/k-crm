@@ -299,8 +299,9 @@ describe('InboundEmailInboxModal', () => {
     // Spam item does NOT pollute the normal Onay Bekleyenler tab
     expect(screen.queryByText('Container quote request (spam)')).not.toBeInTheDocument();
 
-    // Switch to Spam tab
-    fireEvent.click(screen.getByRole('button', { name: /Spam/i }));
+    // Switch to Spama Düşen Mailler tab
+    fireEvent.click(screen.getByRole('button', { name: /Spama Düşen Mailler/i }));
+    expect(screen.getByRole('heading', { name: 'Spama Düşen Mailler' })).toBeInTheDocument();
     expect(screen.getByText('Container quote request (spam)')).toBeInTheDocument();
 
     // Mark as not spam

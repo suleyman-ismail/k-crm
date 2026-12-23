@@ -310,7 +310,7 @@ export function InboundEmailInboxModal() {
     <Modal
       open={open}
       onClose={handleClose}
-      title="Gelen E-postalar & Aday Kutusu"
+      title={section === 'spam' ? 'Spama Düşen Mailler' : 'Gelen E-postalar & Aday Kutusu'}
       subtitle="Kayıtlı müşterilerin mailleri ve ekleri otomatik kartına düşer; yeni adresler burada onayınızı bekler."
       maxWidthClass="max-w-3xl"
     >
@@ -365,7 +365,7 @@ export function InboundEmailInboxModal() {
               }`}
             >
               <ShieldAlert className="h-3.5 w-3.5" />
-              <span>Spam</span>
+              <span>Spama Düşen Mailler</span>
               {spamItems.length > 0 && (
                 <span className="rounded-full bg-rose-100 px-1.5 py-0.2 text-[10px] font-extrabold text-rose-800 dark:bg-rose-950/70 dark:text-rose-200">
                   {spamItems.length}
@@ -416,7 +416,7 @@ export function InboundEmailInboxModal() {
                   <>
                     <ShieldAlert className="mx-auto h-8 w-8 text-zinc-400" />
                     <p className="mt-2 text-sm font-bold text-zinc-800 dark:text-zinc-100">
-                      Spam klasöründe bekleyen aday e-posta yok
+                      Spama düşen bekleyen e-posta yok
                     </p>
                     <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
                       Kayıtlı müşterilerden Spam&apos;a düşen cevaplar doğrudan o müşterinin kartındaki{' '}

@@ -1,9 +1,8 @@
 {
-  "version": "1.3.29",
+  "version": "1.3.30",
   "releasedAt": "2026-12-23",
-  "title": "K CRM v1.3.29 — Daha Sade Müşteri Kartları",
+  "title": "K CRM v1.3.30 — Spama Düşen Mailler Başlığı",
   "highlights": [
-    "Müşteri kartları, süreç çubuğu ve hızlı aşama menüsündeki gereksiz \"Sonraki\" / sıradaki evreye taşı düğmeleri kaldırıldı",
-    "Evre değişiklikleri mevcut açılır menü, ilerleme noktaları veya sürükle-bırak ile doğrudan yapılır"
+    "Spam mail sekmesi, modal başlığı ve boş durum metni \"Aday Kutusu\" yerine \"Spama Düşen Mailler\" olarak netleştirildi"
   ]
 }
