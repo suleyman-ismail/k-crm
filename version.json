@@ -1,9 +1,11 @@
 {
-  "version": "1.4.4",
-  "releasedAt": "2026-12-23",
-  "title": "K CRM v1.4.4 — Tek Açık E-posta (Akordeon) Görünümü",
+  "version": "1.4.5",
+  "releasedAt": "2026-12-24",
+  "title": "K CRM v1.4.5 — Pasif Müşteri Durumu ve Takip Hatırlatmaları",
   "highlights": [
-    "Müşteri E-posta Kutusu ve Genel Mailler listelerinde aynı anda yalnızca bir e-posta açık kalır; yeni bir mail açıldığında önceki otomatik kapanır",
-    "Genel Mailler sekmeleri arasında geçiş yapılırken veya başka mail açıldığında açık kalan işlem formları temizlenir"
+    "Kaybedilmemiş ama beklemedeki potansiyel müşteriler için yeni \"Pasif\" durumu eklendi",
+    "Müşteri listesinde Aktif / Pasif / Kaybedilen / Tümü sekmeleri ve Panoda (Kanban) ayrı \"Pasif\" sütunu açıldı",
+    "Pasife alırken isteğe bağlı bekleme nedeni, not ve otomatik takip görevi oluşturan hatırlatma tarihi seçilebilir",
+    "Pasif müşteriler listeden veya kart içinden tek tıkla tekrar \"Aktif\" duruma alınabilir"
   ]
 }
