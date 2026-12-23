@@ -54,6 +54,9 @@ describe('CustomerDetailView tab strip overflow', () => {
       logisticsPayments: [],
       customerMessages: [],
       customerEmails: [],
+      emailReadAtByCustomer: {},
+      emailReadIds: [],
+      emailUnreadIds: [],
       customerProjects: [],
       tasks: [],
       selectedCustomerTab: 'timeline',
@@ -99,17 +102,130 @@ describe('CustomerDetailView tab strip overflow', () => {
     expect(spacer).toBeInTheDocument();
     expect(spacer.className).toContain('w-9');
     expect(spacer.className).toContain('shrink-0');
+    expect(spacer.className).toContain('hidden');
+    expect(spacer.className).toContain('sm:block');
 
     const arrowBtn = screen.getByRole('button', { name: 'Diğer sekmeleri sağa kaydır' });
+    expect(arrowBtn.className).toContain('hidden');
+    expect(arrowBtn.className).toContain('sm:flex');
     fireEvent.click(arrowBtn);
     expect(scrollByMock).toHaveBeenCalledWith({ left: 160, behavior: 'smooth' });
 
     defineMetric(scrollEl, 'scrollLeft', 196);
     fireEvent.scroll(scrollEl);
 
+    expect(screen.getByTestId('customer-tabs-left-fade')).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Diğer sekmeleri sağa kaydır' }),
     ).not.toBeInTheDocument();
     expect(screen.getByTestId('customer-tabs-end-spacer')).toBeInTheDocument();
+  });
+
+  it('scrolls the active tab using inline: nearest so leading tabs are not clipped', () => {
+    const scrollIntoViewMock = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoViewMock;
+
+    render(<CustomerDetailView customer={SAMPLE_CUSTOMER} mode="modal" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Notlar' }));
+
+    expect(scrollIntoViewMock).toHaveBeenCalledWith({
+      behavior: 'smooth',
+      block: 'nearest',
+      inline: 'nearest',
+    });
+  });
+
+  it('shows unread email count in blue and switches to grey total count when all are read', () => {
+    const sampleEmails = [
+      {
+        id: 'em_1',
+        customerId: SAMPLE_CUSTOMER.id,
+        gmailMessageId: 'gm_1',
+        threadId: 'th_1',
+        direction: 'inbound' as const,
+        source: 'gmail_sync' as const,
+        fromName: 'Ahmet',
+        fromEmail: 'ahmet@wmg.de',
+        toEmail: 'export@kadnargroup.com',
+        ccEmail: '',
+        subject: 'RFQ 1',
+        bodyText: 'Hi',
+        attachments: [],
+        sentByUserId: '',
+        occurredAt: '2026-12-22T10:00:00.000Z',
+        createdAt: '2026-12-22T10:00:00.000Z',
+      },
+      {
+        id: 'em_2',
+        customerId: SAMPLE_CUSTOMER.id,
+        gmailMessageId: 'gm_2',
+        threadId: 'th_1',
+        direction: 'inbound' as const,
+        source: 'gmail_sync' as const,
+        fromName: 'Ahmet',
+        fromEmail: 'ahmet@wmg.de',
+        toEmail: 'export@kadnargroup.com',
+        ccEmail: '',
+        subject: 'RFQ 2',
+        bodyText: 'Details',
+        attachments: [],
+        sentByUserId: '',
+        occurredAt: '2026-12-23T10:00:00.000Z',
+        createdAt: '2026-12-23T10:00:00.000Z',
+      },
+      {
+        id: 'em_3',
+        customerId: SAMPLE_CUSTOMER.id,
+        gmailMessageId: 'gm_3',
+        threadId: 'th_1',
+        direction: 'outbound' as const,
+        source: 'kcrm_send' as const,
+        fromName: 'Kadnar Group',
+        fromEmail: 'export@kadnargroup.com',
+        toEmail: 'ahmet@wmg.de',
+        ccEmail: '',
+        subject: 'Re: RFQ',
+        bodyText: 'Quote',
+        attachments: [],
+        sentByUserId: 'usr_1',
+        occurredAt: '2026-12-23T11:00:00.000Z',
+        createdAt: '2026-12-23T11:00:00.000Z',
+      },
+    ];
+
+    useCrmStore.setState({
+      customerEmails: sampleEmails,
+      emailReadAtByCustomer: {},
+      emailReadIds: [],
+      emailUnreadIds: [],
+    });
+
+    const { rerender } = render(<CustomerDetailView customer={SAMPLE_CUSTOMER} mode="page" />);
+    const unreadBtn = screen.getByRole('button', { name: /E-postalar 2 okunmamış/i });
+    const unreadBadge = unreadBtn.querySelector('span[title="2 okunmamış, toplam 3 e-posta"]');
+    expect(unreadBadge).toBeInTheDocument();
+    expect(unreadBadge?.className).toContain('bg-sky-600');
+
+    useCrmStore.setState({
+      emailReadIds: ['em_1', 'em_2'],
+    });
+    rerender(<CustomerDetailView customer={SAMPLE_CUSTOMER} mode="page" />);
+
+    const readBtn = screen.getByRole('button', { name: 'E-postalar 3' });
+    const readBadge = readBtn.querySelector('span.rounded-full');
+    expect(readBadge?.textContent).toBe('3');
+    expect(readBadge?.className).not.toContain('bg-sky-600');
+  });
+
+  it('renders inline Müşteri Sohbeti trigger and high-contrast dark delete button', () => {
+    render(<CustomerDetailView customer={SAMPLE_CUSTOMER} mode="page" />);
+
+    const deleteBtn = screen.getByRole('button', { name: 'Müşteriyi sil' });
+    expect(deleteBtn.className).toContain('dark:text-rose-400');
+
+    const chatBtn = screen.getByRole('button', { name: /WMG Construction ekip sohbetini aç/i });
+    expect(chatBtn).toHaveTextContent('Müşteri Sohbeti');
+    fireEvent.click(chatBtn);
+    expect(useCrmStore.getState().chatDrawerOpen).toBe(true);
   });
 });

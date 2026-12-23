@@ -69,8 +69,13 @@ describe('StagePipelineBar', () => {
     // Other stages are hidden in dropdown by default
     expect(screen.queryByRole('menuitem')).not.toBeInTheDocument();
 
+    const trigger = screen.getByRole('button', { name: /Evre değiştir:/i });
+    expect(trigger.className).toContain('dark:bg-amber-500/15');
+    expect(trigger.className).toContain('dark:text-amber-200');
+    expect(trigger.className).not.toContain('dark:bg-zinc-100');
+
     // Open dropdown and select a stage
-    fireEvent.click(screen.getByRole('button', { name: /Evre değiştir:/i }));
+    fireEvent.click(trigger);
     const menuItems = screen.getAllByRole('menuitem');
     expect(menuItems).toHaveLength(7);
     fireEvent.click(screen.getByRole('menuitem', { name: /Teklif Gönderildi/i }));

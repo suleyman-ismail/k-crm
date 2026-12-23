@@ -237,17 +237,17 @@ export function DashboardView() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 lg:hidden">
           <button
             type="button"
             onClick={() => setInboundInboxOpen(true)}
             aria-label={`Genel Mailler (${pendingInboundCount} bekleyen talep)`}
             className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 shadow-xs hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
           >
-            <Inbox className="h-4 w-4 text-[#F39211]" />
+            <Inbox className="h-4 w-4 text-sky-600 dark:text-sky-400" />
             <span>Genel Mailler</span>
             {pendingInboundCount > 0 && (
-              <span className="rounded-full bg-[#F39211] px-1.5 py-0.2 text-[10px] font-extrabold text-[#1D1D1D]">
+              <span className="rounded-full bg-sky-600 px-1.5 py-0.2 text-[10px] font-extrabold text-white">
                 {pendingInboundCount}
               </span>
             )}

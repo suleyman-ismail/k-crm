@@ -187,8 +187,11 @@ describe('CustomerQuickModal', () => {
       `tel:${SAMPLE_CUSTOMER.phone.replace(/[^\d+*#]/g, '')}`,
     );
 
-    const chatBtn = screen.getByRole('button', { name: /Sohbet \(0 okunmamış\)/i });
+    const chatBtn = screen.getByRole('button', { name: /Ekip Sohbet \(0 okunmamış\)/i });
     expect(toolbar.contains(chatBtn)).toBe(true);
+    expect(chatBtn).toHaveTextContent('Ekip');
+    expect(chatBtn.querySelector('svg')?.getAttribute('class')).not.toContain('text-[#F39211]');
+    expect(chatBtn.previousElementSibling?.getAttribute('aria-hidden')).toBe('true');
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
     fireEvent.click(chatBtn);
     expect(screen.getAllByRole('dialog')).toHaveLength(2);

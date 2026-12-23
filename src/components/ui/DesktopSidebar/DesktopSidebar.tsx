@@ -193,7 +193,7 @@ export function DesktopSidebar() {
               {badgeCount > 0 && sidebarCollapsed && (
                 <span
                   aria-hidden="true"
-                  className={`absolute end-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-extrabold leading-none ${badgeClass}`}
+                  className={`absolute end-0.5 top-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full px-1 text-[9px] font-extrabold leading-none ${badgeClass}`}
                 >
                   {badgeCount > 9 ? '9+' : badgeCount}
                 </span>
@@ -284,7 +284,7 @@ export function DesktopSidebar() {
           {unreadGeneralChat > 0 && sidebarCollapsed && (
             <span
               aria-hidden="true"
-              className="absolute end-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#F39211] px-1 text-[9px] font-extrabold leading-none text-[#1D1D1D]"
+              className="absolute end-0.5 top-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-[#F39211] px-1 text-[9px] font-extrabold leading-none text-[#1D1D1D]"
             >
               {unreadGeneralChat > 9 ? '9+' : unreadGeneralChat}
             </span>
@@ -310,20 +310,28 @@ export function DesktopSidebar() {
           {unreadNotifs > 0 && sidebarCollapsed && (
             <span
               aria-hidden="true"
-              className="absolute end-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#F39211] px-1 text-[9px] font-extrabold leading-none text-[#1D1D1D]"
+              className="absolute end-0.5 top-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-[#F39211] px-1 text-[9px] font-extrabold leading-none text-[#1D1D1D]"
             >
               {unreadNotifs > 9 ? '9+' : unreadNotifs}
             </span>
           )}
         </button>
 
-        <div className={`flex gap-1 pt-0.5 ${sidebarCollapsed ? 'flex-col' : 'flex-row'}`}>
+        <div
+          className={
+            sidebarCollapsed
+              ? 'flex flex-col items-center gap-1.5 pt-1'
+              : 'flex flex-row gap-1.5 pt-0.5'
+          }
+        >
           <button
             type="button"
             onClick={() => void hydrate(true)}
             aria-label="Verileri yenile"
             title="Verileri Yenile"
-            className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl bg-zinc-800/50 text-xs font-semibold text-zinc-300 transition hover:bg-zinc-800 hover:text-white focus-visible:outline-2 focus-visible:outline-[#F39211]"
+            className={`flex h-9 items-center justify-center gap-1.5 rounded-xl bg-zinc-800/50 text-xs font-semibold text-zinc-300 transition hover:bg-zinc-800 hover:text-white focus-visible:outline-2 focus-visible:outline-[#F39211] ${
+              sidebarCollapsed ? 'w-9' : 'flex-1'
+            }`}
           >
             <RefreshCw
               className={`h-3.5 w-3.5 shrink-0 text-[#F39211] ${syncing ? 'animate-spin' : ''}`}
@@ -337,7 +345,9 @@ export function DesktopSidebar() {
             onClick={toggleDarkMode}
             aria-label={darkMode ? 'Açık temaya geç' : 'Koyu temaya geç'}
             title={darkMode ? 'Açık Tema' : 'Koyu Tema'}
-            className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl bg-zinc-800/50 text-xs font-semibold text-zinc-300 transition hover:bg-zinc-800 hover:text-white focus-visible:outline-2 focus-visible:outline-[#F39211]"
+            className={`flex h-9 items-center justify-center gap-1.5 rounded-xl bg-zinc-800/50 text-xs font-semibold text-zinc-300 transition hover:bg-zinc-800 hover:text-white focus-visible:outline-2 focus-visible:outline-[#F39211] ${
+              sidebarCollapsed ? 'w-9' : 'flex-1'
+            }`}
           >
             {darkMode ? (
               <Sun className="h-3.5 w-3.5 shrink-0 text-[#F39211]" aria-hidden="true" />

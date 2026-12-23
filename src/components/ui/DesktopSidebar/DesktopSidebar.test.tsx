@@ -141,6 +141,15 @@ describe('DesktopSidebar', () => {
 
     const expandBtn = screen.getByRole('button', { name: 'Sol menüyü genişlet' });
     expect(expandBtn).toHaveAttribute('aria-expanded', 'false');
+
+    const refreshBtn = screen.getByRole('button', { name: 'Verileri yenile' });
+    const themeBtn = screen.getByRole('button', { name: 'Koyu temaya geç' });
+    expect(refreshBtn.className).toContain('h-9');
+    expect(refreshBtn.className).toContain('w-9');
+    expect(refreshBtn.className).not.toContain('flex-1');
+    expect(themeBtn.className).toContain('h-9');
+    expect(themeBtn.className).toContain('w-9');
+    expect(themeBtn.className).not.toContain('flex-1');
   });
 
   it('hides the primary Yeni Müşteri CTA for VIEWER role while keeping navigation links', () => {

@@ -225,7 +225,7 @@ export function CustomerQuickModal({
         <div
           ref={bodyScrollRef}
           data-testid="customer-quick-scroller"
-          className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain p-3.5 sm:p-5"
+          className="kcrm-thin-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-y-contain p-3.5 sm:p-5"
         >
           <CustomerDetailView customer={customer} mode="modal" />
         </div>
@@ -269,15 +269,21 @@ export function CustomerQuickModal({
               <span>Mail</span>
             </button>
           )}
+          {(hasPhone || writable) && (
+            <span
+              aria-hidden="true"
+              className="mx-0.5 h-6 w-px shrink-0 bg-zinc-200 dark:bg-zinc-700"
+            />
+          )}
           <button
             type="button"
             onClick={() => setChatDrawerOpen(true)}
-            aria-label={`Sohbet (${unreadChat} okunmamış)`}
+            aria-label={`Ekip Sohbet (${unreadChat} okunmamış)`}
             title="Ekip Sohbeti"
-            className="relative inline-flex h-10 flex-1 items-center justify-center gap-1 rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 text-xs font-bold text-zinc-800 transition active:scale-95 hover:border-[#F39211] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+            className="relative inline-flex h-10 flex-1 items-center justify-center gap-1 rounded-xl border border-zinc-300 bg-zinc-100/90 px-2.5 text-xs font-bold text-zinc-900 transition active:scale-95 hover:bg-zinc-200/80 dark:border-zinc-700 dark:bg-zinc-800/90 dark:text-zinc-100 dark:hover:bg-zinc-700"
           >
-            <MessageSquare className="h-4 w-4 shrink-0 text-[#F39211]" aria-hidden="true" />
-            <span>Sohbet</span>
+            <MessageSquare className="h-4 w-4 shrink-0 text-zinc-700 dark:text-zinc-200" aria-hidden="true" />
+            <span>Ekip</span>
             {unreadChat > 0 && (
               <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#F39211] px-1 text-[10px] font-extrabold text-[#1D1D1D]">
                 {unreadChat > 9 ? '9+' : unreadChat}

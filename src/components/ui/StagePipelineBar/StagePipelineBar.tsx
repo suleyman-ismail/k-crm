@@ -89,7 +89,7 @@ export function StagePipelineBar({
                 className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-[#F39211] ${
                   lost
                     ? 'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-200'
-                    : 'border-zinc-300 bg-[#1D1D1D] text-white hover:bg-zinc-800 dark:border-zinc-600 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white'
+                    : 'border-zinc-300 bg-[#1D1D1D] text-white hover:bg-zinc-800 dark:border-amber-500/45 dark:bg-amber-500/15 dark:text-amber-200 dark:hover:bg-amber-500/25'
                 }`}
               >
                 <span

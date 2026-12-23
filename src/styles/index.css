@@ -76,6 +76,25 @@ body {
   display: none;
 }
 
+.kcrm-thin-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(161, 161, 170, 0.45) transparent;
+}
+
+.kcrm-thin-scrollbar::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+.kcrm-thin-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.kcrm-thin-scrollbar::-webkit-scrollbar-thumb {
+  background-color: rgba(161, 161, 170, 0.45);
+  border-radius: 9999px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

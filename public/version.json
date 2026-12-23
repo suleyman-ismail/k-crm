@@ -1,10 +1,10 @@
 {
-  "version": "1.4.0",
+  "version": "1.4.1",
   "releasedAt": "2026-12-23",
-  "title": "K CRM v1.4.0 — Masaüstü Sol Menü & Çoklu Çalışma Alanı Sekmeleri",
+  "title": "K CRM v1.4.1 — Mobil Sekme Çubuğu, Sol Menü Ferahlığı & Koyu Mod Cilası",
   "highlights": [
-    "Masaüstünde tüm araçlar ve bölümler (Genel Mailler dahil) daraltılabilir sol menüde toplandı; tercihiniz otomatik hatırlanır",
-    "Üst çubuk açık ekranlar ve çoklu müşteri sekmelerine ayrıldı; aynı anda birden fazla müşteri arasında kaldığınız sekmeden geçiş yapabilirsiniz",
-    "Açık sekmeler sayfa yenilense de korunur; telefonda mevcut alt menü ve hızlı kayan müşteri penceresi aynen devam eder"
+    "Mobil müşteri penceresinde yatay iç sekme çubuğundaki sol kırpılma ve sağ ok çakışması doğal kaydırma ile düzeltildi; ince kaydırma çubuğu eklendi",
+    "Daraltılmış sol menüde Yenile ve Koyu simgeleri arasına net boşluk eklendi; masaüstündeki tekrarlanan Genel Mailler düğmeleri ve yüzen sohbet yerine satır içi Müşteri Sohbeti kullanıldı",
+    "E-postalar sekme rozeti yalnızca okunmamış sayısını mavi gösterecek şekilde netleştirildi; koyu modda etiket, silme ikonu ve aşama seçici kontrastı artırıldı"
   ]
 }

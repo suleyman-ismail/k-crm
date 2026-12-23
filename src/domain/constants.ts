@@ -12,7 +12,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.4.0';
+export const APP_VERSION = '1.4.1';
 export const GENERAL_CHAT_ID = '__team_general__';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
@@ -41,7 +41,7 @@ export const CUSTOMER_TAG_COLORS: CustomerTagColorMeta[] = [
     label: 'Mavi',
     dotColor: '#2563EB',
     pillClass:
-      'bg-blue-100 text-blue-950 border-blue-300 dark:bg-blue-950/75 dark:text-blue-200 dark:border-blue-700',
+      'bg-blue-100 text-blue-950 border-blue-300 dark:bg-blue-950/80 dark:text-blue-200 dark:border-blue-500/60',
   },
   {
     id: 'emerald',
@@ -62,7 +62,7 @@ export const CUSTOMER_TAG_COLORS: CustomerTagColorMeta[] = [
     label: 'Kırmızı',
     dotColor: '#E11D48',
     pillClass:
-      'bg-rose-100 text-rose-950 border-rose-300 dark:bg-rose-950/75 dark:text-rose-200 dark:border-rose-700',
+      'bg-rose-100 text-rose-950 border-rose-300 dark:bg-rose-950/80 dark:text-rose-200 dark:border-rose-500/60',
   },
   {
     id: 'amber',
@@ -83,7 +83,7 @@ export const CUSTOMER_TAG_COLORS: CustomerTagColorMeta[] = [
     label: 'Lacivert',
     dotColor: '#4F46E5',
     pillClass:
-      'bg-indigo-100 text-indigo-950 border-indigo-300 dark:bg-indigo-950/75 dark:text-indigo-200 dark:border-indigo-700',
+      'bg-indigo-100 text-indigo-950 border-indigo-300 dark:bg-indigo-950/80 dark:text-indigo-200 dark:border-indigo-500/60',
   },
   {
     id: 'teal',
@@ -276,6 +276,16 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.4.1',
+    releasedAt: '2026-12-23',
+    title: 'K CRM v1.4.1 — Mobil Sekme Çubuğu, Sol Menü Ferahlığı & Koyu Mod Cilası',
+    highlights: [
+      'Mobil müşteri penceresinde yatay iç sekme çubuğundaki sol kırpılma ve sağ ok çakışması doğal kaydırma ile düzeltildi; ince kaydırma çubuğu eklendi',
+      'Daraltılmış sol menüde Yenile ve Koyu simgeleri arasına net boşluk eklendi; masaüstündeki tekrarlanan Genel Mailler düğmeleri ve yüzen sohbet yerine satır içi Müşteri Sohbeti kullanıldı',
+      'E-postalar sekme rozeti yalnızca okunmamış sayısını mavi gösterecek şekilde netleştirildi; koyu modda etiket, silme ikonu ve aşama seçici kontrastı artırıldı',
+    ],
+  },
   {
     version: '1.4.0',
     releasedAt: '2026-12-23',

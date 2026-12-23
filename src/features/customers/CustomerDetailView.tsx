@@ -15,6 +15,7 @@ import {
   Mail,
   MapPin,
   MessageCircle,
+  MessageSquare,
   Phone,
   Pin,
   StickyNote,
@@ -41,7 +42,7 @@ import {
 } from '@/domain/customerEmails';
 import { buildFollowUpDueDate } from '@/domain/stages';
 import { buildWhatsAppUrl } from '@/domain/pricing';
-import { canManageUsers, canWrite } from '@/domain/permissions';
+import { canManageUsers, canWrite, getUnreadCustomerChatCount } from '@/domain/permissions';
 import { useCrmStore } from '@/store/useCrmStore';
 import type { Customer, CustomerDetailTab, CustomerStage, LostCustomerStage } from '@/types/crm';
 import { NewCustomerModal } from './NewCustomerModal';
@@ -72,6 +73,8 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
   const deleteCustomer = useCrmStore((s) => s.deleteCustomer);
   const saveTask = useCrmStore((s) => s.saveTask);
   const workspaceItems = useCrmStore((s) => s.workspaceItems);
+  const customerMessages = useCrmStore((s) => s.customerMessages);
+  const setChatDrawerOpen = useCrmStore((s) => s.setChatDrawerOpen);
   const customerEmails = useCrmStore((s) => s.customerEmails);
   const emailReadAtByCustomer = useCrmStore((s) => s.emailReadAtByCustomer);
   const emailReadIds = useCrmStore((s) => s.emailReadIds);
@@ -92,6 +95,7 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
   const [showFollowUpPrompt, setShowFollowUpPrompt] = useState(false);
   const [moreTabsOpen, setMoreTabsOpen] = useState(false);
   const [tabsCanScroll, setTabsCanScroll] = useState(false);
+  const [tabsOverflowLeft, setTabsOverflowLeft] = useState(false);
   const [tabsOverflowRight, setTabsOverflowRight] = useState(false);
   const moreTabsRef = useRef<HTMLDivElement>(null);
   const tabsScrollRef = useRef<HTMLDivElement>(null);
@@ -110,7 +114,7 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
   useEffect(() => {
     const activeBtn = tabButtonRefs.current[tab];
     if (activeBtn && typeof activeBtn.scrollIntoView === 'function') {
-      activeBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+      activeBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
     }
   }, [tab]);
 
@@ -121,6 +125,7 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
     const checkOverflow = () => {
       if (el.clientWidth === 0) {
         setTabsCanScroll(false);
+        setTabsOverflowLeft(false);
         setTabsOverflowRight(false);
         return;
       }
@@ -128,6 +133,7 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
         listEl && listEl.scrollWidth > 0 ? listEl.scrollWidth : el.scrollWidth;
       const canScroll = contentWidth > el.clientWidth + 4;
       setTabsCanScroll(canScroll);
+      setTabsOverflowLeft(canScroll && el.scrollLeft > 4);
       setTabsOverflowRight(canScroll && el.scrollWidth - el.clientWidth - el.scrollLeft > 4);
     };
     checkOverflow();
@@ -211,6 +217,9 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
   ).length;
   const openTasksCount = tasks.filter((t) => t.customerId === customer.id && !t.completed).length;
   const projectsCount = customerProjects.filter((p) => p.customerId === customer.id).length;
+  const unreadCustomerChat = getUnreadCustomerChatCount(customerMessages, customer.id, user?.id);
+  const hasContactPillsBeforeChat =
+    Boolean(customer.phone.trim()) || writable || Boolean(customer.email);
 
   const handleStageSelect = async (stage: CustomerStage) => {
     if (!writable || stage === customer.stage) return;
@@ -280,7 +289,7 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
   const hasCustomCardColor = Boolean(customer.cardColor && customer.cardColor !== 'default');
 
   const renderHeaderUtilityActions = () => (
-    <div className="flex flex-wrap items-center gap-1.5">
+    <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto">
       {customer.driveFolderUrl && (
         <a
           href={customer.driveFolderUrl}
@@ -322,7 +331,7 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
           type="button"
           onClick={() => setDeleteModalOpen(true)}
           aria-label="Müşteriyi sil"
-          className="flex h-8 w-8 items-center justify-center rounded-xl border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 dark:border-rose-900 dark:bg-zinc-900"
+          className="ms-auto flex h-8 w-8 items-center justify-center rounded-xl border border-rose-200 bg-white text-rose-600 transition hover:bg-rose-50 dark:border-rose-800/80 dark:bg-zinc-900 dark:text-rose-400 dark:hover:bg-rose-950/60 sm:ms-1"
         >
           <Trash2 className="h-3.5 w-3.5" />
         </button>
@@ -332,18 +341,17 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
 
   return (
     <div className="space-y-3 pb-16">
-      {/* Top Back + Actions (full-page only; inside balloon actions sit compactly inside hero card) */}
+      {/* Top Back button on tablet/mobile full-page only; utility actions live inside hero card */}
       {!isModal && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 lg:hidden">
           <button
             type="button"
             onClick={closeCustomer}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 lg:hidden"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
           >
             <ArrowLeft className="h-4 w-4" />
             Müşteri Listesine Dön
           </button>
-          <div className="ms-auto">{renderHeaderUtilityActions()}</div>
         </div>
       )}
 
@@ -412,8 +420,8 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
             </div>
           </div>
 
-          <div className="flex flex-col items-start gap-2 sm:items-end">
-            {isModal && renderHeaderUtilityActions()}
+          <div className="flex w-full flex-col items-start gap-2 sm:w-auto sm:items-end">
+            {renderHeaderUtilityActions()}
 
             {/* Direct Contact Action Pills (hidden on mobile modal because bottom toolbar already shows WhatsApp/Ara/Mail) */}
             <div className={`${isModal ? 'hidden sm:flex' : 'flex'} flex-wrap items-center gap-1.5`}>
@@ -459,6 +467,30 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
                   </a>
                 )
               )}
+              {hasContactPillsBeforeChat && (
+                <span
+                  aria-hidden="true"
+                  className={`mx-0.5 h-6 w-px shrink-0 bg-zinc-200 dark:bg-zinc-700 ${
+                    isModal ? 'inline-block' : 'hidden lg:inline-block'
+                  }`}
+                />
+              )}
+              <button
+                type="button"
+                onClick={() => setChatDrawerOpen(true)}
+                aria-label={`${customer.companyName} ekip sohbetini aç (${unreadCustomerChat} okunmamış)`}
+                className={`${
+                  isModal ? 'inline-flex' : 'hidden lg:inline-flex'
+                } items-center gap-1.5 rounded-xl border border-zinc-300 bg-zinc-100/90 px-3 py-2 text-xs font-semibold text-zinc-900 transition hover:border-zinc-400 hover:bg-zinc-200/80 dark:border-zinc-700 dark:bg-zinc-800/90 dark:text-zinc-100 dark:hover:bg-zinc-700`}
+              >
+                <MessageSquare className="h-3.5 w-3.5 shrink-0 text-zinc-700 dark:text-zinc-200" aria-hidden="true" />
+                <span>Müşteri Sohbeti</span>
+                {unreadCustomerChat > 0 && (
+                  <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#F39211] px-1 text-[10px] font-extrabold leading-none text-[#1D1D1D]">
+                    {unreadCustomerChat > 9 ? '9+' : unreadCustomerChat}
+                  </span>
+                )}
+              </button>
             </div>
           </div>
         </div>
@@ -488,12 +520,15 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
                 el.scrollLeft += e.deltaY;
               }
             }}
-            className="kcrm-no-scrollbar flex overflow-x-auto"
+            className="kcrm-no-scrollbar flex scroll-px-2 overflow-x-auto"
           >
             <div ref={tabsListRef} data-testid="customer-tabs-list" className="flex shrink-0 gap-1.5">
             {PRIMARY_TABS.map((t) => {
               const Icon = t.icon;
               const active = tab === t.id;
+              const isEmailTab = t.id === 'emails';
+              const hasUnreadEmails = isEmailTab && unreadEmailsCount > 0;
+              const badgeValue = hasUnreadEmails ? unreadEmailsCount : t.badge;
               return (
                 <button
                   key={t.id}
@@ -513,24 +548,24 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
                 >
                   <Icon className="h-3.5 w-3.5" />
                   <span>{t.label}</span>
-                  {typeof t.badge === 'number' && t.badge > 0 && (
+                  {typeof badgeValue === 'number' && badgeValue > 0 && (
                     <span
                       title={
-                        t.id === 'emails' && unreadEmailsCount > 0
-                          ? `${unreadEmailsCount} okunmamış, toplam ${t.badge} e-posta`
+                        hasUnreadEmails
+                          ? `${unreadEmailsCount} okunmamış, toplam ${emailsCount} e-posta`
                           : undefined
                       }
                       className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
-                        t.id === 'emails' && unreadEmailsCount > 0
+                        hasUnreadEmails
                           ? 'bg-sky-600 text-white'
                           : active
                             ? 'bg-white/20 text-white dark:bg-zinc-900/15 dark:text-zinc-900'
                             : 'bg-zinc-200 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200'
                       }`}
                     >
-                      {t.badge}
-                      {t.id === 'emails' && unreadEmailsCount > 0 && (
-                        <span className="sr-only"> ({unreadEmailsCount} okunmamış)</span>
+                      {badgeValue}
+                      {hasUnreadEmails && (
+                        <span className="sr-only"> okunmamış</span>
                       )}
                     </span>
                   )}
@@ -542,15 +577,26 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
               <div
                 aria-hidden="true"
                 data-testid="customer-tabs-end-spacer"
-                className="w-9 shrink-0"
+                className="hidden w-9 shrink-0 sm:block"
               />
             )}
           </div>
+          {tabsOverflowLeft && (
+            <div
+              aria-hidden="true"
+              data-testid="customer-tabs-left-fade"
+              className={`pointer-events-none absolute inset-y-0 start-0 w-4 bg-gradient-to-r to-transparent ${
+                isModal
+                  ? 'from-zinc-50 dark:from-[#0D0E10]'
+                  : 'from-[#F5F6F8] dark:from-[#0D0E10]'
+              }`}
+            />
+          )}
           {tabsOverflowRight && (
             <>
               <div
                 aria-hidden="true"
-                className={`pointer-events-none absolute inset-y-0 end-0 w-9 bg-gradient-to-l to-transparent ${
+                className={`pointer-events-none absolute inset-y-0 end-0 w-4 bg-gradient-to-l to-transparent sm:w-9 ${
                   isModal
                     ? 'from-zinc-50 dark:from-[#0D0E10]'
                     : 'from-[#F5F6F8] dark:from-[#0D0E10]'
@@ -560,7 +606,7 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
                 type="button"
                 aria-label="Diğer sekmeleri sağa kaydır"
                 onClick={() => tabsScrollRef.current?.scrollBy({ left: 160, behavior: 'smooth' })}
-                className="absolute end-0 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full border border-zinc-200 bg-white/95 text-zinc-700 shadow-xs transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-[#16171A]/95 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                className="absolute end-0 top-1/2 hidden h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full border border-zinc-200 bg-white/95 text-zinc-700 shadow-xs transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-[#16171A]/95 dark:text-zinc-200 dark:hover:bg-zinc-800 sm:flex"
               >
                 <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
               </button>

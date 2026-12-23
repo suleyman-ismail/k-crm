@@ -97,8 +97,7 @@ export function CustomerTagChips({
           >
             <Tag
               aria-hidden="true"
-              className="h-2.5 w-2.5 shrink-0"
-              style={{ color: meta.dotColor, fill: meta.dotColor }}
+              className="h-2.5 w-2.5 shrink-0 opacity-85"
             />
             <span className="truncate">{tag.label}</span>
             {onRemove && (
@@ -109,7 +108,7 @@ export function CustomerTagChips({
                   e.stopPropagation();
                   onRemove(tag.id);
                 }}
-                className="ms-0.5 rounded p-0.5 opacity-70 hover:opacity-100"
+                className="ms-0.5 rounded p-0.5 opacity-90 hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/15"
               >
                 <X className="h-2.5 w-2.5" />
               </button>
