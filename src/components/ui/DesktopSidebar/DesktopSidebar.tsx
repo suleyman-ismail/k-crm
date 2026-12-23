@@ -18,7 +18,8 @@ import {
   Users,
 } from 'lucide-react';
 import { GENERAL_CHAT_ID } from '@/domain/constants';
-import { countPendingInboundEmails } from '@/domain/inboundEmail';
+import { countTotalUnreadCustomerEmails } from '@/domain/customerEmails';
+import { countUnreadPendingInboundEmails } from '@/domain/inboundEmail';
 import { canWrite, getUnreadCustomerChatCount } from '@/domain/permissions';
 import type { WorkspaceSectionId } from '@/domain/workspaceTabs';
 import { useCrmStore } from '@/store/useCrmStore';
@@ -57,12 +58,25 @@ export function DesktopSidebar() {
   const notifications = useCrmStore((s) => s.notifications);
   const tasks = useCrmStore((s) => s.tasks);
   const inboundEmails = useCrmStore((s) => s.inboundEmails);
+  const inboundReadIds = useCrmStore((s) => s.inboundReadIds);
+  const customers = useCrmStore((s) => s.customers);
+  const customerEmails = useCrmStore((s) => s.customerEmails);
+  const emailReadAtByCustomer = useCrmStore((s) => s.emailReadAtByCustomer);
+  const emailReadIds = useCrmStore((s) => s.emailReadIds);
+  const emailUnreadIds = useCrmStore((s) => s.emailUnreadIds);
 
   const writable = canWrite(user);
   const unreadNotifs = notifications.filter((n) => !n.read).length;
   const unreadGeneralChat = getUnreadCustomerChatCount(customerMessages, GENERAL_CHAT_ID, user?.id);
   const myOpenTasks = tasks.filter((t) => !t.completed && t.assignedTo === user?.id).length;
-  const pendingInboundCount = countPendingInboundEmails(inboundEmails);
+  const unreadInboxCount = countUnreadPendingInboundEmails(inboundEmails, inboundReadIds);
+  const unreadCustomerEmailsCount = countTotalUnreadCustomerEmails(
+    customers,
+    customerEmails,
+    emailReadAtByCustomer,
+    emailReadIds,
+    emailUnreadIds,
+  );
   const settingsActive = activeWorkspaceTabId === 'section:settings';
 
   return (
@@ -151,14 +165,17 @@ export function DesktopSidebar() {
           const isActive = activeWorkspaceTabId === `section:${item.id}`;
           const badgeCount =
             item.id === 'inbox'
-              ? pendingInboundCount
-              : item.id === 'calendar'
-                ? myOpenTasks
-                : 0;
-          const badgeClass =
-            item.id === 'inbox'
-              ? 'bg-sky-600 text-white'
-              : 'bg-zinc-700 text-zinc-100';
+              ? unreadInboxCount
+              : item.id === 'customers'
+                ? unreadCustomerEmailsCount
+                : item.id === 'calendar'
+                  ? myOpenTasks
+                  : 0;
+          const isUnreadMailItem =
+            (item.id === 'inbox' || item.id === 'customers') && badgeCount > 0;
+          const badgeClass = isUnreadMailItem
+            ? 'bg-sky-600 text-white'
+            : 'bg-zinc-700 text-zinc-100';
 
           return (
             <button
@@ -166,18 +183,24 @@ export function DesktopSidebar() {
               type="button"
               onClick={() => setActiveTab(item.id)}
               aria-current={isActive ? 'page' : undefined}
-              aria-label={`Masaüstü menü: ${item.label}${badgeCount > 0 ? ` (${badgeCount})` : ''}`}
-              title={item.label}
-              className={`relative flex h-10 w-full items-center rounded-xl text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-[#F39211] ${
+              aria-label={`Masaüstü menü: ${item.label}${badgeCount > 0 ? ` (${badgeCount}${isUnreadMailItem ? ' okunmamış e-posta' : ''})` : ''}`}
+              title={
+                isUnreadMailItem ? `${item.label} · ${badgeCount} okunmamış e-posta` : item.label
+              }
+              className={`relative flex h-10 w-full items-center rounded-xl text-sm transition focus-visible:outline-2 focus-visible:outline-[#F39211] ${
                 sidebarCollapsed ? 'justify-center px-0' : 'gap-2.5 px-3'
               } ${
                 isActive
-                  ? 'bg-zinc-800/95 text-white before:absolute before:inset-y-1.5 before:start-0 before:w-1 before:rounded-e-full before:bg-[#F39211]'
-                  : 'text-zinc-300 hover:bg-zinc-800/70 hover:text-white'
+                  ? 'bg-zinc-800/95 font-semibold text-white before:absolute before:inset-y-1.5 before:start-0 before:w-1 before:rounded-e-full before:bg-[#F39211]'
+                  : isUnreadMailItem
+                    ? 'font-bold text-white hover:bg-zinc-800/80 hover:text-white'
+                    : 'font-semibold text-zinc-300 hover:bg-zinc-800/70 hover:text-white'
               }`}
             >
               <Icon
-                className={`h-4 w-4 shrink-0 ${isActive ? 'text-[#F39211]' : ''}`}
+                className={`h-4 w-4 shrink-0 ${
+                  isActive ? 'text-[#F39211]' : isUnreadMailItem ? 'text-sky-400' : ''
+                }`}
                 aria-hidden="true"
               />
               {!sidebarCollapsed && (
@@ -193,7 +216,7 @@ export function DesktopSidebar() {
               {badgeCount > 0 && sidebarCollapsed && (
                 <span
                   aria-hidden="true"
-                  className={`absolute end-0.5 top-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full px-1 text-[9px] font-extrabold leading-none ${badgeClass}`}
+                  className={`absolute end-0.5 top-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full px-1 text-[9px] font-extrabold leading-none ring-2 ring-[#1D1D1D] ${badgeClass}`}
                 >
                   {badgeCount > 9 ? '9+' : badgeCount}
                 </span>

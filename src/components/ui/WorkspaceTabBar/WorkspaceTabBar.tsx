@@ -13,8 +13,11 @@ import {
   X,
 } from 'lucide-react';
 import { getCustomerCardColorMeta } from '@/domain/constants';
-import { getUnreadInboundEmailSummary } from '@/domain/customerEmails';
-import { countPendingInboundEmails } from '@/domain/inboundEmail';
+import {
+  countTotalUnreadCustomerEmails,
+  getUnreadInboundEmailSummary,
+} from '@/domain/customerEmails';
+import { countUnreadPendingInboundEmails } from '@/domain/inboundEmail';
 import type { WorkspaceSectionId } from '@/domain/workspaceTabs';
 import { useCrmStore } from '@/store/useCrmStore';
 
@@ -39,6 +42,7 @@ export function WorkspaceTabBar() {
   const closeAllCustomerTabs = useCrmStore((s) => s.closeAllCustomerTabs);
   const customers = useCrmStore((s) => s.customers);
   const inboundEmails = useCrmStore((s) => s.inboundEmails);
+  const inboundReadIds = useCrmStore((s) => s.inboundReadIds);
   const customerEmails = useCrmStore((s) => s.customerEmails);
   const emailReadAtByCustomer = useCrmStore((s) => s.emailReadAtByCustomer);
   const emailReadIds = useCrmStore((s) => s.emailReadIds);
@@ -53,7 +57,14 @@ export function WorkspaceTabBar() {
   const tabRefs = useRef<Record<string, HTMLLIElement | null>>({});
   const menuRef = useRef<HTMLDivElement>(null);
 
-  const pendingInboundCount = countPendingInboundEmails(inboundEmails);
+  const unreadInboxCount = countUnreadPendingInboundEmails(inboundEmails, inboundReadIds);
+  const unreadCustomerEmailsCount = countTotalUnreadCustomerEmails(
+    customers,
+    customerEmails,
+    emailReadAtByCustomer,
+    emailReadIds,
+    emailUnreadIds,
+  );
   const closableCount = workspaceTabs.filter((t) => !(t.kind === 'section' && t.pinned)).length;
   const openCustomerCount = workspaceTabs.filter((t) => t.kind === 'customer').length;
 
@@ -147,7 +158,12 @@ export function WorkspaceTabBar() {
             if (tab.kind === 'section') {
               const meta = SECTION_META[tab.section];
               const Icon = meta.icon;
-              const badgeCount = tab.section === 'inbox' ? pendingInboundCount : 0;
+              const badgeCount =
+                tab.section === 'inbox'
+                  ? unreadInboxCount
+                  : tab.section === 'customers'
+                    ? unreadCustomerEmailsCount
+                    : 0;
 
               return (
                 <li
@@ -164,21 +180,31 @@ export function WorkspaceTabBar() {
                   className={`group flex h-9 shrink-0 items-center rounded-t-xl border-b-2 transition ${
                     isActive
                       ? 'border-[#F39211] bg-[#F5F6F8] font-bold text-zinc-950 dark:bg-[#0D0E10] dark:text-white'
-                      : 'border-transparent text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/70 dark:hover:text-zinc-100'
+                      : badgeCount > 0
+                        ? 'border-transparent font-bold text-zinc-900 hover:bg-zinc-100 dark:text-white dark:hover:bg-zinc-800/70'
+                        : 'border-transparent text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/70 dark:hover:text-zinc-100'
                   }`}
                 >
                   <button
                     type="button"
                     aria-current={isActive ? 'page' : undefined}
                     onClick={() => activateWorkspaceTab(tab.id)}
-                    title={meta.label}
+                    title={
+                      badgeCount > 0
+                        ? `${meta.label} · ${badgeCount} okunmamış e-posta`
+                        : meta.label
+                    }
                     className={`flex h-full items-center gap-1.5 whitespace-nowrap px-3 text-xs focus-visible:outline-2 focus-visible:outline-[#F39211] ${
                       tab.pinned ? 'rounded-t-xl' : 'rounded-ts-xl pe-1.5'
                     }`}
                   >
                     <Icon
                       className={`h-3.5 w-3.5 shrink-0 ${
-                        isActive ? 'text-[#F39211]' : 'text-zinc-500 dark:text-zinc-400'
+                        isActive
+                          ? 'text-[#F39211]'
+                          : badgeCount > 0
+                            ? 'text-sky-600 dark:text-sky-400'
+                            : 'text-zinc-500 dark:text-zinc-400'
                       }`}
                       aria-hidden="true"
                     />
@@ -186,6 +212,7 @@ export function WorkspaceTabBar() {
                     {badgeCount > 0 && (
                       <span className="rounded-full bg-sky-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">
                         {badgeCount > 99 ? '99+' : badgeCount}
+                        <span className="sr-only"> ({badgeCount} okunmamış e-posta)</span>
                       </span>
                     )}
                   </button>

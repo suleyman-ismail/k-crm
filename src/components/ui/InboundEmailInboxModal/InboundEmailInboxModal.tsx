@@ -3,6 +3,8 @@ import {
   Archive,
   ArrowUpRight,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Factory,
   Inbox,
   Link2,
@@ -18,8 +20,10 @@ import {
 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal/Modal';
 import { PRODUCT_GROUP_LABELS } from '@/domain/constants';
+import { formatEmailDateTime } from '@/domain/customerEmails';
 import {
   classifyInboundEmail,
+  countUnreadInboundItems,
   findSuggestedCustomerForInbound,
   guessCompanyFromEmail,
   guessCountryFromEmail,
@@ -66,6 +70,7 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
   const rematchInboundEmails = useCrmStore((s) => s.rematchInboundEmails);
   const inboundReadIds = useCrmStore((s) => s.inboundReadIds);
   const setInboundEmailRead = useCrmStore((s) => s.setInboundEmailRead);
+  const markInboundEmailsRead = useCrmStore((s) => s.markInboundEmailsRead);
   const approveInboundEmail = useCrmStore((s) => s.approveInboundEmail);
   const linkInboundEmail = useCrmStore((s) => s.linkInboundEmail);
   const dismissInboundEmail = useCrmStore((s) => s.dismissInboundEmail);
@@ -78,7 +83,7 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
   const panelId = `${mode}-inbound-panel`;
 
   const [section, setSection] = useState<InboxSection>('pending');
-  const [expandedBodyId, setExpandedBodyId] = useState<string | null>(null);
+  const [expandedMap, setExpandedMap] = useState<Record<string, boolean>>({});
   const [activeAction, setActiveAction] = useState<{
     id: string;
     mode: 'approve' | 'link';
@@ -141,6 +146,54 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
         .sort((a, b) => (b.processedAt || b.receivedAt).localeCompare(a.processedAt || a.receivedAt)),
     [inboundEmails],
   );
+
+  const unreadPendingCount = useMemo(
+    () => countUnreadInboundItems(pendingItems, inboundReadIds),
+    [pendingItems, inboundReadIds],
+  );
+  const unreadSupplierCount = useMemo(
+    () => countUnreadInboundItems(supplierItems, inboundReadIds),
+    [supplierItems, inboundReadIds],
+  );
+  const unreadSpamCount = useMemo(
+    () => countUnreadInboundItems(spamItems, inboundReadIds),
+    [spamItems, inboundReadIds],
+  );
+
+  const activeSectionItems = useMemo(
+    () =>
+      section === 'spam'
+        ? spamItems
+        : section === 'supplier'
+          ? supplierItems
+          : section === 'pending'
+            ? pendingItems
+            : [],
+    [section, spamItems, supplierItems, pendingItems],
+  );
+  const activeSectionUnreadIds = useMemo(() => {
+    const readSet = new Set(inboundReadIds);
+    return activeSectionItems.filter((item) => !readSet.has(item.id)).map((item) => item.id);
+  }, [activeSectionItems, inboundReadIds]);
+
+  const toggleRowExpanded = (
+    id: string,
+    currentlyOpen: boolean,
+    isRead: boolean,
+    markReadOnOpen: boolean,
+  ) => {
+    const nextOpen = !currentlyOpen;
+    setExpandedMap((prev) => ({
+      ...prev,
+      [id]: nextOpen,
+    }));
+    if (nextOpen && markReadOnOpen && !isRead) {
+      setInboundEmailRead(id, true);
+    }
+    if (!nextOpen && activeAction?.id === id) {
+      setActiveAction(null);
+    }
+  };
 
   const filteredCustomersForLink = useMemo(() => {
     if (!customerQuery.trim()) return customers.slice(0, 30);
@@ -304,11 +357,6 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
     }
   };
 
-  const formatDateLabel = (iso: string): string => {
-    if (!iso) return '';
-    return iso.replace('T', ' ').slice(0, 16);
-  };
-
   const statusBadge = (status: InboundEmailItem['status']) => {
     switch (status) {
       case 'matched':
@@ -351,8 +399,8 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
           : 'Kayıtlı müşterilerin mailleri otomatik kendi kartına düşer; yeni talepler burada toplanır ve yöneticilere bildirim gider.';
 
   const inboxContent = (
-    <div className="space-y-4">
-        {/* Toolbar: Tabs + Sync/Rematch */}
+    <div className="space-y-3">
+        {/* Toolbar: Tabs + Mark All Read + Sync/Rematch */}
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-200 bg-zinc-50 p-2 dark:border-zinc-800 dark:bg-zinc-900">
           <div role="tablist" aria-label="Genel mailler sekmeleri" className="flex flex-wrap items-center gap-1">
             <button
@@ -371,15 +419,21 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
               <Inbox className="h-3.5 w-3.5" />
               <span>Onay Bekleyenler</span>
               <span
+                title={
+                  unreadPendingCount > 0
+                    ? `${unreadPendingCount} okunmamış · ${pendingItems.length} toplam`
+                    : `${pendingItems.length} toplam`
+                }
                 className={`rounded-full px-1.5 py-0.2 text-[10px] font-extrabold ${
-                  pendingItems.length > 0
+                  unreadPendingCount > 0
                     ? 'bg-sky-600 text-white'
                     : section === 'pending'
                       ? 'bg-white/20 text-white dark:bg-zinc-900/15 dark:text-zinc-900'
                       : 'bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
                 }`}
               >
-                {pendingItems.length}
+                {unreadPendingCount > 0 ? unreadPendingCount : pendingItems.length}
+                {unreadPendingCount > 0 && <span className="sr-only"> okunmamış</span>}
               </span>
             </button>
 
@@ -398,10 +452,20 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
             >
               <Factory className="h-3.5 w-3.5" />
               <span>Tedarikçi</span>
-              {supplierItems.length > 0 && (
-                <span className="rounded-full bg-amber-100 px-1.5 py-0.2 text-[10px] font-extrabold text-amber-900 dark:bg-amber-950/70 dark:text-amber-200">
-                  {supplierItems.length}
+              {unreadSupplierCount > 0 ? (
+                <span
+                  title={`${unreadSupplierCount} okunmamış · ${supplierItems.length} toplam`}
+                  className="rounded-full bg-sky-600 px-1.5 py-0.2 text-[10px] font-extrabold text-white"
+                >
+                  {unreadSupplierCount}
+                  <span className="sr-only"> okunmamış</span>
                 </span>
+              ) : (
+                supplierItems.length > 0 && (
+                  <span className="rounded-full bg-amber-100 px-1.5 py-0.2 text-[10px] font-extrabold text-amber-900 dark:bg-amber-950/70 dark:text-amber-200">
+                    {supplierItems.length}
+                  </span>
+                )
               )}
             </button>
 
@@ -420,10 +484,20 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
             >
               <ShieldAlert className="h-3.5 w-3.5" />
               <span>Spama Düşen Mailler</span>
-              {spamItems.length > 0 && (
-                <span className="rounded-full bg-rose-100 px-1.5 py-0.2 text-[10px] font-extrabold text-rose-800 dark:bg-rose-950/70 dark:text-rose-200">
-                  {spamItems.length}
+              {unreadSpamCount > 0 ? (
+                <span
+                  title={`${unreadSpamCount} okunmamış · ${spamItems.length} toplam`}
+                  className="rounded-full bg-rose-600 px-1.5 py-0.2 text-[10px] font-extrabold text-white"
+                >
+                  {unreadSpamCount}
+                  <span className="sr-only"> okunmamış</span>
                 </span>
+              ) : (
+                spamItems.length > 0 && (
+                  <span className="rounded-full bg-rose-100 px-1.5 py-0.2 text-[10px] font-extrabold text-rose-800 dark:bg-rose-950/70 dark:text-rose-200">
+                    {spamItems.length}
+                  </span>
+                )
               )}
             </button>
 
@@ -445,9 +519,21 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
             </button>
           </div>
 
-          {writable && (
+          {(activeSectionUnreadIds.length > 0 || writable) && (
             <div className="flex flex-wrap items-center gap-1.5">
-              {customers.length > 0 &&
+              {activeSectionUnreadIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => markInboundEmailsRead(activeSectionUnreadIds)}
+                  aria-label="Bu sekmedeki tüm e-postaları okundu olarak işaretle"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-2.5 py-1.5 text-xs font-bold text-sky-900 hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-200"
+                >
+                  <MailOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Tümünü Okundu Yap</span>
+                </button>
+              )}
+              {writable &&
+                customers.length > 0 &&
                 pendingItems.length + supplierItems.length + spamItems.length > 0 && (
                   <button
                     type="button"
@@ -460,34 +546,26 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
                     <span>Müşterileri Eşleştir</span>
                   </button>
                 )}
-              <button
-                type="button"
-                disabled={inboundSyncing}
-                onClick={() => void handleSyncNow()}
-                aria-label="Gelen e-postaları şimdi tara"
-                className="kcrm-orange-btn inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs disabled:opacity-60"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${inboundSyncing ? 'animate-spin' : ''}`} />
-                <span>{inboundSyncing ? 'Taranıyor...' : 'E-postaları Şimdi Tara'}</span>
-              </button>
+              {writable && (
+                <button
+                  type="button"
+                  disabled={inboundSyncing}
+                  onClick={() => void handleSyncNow()}
+                  aria-label="Gelen e-postaları şimdi tara"
+                  className="kcrm-orange-btn inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs disabled:opacity-60"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${inboundSyncing ? 'animate-spin' : ''}`} />
+                  <span>{inboundSyncing ? 'Taranıyor...' : 'E-postaları Şimdi Tara'}</span>
+                </button>
+              )}
             </div>
           )}
         </div>
 
         {/* Pending, Supplier & Spam Candidates Section */}
         {(section === 'pending' || section === 'supplier' || section === 'spam') && (
-          <div
-            id={panelId}
-            role="tabpanel"
-            aria-labelledby={tabId(section)}
-            className="space-y-3"
-          >
-            {(section === 'spam'
-              ? spamItems
-              : section === 'supplier'
-                ? supplierItems
-                : pendingItems
-            ).length === 0 ? (
+          <div id={panelId} role="tabpanel" aria-labelledby={tabId(section)}>
+            {activeSectionItems.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-zinc-300 bg-zinc-50/70 p-6 text-center dark:border-zinc-800 dark:bg-zinc-900/50">
                 {section === 'spam' ? (
                   <>
@@ -528,40 +606,54 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
                 )}
               </div>
             ) : (
-              (section === 'spam'
-                ? spamItems
-                : section === 'supplier'
-                  ? supplierItems
-                  : pendingItems
-              ).map((item) => {
-                const isSupplier = classifyInboundEmail(item) === 'supplier';
-                const isRead = inboundReadIds.includes(item.id);
-                const suggested = findSuggestedCustomerForInbound(
-                  item,
-                  customers,
-                  customerEmails,
-                );
-                const isExpanded = expandedBodyId === item.id;
-                const isApproving = activeAction?.id === item.id && activeAction.mode === 'approve';
-                const isLinking = activeAction?.id === item.id && activeAction.mode === 'link';
-                const isBusy = busyId === item.id;
-                const bodyPreview =
-                  !isExpanded && item.snippet.length > 340
-                    ? `${item.snippet.slice(0, 340)}…`
-                    : item.snippet;
+              <div className="divide-y divide-zinc-200/80 overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-xs dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
+                {activeSectionItems.map((item) => {
+                  const isSupplier = classifyInboundEmail(item) === 'supplier';
+                  const isRead = inboundReadIds.includes(item.id);
+                  const suggested = findSuggestedCustomerForInbound(
+                    item,
+                    customers,
+                    customerEmails,
+                  );
+                  const isOpen = Boolean(expandedMap[item.id]);
+                  const isApproving = activeAction?.id === item.id && activeAction.mode === 'approve';
+                  const isLinking = activeAction?.id === item.id && activeAction.mode === 'link';
+                  const isBusy = busyId === item.id;
+                  const itemPanelId = `${mode}-inbound-item-${item.id}`;
 
-                return (
-                  <article
-                    key={item.id}
-                    className={`rounded-2xl border p-4 shadow-xs transition ${
-                      isRead
-                        ? 'border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900'
-                        : 'border-sky-300/90 bg-sky-50/40 dark:border-sky-900/70 dark:bg-sky-950/20'
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="min-w-0 flex-1">
-                        <h3 className="flex flex-wrap items-center gap-1.5 break-words text-sm font-extrabold text-zinc-900 dark:text-white">
+                  const stripeClass = item.isSpam
+                    ? isRead
+                      ? 'border-s-rose-300/70 dark:border-s-rose-900/70'
+                      : 'border-s-rose-500 dark:border-s-rose-400'
+                    : isRead
+                      ? 'border-s-zinc-300 dark:border-s-zinc-700'
+                      : isSupplier
+                        ? 'border-s-amber-500 dark:border-s-amber-400'
+                        : 'border-s-sky-500 dark:border-s-sky-400';
+
+                  const bgClass = !isRead
+                    ? item.isSpam
+                      ? 'bg-rose-50/50 dark:bg-rose-950/20'
+                      : 'bg-sky-50/60 dark:bg-sky-950/20'
+                    : isOpen
+                      ? 'bg-zinc-50/40 dark:bg-zinc-950/30'
+                      : '';
+
+                  return (
+                    <article
+                      key={item.id}
+                      data-testid={`inbound-email-row-${item.id}`}
+                      className={`border-s-4 transition ${stripeClass} ${bgClass}`}
+                    >
+                      {/* Compact single-line header row (click/tap to expand full mail) */}
+                      <button
+                        type="button"
+                        aria-expanded={isOpen}
+                        aria-controls={itemPanelId}
+                        onClick={() => toggleRowExpanded(item.id, isOpen, isRead, true)}
+                        className="flex w-full items-center gap-1.5 px-3 py-2.5 text-start transition hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-[#F39211] sm:gap-2.5 sm:px-4 dark:hover:bg-zinc-800/60"
+                      >
+                        <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
                           {!isRead && (
                             <span
                               title="Okunmadı"
@@ -569,199 +661,251 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
                               className="inline-block h-2 w-2 shrink-0 rounded-full bg-sky-600 dark:bg-sky-400"
                             />
                           )}
-                          {item.isSpam && (
+                          {item.isSpam ? (
                             <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-800 dark:bg-rose-950/70 dark:text-rose-200">
-                              <ShieldAlert className="h-3 w-3" aria-hidden="true" />
-                              Spam
+                              <ShieldAlert className="h-2.5 w-2.5" aria-hidden="true" />
+                              <span>Spam</span>
                             </span>
-                          )}
-                          {isSupplier && (
+                          ) : isSupplier ? (
                             <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900 dark:bg-amber-950/70 dark:text-amber-200">
-                              <Factory className="h-3 w-3" aria-hidden="true" />
-                              Tedarikçi
+                              <Factory className="h-2.5 w-2.5" aria-hidden="true" />
+                              <span>Tedarikçi</span>
                             </span>
-                          )}
-                          {!suggested && !isSupplier && (
-                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-200">
-                              <UserPlus className="h-3 w-3" aria-hidden="true" />
-                              Yeni Müşteri
-                            </span>
-                          )}
-                          <span>{item.subject || '(Konusuz E-posta)'}</span>
-                        </h3>
-                        <p className="mt-0.5 break-all text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                          {item.fromName ? `${item.fromName} · ` : ''}
-                          <span className="kcrm-orange-text">{item.fromEmail}</span>
-                        </p>
-                      </div>
-                      <div className="flex shrink-0 flex-col items-end gap-1.5">
-                        <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-                          {formatDateLabel(item.receivedAt)}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setInboundEmailRead(item.id, !isRead)}
-                          aria-label={
-                            isRead
-                              ? `${item.fromEmail} mailini okunmadı olarak işaretle`
-                              : `${item.fromEmail} mailini okundu olarak işaretle`
-                          }
-                          className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-bold transition ${
-                            isRead
-                              ? 'border-zinc-200 bg-white text-zinc-600 hover:border-sky-400 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
-                              : 'border-sky-300 bg-sky-100 text-sky-900 hover:bg-sky-200 dark:border-sky-800 dark:bg-sky-950/70 dark:text-sky-200'
-                          }`}
-                        >
-                          {isRead ? (
-                            <>
-                              <Mail className="h-3 w-3 text-sky-600" aria-hidden="true" />
-                              <span>Okunmadı</span>
-                            </>
-                          ) : (
-                            <>
-                              <MailOpen className="h-3 w-3" aria-hidden="true" />
-                              <span>Okundu</span>
-                            </>
-                          )}
-                        </button>
-                      </div>
-                    </div>
-
-                    {item.snippet && (
-                      <div className="mt-2.5 rounded-xl bg-zinc-50 p-3 text-xs leading-relaxed text-zinc-700 dark:bg-zinc-950/70 dark:text-zinc-300">
-                        <p className="whitespace-pre-wrap break-words">{bodyPreview}</p>
-                        {item.snippet.length > 340 && (
-                          <button
-                            type="button"
-                            onClick={() => setExpandedBodyId(isExpanded ? null : item.id)}
-                            className="mt-1.5 text-[11px] font-bold kcrm-orange-text hover:underline"
-                          >
-                            {isExpanded ? 'Metni Daralt' : 'Tamamını Göster'}
-                          </button>
-                        )}
-                      </div>
-                    )}
-
-                    {suggested && (
-                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50/80 px-3 py-2 text-xs dark:border-sky-900/70 dark:bg-sky-950/40">
-                        <p className="min-w-0 flex-1 text-sky-900 dark:text-sky-100">
-                          <span className="font-bold">Mevcut müşteri eşleşmesi:</span>{' '}
-                          <span className="font-extrabold">{suggested.customer.companyName}</span>{' '}
-                          <span className="text-[11px] opacity-80">
-                            (
-                            {suggested.reason === 'email'
-                              ? 'aynı adres'
-                              : suggested.reason === 'thread'
-                                ? 'aynı yazışma zinciri'
-                                : 'aynı şirket alan adı'}
-                            )
-                          </span>
-                        </p>
-                        {writable && (
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => void handleQuickLinkSuggested(item, suggested.customer.id)}
-                            aria-label={`${item.fromEmail} mailini ${suggested.customer.companyName} müşterisine bağla`}
-                            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-sky-700 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-sky-800 disabled:opacity-60"
-                          >
-                            <Link2 className="h-3 w-3" />
-                            <span>Kartına Bağla</span>
-                          </button>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Attachment Chips */}
-                    {item.attachments.length > 0 && (
-                      <div className="mt-2.5 space-y-1">
-                        <p className="text-[11px] font-bold text-zinc-600 dark:text-zinc-400">
-                          Ek Dosyalar ({item.attachments.length}) — Onaylandığında Müşteri Dosyaları&apos;na
-                          kaydedilir:
-                        </p>
-                        <div className="flex flex-wrap gap-1.5">
-                          {item.attachments.map((att) => (
+                          ) : suggested ? (
                             <span
-                              key={`${item.id}_att_${att.index}`}
-                              className={`inline-flex max-w-full items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${
-                                att.supported
-                                  ? 'border-sky-200 bg-sky-50 text-sky-900 dark:border-sky-900/60 dark:bg-sky-950/40 dark:text-sky-200'
-                                  : 'border-zinc-200 bg-zinc-100 text-zinc-500 dark:border-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-400'
+                              title={`Mevcut müşteri eşleşmesi: ${suggested.customer.companyName}`}
+                              className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-900 dark:bg-sky-950/70 dark:text-sky-200"
+                            >
+                              <Link2 className="h-2.5 w-2.5" aria-hidden="true" />
+                              <span>Eşleşme</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-200">
+                              <UserPlus className="h-2.5 w-2.5" aria-hidden="true" />
+                              <span>Yeni Müşteri</span>
+                            </span>
+                          )}
+                          <span
+                            className={`min-w-0 truncate text-xs sm:text-[13px] ${
+                              !isRead
+                                ? 'font-extrabold text-zinc-950 dark:text-white'
+                                : 'font-semibold text-zinc-700 dark:text-zinc-300'
+                            }`}
+                          >
+                            {item.subject || '(Konusuz E-posta)'}
+                          </span>
+                        </div>
+
+                        {item.attachments.length > 0 && (
+                          <span
+                            title={`${item.attachments.length} ek dosya`}
+                            className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-800 dark:bg-sky-950/60 dark:text-sky-200"
+                          >
+                            <Paperclip className="h-3 w-3" aria-hidden="true" />
+                            <span>{item.attachments.length}</span>
+                          </span>
+                        )}
+
+                        <time
+                          dateTime={item.receivedAt}
+                          className="shrink-0 whitespace-nowrap text-[10px] font-medium text-zinc-500 sm:text-[11px] dark:text-zinc-400"
+                        >
+                          {formatEmailDateTime(item.receivedAt)}
+                        </time>
+
+                        <span className="shrink-0 text-zinc-400">
+                          {isOpen ? (
+                            <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                          ) : (
+                            <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                          )}
+                        </span>
+                      </button>
+
+                      {/* Expanded Full Email Panel */}
+                      {isOpen && (
+                        <div
+                          id={itemPanelId}
+                          className="space-y-3 border-t border-zinc-200/75 px-3 pt-3 pb-3.5 sm:px-4 dark:border-zinc-800"
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <h3 className="break-words text-sm font-extrabold text-zinc-900 dark:text-white">
+                                {item.subject || '(Konusuz E-posta)'}
+                              </h3>
+                              <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-[11px] text-zinc-600 dark:text-zinc-300">
+                                <span className="min-w-0 break-all">
+                                  <strong className="font-semibold text-zinc-800 dark:text-zinc-100">
+                                    Kimden:
+                                  </strong>{' '}
+                                  {item.fromName ? `${item.fromName} · ` : ''}
+                                  <span className="font-semibold kcrm-orange-text">{item.fromEmail}</span>
+                                </span>
+                                {item.toEmail && (
+                                  <span className="min-w-0 break-all">
+                                    <strong className="font-semibold text-zinc-800 dark:text-zinc-100">
+                                      Kime:
+                                    </strong>{' '}
+                                    {item.toEmail}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => setInboundEmailRead(item.id, !isRead)}
+                              aria-label={
+                                isRead
+                                  ? `${item.fromEmail} mailini okunmadı olarak işaretle`
+                                  : `${item.fromEmail} mailini okundu olarak işaretle`
+                              }
+                              className={`inline-flex shrink-0 items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-bold transition ${
+                                isRead
+                                  ? 'border-zinc-300 bg-white text-zinc-700 hover:border-sky-400 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200'
+                                  : 'border-sky-300 bg-sky-50 text-sky-900 hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-200'
                               }`}
                             >
-                              <Paperclip className="h-3 w-3 shrink-0" />
-                              <span className="truncate">{att.fileName}</span>
-                              {att.fileSize > 0 && (
-                                <span className="shrink-0 opacity-75">
-                                  ({formatFileSize(att.fileSize)})
+                              {isRead ? (
+                                <>
+                                  <Mail className="h-3.5 w-3.5 text-sky-600" aria-hidden="true" />
+                                  <span>Okunmadı İşaretle</span>
+                                </>
+                              ) : (
+                                <>
+                                  <MailOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <span>Okundu İşaretle</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+
+                          {item.snippet && (
+                            <div className="rounded-xl border border-zinc-200/80 bg-white p-3 text-xs leading-relaxed text-zinc-800 dark:border-zinc-800 dark:bg-zinc-950/60 dark:text-zinc-200">
+                              <p className="whitespace-pre-wrap break-words">{item.snippet}</p>
+                            </div>
+                          )}
+
+                          {suggested && (
+                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50/80 px-3 py-2 text-xs dark:border-sky-900/70 dark:bg-sky-950/40">
+                              <p className="min-w-0 flex-1 text-sky-900 dark:text-sky-100">
+                                <span className="font-bold">Mevcut müşteri eşleşmesi:</span>{' '}
+                                <span className="font-extrabold">{suggested.customer.companyName}</span>{' '}
+                                <span className="text-[11px] opacity-80">
+                                  (
+                                  {suggested.reason === 'email'
+                                    ? 'aynı adres'
+                                    : suggested.reason === 'thread'
+                                      ? 'aynı yazışma zinciri'
+                                      : 'aynı şirket alan adı'}
+                                  )
                                 </span>
+                              </p>
+                              {writable && (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => void handleQuickLinkSuggested(item, suggested.customer.id)}
+                                  aria-label={`${item.fromEmail} mailini ${suggested.customer.companyName} müşterisine bağla`}
+                                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-sky-700 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-sky-800 disabled:opacity-60"
+                                >
+                                  <Link2 className="h-3 w-3" />
+                                  <span>Kartına Bağla</span>
+                                </button>
                               )}
-                              {!att.supported && (
-                                <span className="shrink-0 text-[10px]">· Desteklenmiyor</span>
+                            </div>
+                          )}
+
+                          {/* Attachment Chips */}
+                          {item.attachments.length > 0 && (
+                            <div className="space-y-1">
+                              <p className="text-[11px] font-bold text-zinc-600 dark:text-zinc-400">
+                                Ek Dosyalar ({item.attachments.length}) — Onaylandığında Müşteri Dosyaları&apos;na
+                                kaydedilir:
+                              </p>
+                              <div className="flex flex-wrap gap-1.5">
+                                {item.attachments.map((att) => (
+                                  <span
+                                    key={`${item.id}_att_${att.index}`}
+                                    className={`inline-flex max-w-full items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${
+                                      att.supported
+                                        ? 'border-sky-200 bg-sky-50 text-sky-900 dark:border-sky-900/60 dark:bg-sky-950/40 dark:text-sky-200'
+                                        : 'border-zinc-200 bg-zinc-100 text-zinc-500 dark:border-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-400'
+                                    }`}
+                                  >
+                                    <Paperclip className="h-3 w-3 shrink-0" />
+                                    <span className="truncate">{att.fileName}</span>
+                                    {att.fileSize > 0 && (
+                                      <span className="shrink-0 opacity-75">
+                                        ({formatFileSize(att.fileSize)})
+                                      </span>
+                                    )}
+                                    {!att.supported && (
+                                      <span className="shrink-0 text-[10px]">· Desteklenmiyor</span>
+                                    )}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Action Buttons */}
+                          {writable && (
+                            <div className="flex flex-wrap items-center gap-2 border-t border-zinc-200/75 pt-3 dark:border-zinc-800">
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() =>
+                                  isApproving ? setActiveAction(null) : startApprove(item)
+                                }
+                                aria-label={`${item.fromEmail} adresini yeni müşteri olarak ekle`}
+                                className="kcrm-orange-btn inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs disabled:opacity-60"
+                              >
+                                <UserPlus className="h-3.5 w-3.5" />
+                                <span>Müşteri Olarak Ekle</span>
+                              </button>
+
+                              {customers.length > 0 && (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => (isLinking ? setActiveAction(null) : startLink(item))}
+                                  aria-label={`${item.fromEmail} e-postasını mevcut bir müşteriye bağla`}
+                                  className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                                >
+                                  <Link2 className="h-3.5 w-3.5 text-sky-600" />
+                                  <span>Mevcut Müşteriye Bağla</span>
+                                </button>
                               )}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    )}
 
-                    {/* Action Buttons */}
-                    {writable && (
-                      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-zinc-100 pt-3 dark:border-zinc-800">
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() =>
-                            isApproving ? setActiveAction(null) : startApprove(item)
-                          }
-                          aria-label={`${item.fromEmail} adresini yeni müşteri olarak ekle`}
-                          className="kcrm-orange-btn inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs disabled:opacity-60"
-                        >
-                          <UserPlus className="h-3.5 w-3.5" />
-                          <span>Müşteri Olarak Ekle</span>
-                        </button>
+                              {item.isSpam && (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => void handleMarkNotSpam(item)}
+                                  aria-label={`${item.fromEmail} adresini spam değil olarak işaretle`}
+                                  className="inline-flex items-center gap-1 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-60 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200"
+                                >
+                                  <ShieldCheck className="h-3.5 w-3.5" />
+                                  <span>Spam Değil</span>
+                                </button>
+                              )}
 
-                        {customers.length > 0 && (
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => (isLinking ? setActiveAction(null) : startLink(item))}
-                            aria-label={`${item.fromEmail} e-postasını mevcut bir müşteriye bağla`}
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
-                          >
-                            <Link2 className="h-3.5 w-3.5 text-sky-600" />
-                            <span>Mevcut Müşteriye Bağla</span>
-                          </button>
-                        )}
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void handleDismiss(item)}
+                                aria-label={`${item.fromEmail} aday e-postasını arşivle`}
+                                className="ms-auto inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-60 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                              >
+                                <Archive className="h-3.5 w-3.5" />
+                                <span>Yoksay</span>
+                              </button>
+                            </div>
+                          )}
 
-                        {item.isSpam && (
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => void handleMarkNotSpam(item)}
-                            aria-label={`${item.fromEmail} adresini spam değil olarak işaretle`}
-                            className="inline-flex items-center gap-1 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-60 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200"
-                          >
-                            <ShieldCheck className="h-3.5 w-3.5" />
-                            <span>Spam Değil</span>
-                          </button>
-                        )}
-
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => void handleDismiss(item)}
-                          aria-label={`${item.fromEmail} aday e-postasını arşivle`}
-                          className="ms-auto inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-60 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
-                        >
-                          <Archive className="h-3.5 w-3.5" />
-                          <span>Yoksay</span>
-                        </button>
-                      </div>
-                    )}
-
-                    {/* Inline Quick Approve Form */}
-                    {isApproving && writable && (
+                          {/* Inline Quick Approve Form */}
+                          {isApproving && writable && (
                       <form
                         onSubmit={(e) => void handleSubmitApprove(e, item)}
                         className="mt-3 space-y-3 rounded-xl border border-amber-200 bg-amber-50/60 p-3.5 dark:border-amber-900/60 dark:bg-amber-950/20"
@@ -973,77 +1117,178 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
                         </div>
                       </form>
                     )}
-                  </article>
-                );
-              })
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
             )}
           </div>
         )}
 
         {/* Matched & Archived History Section */}
         {section === 'history' && (
-          <div
-            id={panelId}
-            role="tabpanel"
-            aria-labelledby={tabId('history')}
-            className="space-y-2.5"
-          >
+          <div id={panelId} role="tabpanel" aria-labelledby={tabId('history')}>
             {historyItems.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-zinc-300 bg-zinc-50/70 p-6 text-center text-xs text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900/50 dark:text-zinc-400">
                 Henüz otomatik eşleşen veya arşivlenen e-posta kaydı yok.
               </div>
             ) : (
-              historyItems.map((item) => {
-                const matchedCustomer = item.matchedCustomerId
-                  ? customers.find((c) => c.id === item.matchedCustomerId)
-                  : undefined;
+              <div className="divide-y divide-zinc-200/80 overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-xs dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
+                {historyItems.map((item) => {
+                  const matchedCustomer = item.matchedCustomerId
+                    ? customers.find((c) => c.id === item.matchedCustomerId)
+                    : undefined;
+                  const isOpen = Boolean(expandedMap[item.id]);
+                  const histPanelId = `${mode}-inbound-item-${item.id}`;
 
-                return (
-                  <div
-                    key={item.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {statusBadge(item.status)}
-                        <span className="text-[11px] text-zinc-500">
-                          {formatDateLabel(item.receivedAt)}
-                        </span>
-                        {item.attachments.length > 0 && (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-700 dark:text-sky-300">
-                            <Paperclip className="h-3 w-3" />
-                            {item.attachments.length} ek
+                  return (
+                    <article
+                      key={item.id}
+                      data-testid={`inbound-history-row-${item.id}`}
+                      className={`transition ${isOpen ? 'bg-zinc-50/40 dark:bg-zinc-950/30' : ''}`}
+                    >
+                      <div className="flex items-center gap-1.5 pe-2 sm:gap-2 sm:pe-3">
+                        <button
+                          type="button"
+                          aria-expanded={isOpen}
+                          aria-controls={histPanelId}
+                          onClick={() => toggleRowExpanded(item.id, isOpen, true, false)}
+                          className="flex min-w-0 flex-1 items-center gap-1.5 px-3 py-2.5 text-start transition hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-[#F39211] sm:gap-2.5 sm:px-4 dark:hover:bg-zinc-800/60"
+                        >
+                          <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
+                            <span className="shrink-0">{statusBadge(item.status)}</span>
+                            <span className="min-w-0 truncate text-xs font-semibold text-zinc-800 sm:text-[13px] dark:text-zinc-200">
+                              {item.subject || '(Konusuz E-posta)'}
+                            </span>
+                          </div>
+
+                          {item.attachments.length > 0 && (
+                            <span
+                              title={`${item.attachments.length} ek dosya`}
+                              className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-800 dark:bg-sky-950/60 dark:text-sky-200"
+                            >
+                              <Paperclip className="h-3 w-3" aria-hidden="true" />
+                              <span>{item.attachments.length}</span>
+                            </span>
+                          )}
+
+                          <time
+                            dateTime={item.receivedAt}
+                            className="shrink-0 whitespace-nowrap text-[10px] font-medium text-zinc-500 sm:text-[11px] dark:text-zinc-400"
+                          >
+                            {formatEmailDateTime(item.receivedAt)}
+                          </time>
+
+                          <span className="shrink-0 text-zinc-400">
+                            {isOpen ? (
+                              <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                            ) : (
+                              <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                            )}
                           </span>
+                        </button>
+
+                        {matchedCustomer && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (mode === 'modal') {
+                                setOpen(false);
+                              }
+                              openCustomer(matchedCustomer.id, false, 'emails');
+                            }}
+                            aria-label={`${matchedCustomer.companyName} kartını aç`}
+                            className="hidden shrink-0 items-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-[11px] font-semibold text-zinc-800 hover:border-[#F39211] sm:inline-flex dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                          >
+                            <span className="max-w-[120px] truncate">{matchedCustomer.companyName}</span>
+                            <ArrowUpRight className="h-3 w-3 shrink-0 text-[#F39211]" />
+                          </button>
                         )}
                       </div>
-                      <p className="mt-1 truncate text-xs font-bold text-zinc-900 dark:text-white">
-                        {item.subject || '(Konusuz E-posta)'}
-                      </p>
-                      <p className="truncate text-[11px] text-zinc-600 dark:text-zinc-400">
-                        {item.fromName ? `${item.fromName} · ` : ''}
-                        {item.fromEmail}
-                      </p>
-                    </div>
 
-                    {matchedCustomer && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (mode === 'modal') {
-                            setOpen(false);
-                          }
-                          openCustomer(matchedCustomer.id, false, 'emails');
-                        }}
-                        aria-label={`${matchedCustomer.companyName} kartını aç`}
-                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs font-semibold text-zinc-800 hover:border-[#F39211] dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
-                      >
-                        <span className="max-w-[140px] truncate">{matchedCustomer.companyName}</span>
-                        <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[#F39211]" />
-                      </button>
-                    )}
-                  </div>
-                );
-              })
+                      {isOpen && (
+                        <div
+                          id={histPanelId}
+                          className="space-y-2.5 border-t border-zinc-200/75 px-3 pt-3 pb-3.5 sm:px-4 dark:border-zinc-800"
+                        >
+                          <div className="space-y-1">
+                            <h3 className="break-words text-sm font-extrabold text-zinc-900 dark:text-white">
+                              {item.subject || '(Konusuz E-posta)'}
+                            </h3>
+                            <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-[11px] text-zinc-600 dark:text-zinc-300">
+                              <span className="min-w-0 break-all">
+                                <strong className="font-semibold text-zinc-800 dark:text-zinc-100">
+                                  Kimden:
+                                </strong>{' '}
+                                {item.fromName ? `${item.fromName} · ` : ''}
+                                {item.fromEmail}
+                              </span>
+                              {item.toEmail && (
+                                <span className="min-w-0 break-all">
+                                  <strong className="font-semibold text-zinc-800 dark:text-zinc-100">
+                                    Kime:
+                                  </strong>{' '}
+                                  {item.toEmail}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          {item.snippet && (
+                            <div className="rounded-xl border border-zinc-200/80 bg-white p-3 text-xs leading-relaxed text-zinc-800 dark:border-zinc-800 dark:bg-zinc-950/60 dark:text-zinc-200">
+                              <p className="whitespace-pre-wrap break-words">{item.snippet}</p>
+                            </div>
+                          )}
+
+                          {item.attachments.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5">
+                              {item.attachments.map((att) => (
+                                <span
+                                  key={`${item.id}_hist_att_${att.index}`}
+                                  className={`inline-flex max-w-full items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${
+                                    att.supported
+                                      ? 'border-sky-200 bg-sky-50 text-sky-900 dark:border-sky-900/60 dark:bg-sky-950/40 dark:text-sky-200'
+                                      : 'border-zinc-200 bg-zinc-100 text-zinc-500 dark:border-zinc-800 dark:bg-zinc-800/60 dark:text-zinc-400'
+                                  }`}
+                                >
+                                  <Paperclip className="h-3 w-3 shrink-0" />
+                                  <span className="truncate">{att.fileName}</span>
+                                  {att.fileSize > 0 && (
+                                    <span className="shrink-0 opacity-75">
+                                      ({formatFileSize(att.fileSize)})
+                                    </span>
+                                  )}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+
+                          {matchedCustomer && (
+                            <div className="flex justify-end pt-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (mode === 'modal') {
+                                    setOpen(false);
+                                  }
+                                  openCustomer(matchedCustomer.id, false, 'emails');
+                                }}
+                                aria-label={`${matchedCustomer.companyName} müşteri kartını aç`}
+                                className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs font-semibold text-zinc-800 hover:border-[#F39211] dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                              >
+                                <span>{matchedCustomer.companyName} — Müşteri Kartını Aç</span>
+                                <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[#F39211]" />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
             )}
           </div>
         )}
@@ -1052,7 +1297,7 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
 
   if (mode === 'page') {
     return (
-      <div className="space-y-4">
+      <div className="space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <h1 className="text-xl font-extrabold text-zinc-900 dark:text-white sm:text-2xl">
@@ -1063,7 +1308,7 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
             </p>
           </div>
         </div>
-        <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-[#2E3038] dark:bg-[#16171A] sm:p-5">
+        <div className="rounded-2xl border border-zinc-200 bg-white p-3.5 shadow-xs dark:border-[#2E3038] dark:bg-[#16171A] sm:p-4">
           {inboxContent}
         </div>
       </div>

@@ -5,6 +5,8 @@ import {
   countPendingInboundEmails,
   countSpamInboundEmails,
   countSupplierInboundEmails,
+  countUnreadInboundItems,
+  countUnreadPendingInboundEmails,
   findSuggestedCustomerForInbound,
   guessCompanyFromEmail,
   guessCountryFromEmail,
@@ -113,6 +115,10 @@ describe('inboundEmail domain helpers & local persistence', () => {
     expect(countPendingInboundEmails(all)).toBe(1);
     expect(countSupplierInboundEmails(all)).toBe(3);
     expect(countSpamInboundEmails(all)).toBe(1);
+    expect(countUnreadInboundItems(all, ['inb_buyer', 'inb_sup_1'])).toBe(3);
+    expect(countUnreadPendingInboundEmails(all, [])).toBe(1);
+    expect(countUnreadPendingInboundEmails(all, ['inb_buyer'])).toBe(0);
+    expect(countUnreadPendingInboundEmails(all, ['inb_sup_1', 'inb_spam'])).toBe(1);
   });
 
   it('counts only pending inbound emails', () => {

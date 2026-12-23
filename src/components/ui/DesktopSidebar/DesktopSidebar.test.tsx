@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { DesktopSidebar } from './DesktopSidebar';
 import { GENERAL_CHAT_ID } from '@/domain/constants';
@@ -48,6 +48,12 @@ describe('DesktopSidebar', () => {
           isSpam: false,
         },
       ],
+      inboundReadIds: [],
+      customers: [],
+      customerEmails: [],
+      emailReadAtByCustomer: {},
+      emailReadIds: [],
+      emailUnreadIds: [],
       tasks: [
         {
           id: 'tsk_1',
@@ -95,7 +101,7 @@ describe('DesktopSidebar', () => {
     expect(screen.getByRole('button', { name: 'Masaüstü menü: Pano' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Masaüstü menü: Müşteriler' })).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: 'Masaüstü menü: Genel Mailler (1)' }),
+      screen.getByRole('button', { name: 'Masaüstü menü: Genel Mailler (1 okunmamış e-posta)' }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Masaüstü menü: Takvim & Görevler (1)' }),
@@ -107,7 +113,9 @@ describe('DesktopSidebar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Yeni müşteri ekle' }));
     expect(useCrmStore.getState().newCustomerModalOpen).toBe(true);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Masaüstü menü: Genel Mailler (1)' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Masaüstü menü: Genel Mailler (1 okunmamış e-posta)' }),
+    );
     expect(useCrmStore.getState().activeWorkspaceTabId).toBe('section:inbox');
 
     fireEvent.click(screen.getByRole('button', { name: 'Hızlı arama aç (Ctrl+K)' }));
@@ -165,6 +173,84 @@ describe('DesktopSidebar', () => {
 
     expect(screen.queryByRole('button', { name: 'Yeni müşteri ekle' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Masaüstü menü: Pano' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Masaüstü menü: Müşteriler' })).toBeInTheDocument();
+  });
+
+  it('highlights unread inbound & customer emails in left sidebar and clears badges when read', () => {
+    useCrmStore.setState({
+      customers: [
+        {
+          id: 'cus_1',
+          companyName: 'Alpine Steel',
+          contactName: 'Hans',
+          phone: '',
+          email: 'hans@alpine.de',
+          country: 'Almanya',
+          city: '',
+          address: '',
+          productGroup: 'light_steel',
+          stage: 'new_lead',
+          includesInstallation: false,
+          rejectionReason: '',
+          tags: [],
+          assignedTo: 'usr_1',
+          driveFolderId: '',
+          driveFolderUrl: '',
+          createdBy: 'usr_1',
+          createdAt: '2026-12-20T10:00:00.000Z',
+          updatedAt: '2026-12-20T10:00:00.000Z',
+        },
+      ],
+      customerEmails: [
+        {
+          id: 'em_cus_1',
+          customerId: 'cus_1',
+          gmailMessageId: 'gm_c1',
+          threadId: 'th_c1',
+          direction: 'inbound',
+          source: 'gmail_sync',
+          fromEmail: 'hans@alpine.de',
+          fromName: 'Hans',
+          toEmail: 'export@kadnargroup.com',
+          ccEmail: '',
+          subject: 'Quote question',
+          bodyText: 'Hi',
+          attachments: [],
+          sentByUserId: '',
+          occurredAt: new Date().toISOString(),
+          createdAt: new Date().toISOString(),
+        },
+      ],
+    });
+
+    render(<DesktopSidebar />);
+
+    const inboxBtn = screen.getByRole('button', {
+      name: 'Masaüstü menü: Genel Mailler (1 okunmamış e-posta)',
+    });
+    const customersBtn = screen.getByRole('button', {
+      name: 'Masaüstü menü: Müşteriler (1 okunmamış e-posta)',
+    });
+    expect(inboxBtn.className).toContain('font-bold');
+    expect(customersBtn.className).toContain('font-bold');
+
+    // Collapsed rail keeps unread corner pills visible with dark ring
+    fireEvent.click(screen.getByRole('button', { name: 'Sol menüyü daralt' }));
+    expect(
+      screen.getByRole('button', { name: 'Masaüstü menü: Genel Mailler (1 okunmamış e-posta)' })
+        .innerHTML,
+    ).toContain('bg-sky-600');
+    expect(
+      screen.getByRole('button', { name: 'Masaüstü menü: Müşteriler (1 okunmamış e-posta)' })
+        .innerHTML,
+    ).toContain('bg-sky-600');
+
+    // Marking both as read clears unread badges immediately
+    act(() => {
+      useCrmStore.getState().setInboundEmailRead('inb_1', true);
+      useCrmStore.getState().setCustomerEmailRead('em_cus_1', true);
+    });
+    expect(screen.getByRole('button', { name: 'Masaüstü menü: Genel Mailler' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Masaüstü menü: Müşteriler' })).toBeInTheDocument();
   });
 });

@@ -1,10 +1,10 @@
 {
-  "version": "1.4.1",
+  "version": "1.4.2",
   "releasedAt": "2026-12-23",
-  "title": "K CRM v1.4.1 — Mobil Sekme Çubuğu, Sol Menü Ferahlığı & Koyu Mod Cilası",
+  "title": "K CRM v1.4.2 — Kompakt Genel Mailler & Sol Menü Okunmamış Göstergesi",
   "highlights": [
-    "Mobil müşteri penceresinde yatay iç sekme çubuğundaki sol kırpılma ve sağ ok çakışması doğal kaydırma ile düzeltildi; ince kaydırma çubuğu eklendi",
-    "Daraltılmış sol menüde Yenile ve Koyu simgeleri arasına net boşluk eklendi; masaüstündeki tekrarlanan Genel Mailler düğmeleri ve yüzen sohbet yerine satır içi Müşteri Sohbeti kullanıldı",
-    "E-postalar sekme rozeti yalnızca okunmamış sayısını mavi gösterecek şekilde netleştirildi; koyu modda etiket, silme ikonu ve aşama seçici kontrastı artırıldı"
+    "Genel Mailler ve Spama Düşen Mailler artık tek satırlık kompakt başlıklarla açılır; mailin üzerine tıklayınca tüm içerik, ekler ve işlemler açılır",
+    "Okunmamış mailler açıldığında otomatik okundu işaretlenir; tümünü tek tıkla okundu yapma ve tekrar okunmadı işaretleme eklendi",
+    "Sol menüde, üst sekmelerde ve mobil alt çubukta hem Genel Mailler hem Müşteriler için okunmamış e-posta sayıları mavi rozetle belirginleştirildi"
   ]
 }

@@ -265,3 +265,27 @@ export function getUnreadInboundEmailSummary(
 
   return { count, hasSpam, latestAt };
 }
+
+/**
+ * Counts unread inbound emails across all active customers, ignoring orphaned emails
+ * belonging to deleted customers.
+ */
+export function countTotalUnreadCustomerEmails(
+  customers: Pick<Customer, 'id'>[],
+  customerEmails: CustomerEmailRecord[],
+  readAtMap: Record<string, string>,
+  manualReadIds: string[] = [],
+  manualUnreadIds: string[] = [],
+  nowMs: number = Date.now(),
+): number {
+  if (customers.length === 0 || customerEmails.length === 0) return 0;
+  const activeCustomerIds = new Set(customers.map((c) => c.id));
+  let count = 0;
+  for (const em of customerEmails) {
+    if (!activeCustomerIds.has(em.customerId)) continue;
+    if (isInboundEmailUnread(em, readAtMap, manualReadIds, manualUnreadIds, nowMs)) {
+      count++;
+    }
+  }
+  return count;
+}

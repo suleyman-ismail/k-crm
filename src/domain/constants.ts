@@ -12,7 +12,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.4.1';
+export const APP_VERSION = '1.4.2';
 export const GENERAL_CHAT_ID = '__team_general__';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
@@ -276,6 +276,16 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.4.2',
+    releasedAt: '2026-12-23',
+    title: 'K CRM v1.4.2 — Kompakt Genel Mailler & Sol Menü Okunmamış Göstergesi',
+    highlights: [
+      'Genel Mailler ve Spama Düşen Mailler artık tek satırlık kompakt başlıklarla açılır; mailin üzerine tıklayınca tüm içerik, ekler ve işlemler açılır',
+      'Okunmamış mailler açıldığında otomatik okundu işaretlenir; tümünü tek tıkla okundu yapma ve tekrar okunmadı işaretleme eklendi',
+      'Sol menüde, üst sekmelerde ve mobil alt çubukta hem Genel Mailler hem Müşteriler için okunmamış e-posta sayıları mavi rozetle belirginleştirildi',
+    ],
+  },
   {
     version: '1.4.1',
     releasedAt: '2026-12-23',

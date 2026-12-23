@@ -276,3 +276,33 @@ export function countSupplierInboundEmails(items: InboundEmailItem[]): number {
 export function countSpamInboundEmails(items: InboundEmailItem[]): number {
   return items.filter((item) => item.status === 'pending' && Boolean(item.isSpam)).length;
 }
+
+export function countUnreadInboundItems(items: InboundEmailItem[], readIds: string[]): number {
+  if (items.length === 0) return 0;
+  const readSet = new Set(readIds);
+  let count = 0;
+  for (const item of items) {
+    if (!readSet.has(item.id)) count++;
+  }
+  return count;
+}
+
+export function countUnreadPendingInboundEmails(
+  items: InboundEmailItem[],
+  readIds: string[],
+): number {
+  if (items.length === 0) return 0;
+  const readSet = new Set(readIds);
+  let count = 0;
+  for (const item of items) {
+    if (
+      item.status === 'pending' &&
+      !item.isSpam &&
+      classifyInboundEmail(item) === 'customer' &&
+      !readSet.has(item.id)
+    ) {
+      count++;
+    }
+  }
+  return count;
+}

@@ -312,6 +312,7 @@ interface CrmStoreState {
   markCustomerEmailsRead: (customerId: string) => void;
   setCustomerEmailRead: (emailId: string, read: boolean) => void;
   setInboundEmailRead: (inboundId: string, read: boolean) => void;
+  markInboundEmailsRead: (inboundIds: string[]) => void;
 
   saveTask: (
     input: Omit<CustomerTask, 'id' | 'completed' | 'completedAt' | 'createdBy' | 'createdAt'> & {
@@ -2240,6 +2241,16 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
       const next = read
         ? Array.from(new Set([...state.inboundReadIds, inboundId]))
         : state.inboundReadIds.filter((id) => id !== inboundId);
+      saveInboundReadIds(state.user?.id, next);
+      set({ inboundReadIds: next });
+    },
+
+    markInboundEmailsRead: (inboundIds) => {
+      const validIds = inboundIds.filter((id) => Boolean(id));
+      if (validIds.length === 0) return;
+      const state = get();
+      const next = Array.from(new Set([...state.inboundReadIds, ...validIds]));
+      if (next.length === state.inboundReadIds.length) return;
       saveInboundReadIds(state.user?.id, next);
       set({ inboundReadIds: next });
     },

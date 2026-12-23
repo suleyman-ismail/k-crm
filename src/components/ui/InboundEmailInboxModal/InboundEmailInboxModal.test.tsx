@@ -48,9 +48,11 @@ const samplePendingEmail = {
 
 describe('InboundEmailInboxModal', () => {
   beforeEach(() => {
+    window.localStorage.clear();
     useCrmStore.setState({
       inboundInboxOpen: true,
       inboundSyncing: false,
+      inboundReadIds: [],
       user: adminUser,
       users: [adminUser],
       customers: [
@@ -147,7 +149,18 @@ describe('InboundEmailInboxModal', () => {
 
     render(<InboundEmailInboxModal />);
 
+    // Collapsed by default: subject visible, body & attachments hidden until clicked
     expect(screen.getByText('Pergola & Panel Layout Inquiry')).toBeInTheDocument();
+    expect(screen.queryByText(/please check our attached layout/i)).not.toBeInTheDocument();
+    expect(screen.queryByText('jk90_layout.pdf')).not.toBeInTheDocument();
+
+    // Expand mail row (also auto-marks as read)
+    const rowToggle = screen.getByRole('button', { name: /Pergola & Panel Layout Inquiry/i });
+    expect(rowToggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(rowToggle);
+    expect(rowToggle).toHaveAttribute('aria-expanded', 'true');
+    expect(useCrmStore.getState().inboundReadIds).toContain('inb_pending_1');
+
     expect(screen.getByText('jk90_layout.pdf')).toBeInTheDocument();
     expect(screen.getByText('jk90_section.dwg')).toBeInTheDocument();
 
@@ -206,6 +219,7 @@ describe('InboundEmailInboxModal', () => {
 
     render(<InboundEmailInboxModal />);
 
+    fireEvent.click(screen.getByRole('button', { name: /Pergola & Panel Layout Inquiry/i }));
     fireEvent.click(
       screen.getByLabelText('kristine@jk90.cz e-postasını mevcut bir müşteriye bağla'),
     );
@@ -223,6 +237,7 @@ describe('InboundEmailInboxModal', () => {
 
     render(<InboundEmailInboxModal />);
 
+    fireEvent.click(screen.getByRole('button', { name: /Pergola & Panel Layout Inquiry/i }));
     fireEvent.click(
       screen.getByLabelText('kristine@jk90.cz e-postasını mevcut bir müşteriye bağla'),
     );
@@ -263,6 +278,7 @@ describe('InboundEmailInboxModal', () => {
     render(<InboundEmailInboxModal />);
 
     expect(screen.getByText('Pergola & Panel Layout Inquiry')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Pergola & Panel Layout Inquiry/i }));
     expect(
       screen.queryByLabelText('kristine@jk90.cz adresini yeni müşteri olarak ekle'),
     ).not.toBeInTheDocument();
@@ -303,6 +319,9 @@ describe('InboundEmailInboxModal', () => {
     fireEvent.click(screen.getByRole('tab', { name: /Spama Düşen Mailler/i }));
     expect(screen.getByRole('heading', { name: 'Spama Düşen Mailler' })).toBeInTheDocument();
     expect(screen.getByText('Container quote request (spam)')).toBeInTheDocument();
+
+    // Expand collapsed row before acting
+    fireEvent.click(screen.getByRole('button', { name: /Container quote request \(spam\)/i }));
 
     // Mark as not spam
     fireEvent.click(screen.getByLabelText('lead@spamtest.example adresini spam değil olarak işaretle'));
@@ -345,6 +364,11 @@ describe('InboundEmailInboxModal', () => {
     expect(
       screen.getByText('6063-T6 aluminium profiles for Kadnar’s pergola systems'),
     ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /6063-T6 aluminium profiles for Kadnar’s pergola systems/i,
+      }),
+    );
     expect(
       screen.getByLabelText('luna@unionalum.com adresini yeni müşteri olarak ekle'),
     ).toBeInTheDocument();
@@ -402,6 +426,10 @@ describe('InboundEmailInboxModal', () => {
     const pendingTab = screen.getByRole('tab', { name: /Onay Bekleyenler/i });
     expect(pendingTab).toHaveAttribute('aria-controls', 'modal-inbound-panel');
     expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', pendingTab.id);
+
+    // Compact row shows match badge; expand to see detailed match banner & link button
+    expect(screen.getByText('Eşleşme')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /RE: Payment confirmation/i }));
     expect(screen.getByText(/aynı şirket alan adı/i)).toBeInTheDocument();
 
     fireEvent.click(
@@ -416,11 +444,32 @@ describe('InboundEmailInboxModal', () => {
     expect(screen.queryByText('Yeni Müşteri')).not.toBeInTheDocument();
   });
 
-  it('labels unmatched customer emails as Yeni Müşteri and supports Okundu / Okunmadı toggle', () => {
+  it('auto-marks unread email as read on expand, supports manual Okunmadı toggle, Tümünü Okundu Yap, and compact history', () => {
     window.localStorage.clear();
     useCrmStore.setState({
       inboundReadIds: [],
-      customers: [],
+      customers: [
+        {
+          id: 'cus_hist',
+          companyName: 'History Corp',
+          contactName: 'Anna',
+          phone: '',
+          email: 'anna@history.de',
+          country: 'Almanya',
+          city: 'Köln',
+          address: '',
+          productGroup: 'prefab_materials',
+          stage: 'new_lead',
+          rejectionReason: '',
+          includesInstallation: false,
+          assignedTo: 'usr_admin',
+          driveFolderId: '',
+          driveFolderUrl: '',
+          createdBy: 'usr_admin',
+          createdAt: '2026-12-01T10:00:00.000Z',
+          updatedAt: '2026-12-01T10:00:00.000Z',
+        },
+      ],
       inboundEmails: [
         {
           id: 'inb_new_lead',
@@ -437,6 +486,21 @@ describe('InboundEmailInboxModal', () => {
           receivedAt: '2026-12-23T12:00:00.000Z',
           processedAt: '2026-12-23T12:00:05.000Z',
         },
+        {
+          id: 'inb_hist_1',
+          gmailMessageId: 'gm_hist_1',
+          threadId: 'th_hist_1',
+          fromName: 'Anna',
+          fromEmail: 'anna@history.de',
+          toEmail: 'export@kadnargroup.com',
+          subject: 'Archive inquiry subject',
+          snippet: 'Archived message body details.',
+          attachments: [],
+          status: 'matched',
+          matchedCustomerId: 'cus_hist',
+          receivedAt: '2026-12-20T09:00:00.000Z',
+          processedAt: '2026-12-20T09:05:00.000Z',
+        },
       ],
     });
 
@@ -444,11 +508,28 @@ describe('InboundEmailInboxModal', () => {
     expect(screen.getByText('Yeni Müşteri')).toBeInTheDocument();
     expect(screen.getByLabelText('Okunmadı')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByLabelText('mark@newbuyer.nl mailini okundu olarak işaretle'));
+    // Expanding unread row automatically marks it as read
+    fireEvent.click(screen.getByRole('button', { name: /Need quote for 5 containers/i }));
     expect(screen.queryByLabelText('Okunmadı')).not.toBeInTheDocument();
+    expect(screen.getByText('Please quote 5 flat-pack units.')).toBeInTheDocument();
 
+    // Manual toggle back to Okunmadı works
     fireEvent.click(screen.getByLabelText('mark@newbuyer.nl mailini okunmadı olarak işaretle'));
     expect(screen.getByLabelText('Okunmadı')).toBeInTheDocument();
+
+    // Tümünü Okundu Yap clears unread state in active tab
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Bu sekmedeki tüm e-postaları okundu olarak işaretle' }),
+    );
+    expect(screen.queryByLabelText('Okunmadı')).not.toBeInTheDocument();
+    expect(useCrmStore.getState().inboundReadIds).toContain('inb_new_lead');
+
+    // History tab rows start collapsed and expand cleanly on click
+    fireEvent.click(screen.getByRole('tab', { name: /Eşleşen & Arşiv/i }));
+    expect(screen.getByText('Archive inquiry subject')).toBeInTheDocument();
+    expect(screen.queryByText('Archived message body details.')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Archive inquiry subject/i }));
+    expect(screen.getByText('Archived message body details.')).toBeInTheDocument();
   });
 
   it('uses distinct mode-prefixed DOM IDs when page and modal shells are mounted simultaneously', () => {
@@ -463,6 +544,13 @@ describe('InboundEmailInboxModal', () => {
     expect(document.getElementById('page-inbound-panel')).toBeInTheDocument();
     expect(document.getElementById('modal-inbound-tab-pending')).toBeInTheDocument();
     expect(document.getElementById('modal-inbound-panel')).toBeInTheDocument();
+
+    // Expand both shells on the same item to prove item panel IDs do not collide
+    const toggles = screen.getAllByRole('button', { name: /Pergola & Panel Layout Inquiry/i });
+    fireEvent.click(toggles[0]);
+    fireEvent.click(toggles[1]);
+    expect(document.getElementById('page-inbound-item-inb_pending_1')).toBeInTheDocument();
+    expect(document.getElementById('modal-inbound-item-inb_pending_1')).toBeInTheDocument();
 
     const ids = [...document.querySelectorAll('[id]')].map((el) => el.id);
     expect(new Set(ids).size).toBe(ids.length);

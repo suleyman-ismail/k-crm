@@ -1,6 +1,10 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { buildEmailReplyDraft, sequenceCustomerEmails } from '@/domain/customerEmails';
+import {
+  buildEmailReplyDraft,
+  countTotalUnreadCustomerEmails,
+  sequenceCustomerEmails,
+} from '@/domain/customerEmails';
 import { useCrmStore } from '@/store/useCrmStore';
 import type { Customer, CustomerEmailRecord } from '@/types/crm';
 import { CustomerMailboxPanel } from './CustomerMailboxPanel';
@@ -369,5 +373,34 @@ describe('CustomerMailboxPanel', () => {
       screen.getByLabelText('Bu müşterideki tüm gelen e-postaları okundu olarak işaretle'),
     );
     expect(screen.queryByText('1 okunmamış')).not.toBeInTheDocument();
+  });
+
+  it('counts unread inbound emails only for active customers respecting watermark and manual overrides', () => {
+    const nowMs = Date.parse('2026-12-23T12:00:00.000Z');
+    // eml_1 (cus_a, Dec 20), eml_3 (cus_a, Dec 22), eml_other_customer (cus_b, deleted/inactive)
+    expect(countTotalUnreadCustomerEmails([customerA], sampleEmails, {}, [], [], nowMs)).toBe(2);
+    expect(
+      countTotalUnreadCustomerEmails(
+        [customerA],
+        sampleEmails,
+        { cus_a: '2026-12-21T00:00:00.000Z' },
+        [],
+        [],
+        nowMs,
+      ),
+    ).toBe(1);
+    expect(
+      countTotalUnreadCustomerEmails(
+        [customerA],
+        sampleEmails,
+        { cus_a: '2026-12-23T00:00:00.000Z' },
+        [],
+        ['eml_1'],
+        nowMs,
+      ),
+    ).toBe(1);
+    expect(
+      countTotalUnreadCustomerEmails([customerA], sampleEmails, {}, ['eml_1', 'eml_3'], [], nowMs),
+    ).toBe(0);
   });
 });

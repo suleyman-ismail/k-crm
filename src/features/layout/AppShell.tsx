@@ -20,6 +20,7 @@ import { DesktopSidebar } from '@/components/ui/DesktopSidebar/DesktopSidebar';
 import { TeamPhonePromptBanner } from '@/components/ui/TeamPhonePromptBanner/TeamPhonePromptBanner';
 import { WorkspaceTabBar } from '@/components/ui/WorkspaceTabBar/WorkspaceTabBar';
 import { GENERAL_CHAT_ID } from '@/domain/constants';
+import { countTotalUnreadCustomerEmails } from '@/domain/customerEmails';
 import { canWrite, getUnreadCustomerChatCount } from '@/domain/permissions';
 import { useMobileKeyboardOpen } from '@/hooks/useMobileKeyboardOpen';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
@@ -56,12 +57,24 @@ export function AppShell({ children }: AppShellProps) {
   const hydrate = useCrmStore((s) => s.hydrate);
   const flushPendingQueue = useCrmStore((s) => s.flushPendingQueue);
   const user = useCrmStore((s) => s.user);
+  const customers = useCrmStore((s) => s.customers);
+  const customerEmails = useCrmStore((s) => s.customerEmails);
+  const emailReadAtByCustomer = useCrmStore((s) => s.emailReadAtByCustomer);
+  const emailReadIds = useCrmStore((s) => s.emailReadIds);
+  const emailUnreadIds = useCrmStore((s) => s.emailUnreadIds);
   const customerMessages = useCrmStore((s) => s.customerMessages);
   const notifications = useCrmStore((s) => s.notifications);
 
   const writable = canWrite(user);
   const unreadNotifs = notifications.filter((n) => !n.read).length;
   const unreadGeneralChat = getUnreadCustomerChatCount(customerMessages, GENERAL_CHAT_ID, user?.id);
+  const unreadCustomerEmailsCount = countTotalUnreadCustomerEmails(
+    customers,
+    customerEmails,
+    emailReadAtByCustomer,
+    emailReadIds,
+    emailUnreadIds,
+  );
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const keyboardOpen = useMobileKeyboardOpen();
@@ -362,19 +375,30 @@ export function AppShell({ children }: AppShellProps) {
           {MOBILE_NAV_ITEMS.slice(0, 2).map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
+            const mailBadge = item.id === 'customers' ? unreadCustomerEmailsCount : 0;
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                aria-label={`Alt menü: ${item.label}`}
+                aria-label={`Alt menü: ${item.label}${mailBadge > 0 ? ` (${mailBadge} okunmamış e-posta)` : ''}`}
                 className={`flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-semibold transition ${
                   active
                     ? 'kcrm-orange-text'
                     : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'
                 }`}
               >
-                <Icon className="h-5 w-5" />
+                <span className="relative inline-flex">
+                  <Icon className="h-5 w-5" />
+                  {mailBadge > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -end-2 -top-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-sky-600 px-1 text-[9px] font-extrabold leading-none text-white ring-2 ring-white dark:ring-[#16171A]"
+                    >
+                      {mailBadge > 9 ? '9+' : mailBadge}
+                    </span>
+                  )}
+                </span>
                 <span>{item.label}</span>
               </button>
             );

@@ -63,4 +63,67 @@ describe('AppShell mobile bottom navigation permissions', () => {
     expect(screen.getByRole('button', { name: 'Alt menü: Pano' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Alt menü: Günlük' })).toBeInTheDocument();
   });
+
+  it('shows unread customer email badge on mobile bottom nav Müşteriler item', () => {
+    useCrmStore.setState({
+      customers: [
+        {
+          id: 'cus_mob_1',
+          companyName: 'Mobile Co',
+          contactName: 'Ali',
+          phone: '',
+          email: 'ali@mobile.de',
+          country: 'Almanya',
+          city: '',
+          address: '',
+          productGroup: 'prefab_materials',
+          stage: 'new_lead',
+          includesInstallation: false,
+          rejectionReason: '',
+          tags: [],
+          assignedTo: 'usr_1',
+          driveFolderId: '',
+          driveFolderUrl: '',
+          createdBy: 'usr_1',
+          createdAt: '2026-12-20T10:00:00.000Z',
+          updatedAt: '2026-12-20T10:00:00.000Z',
+        },
+      ],
+      customerEmails: [
+        {
+          id: 'em_mob_1',
+          customerId: 'cus_mob_1',
+          gmailMessageId: 'gm_mob_1',
+          threadId: 'th_mob_1',
+          direction: 'inbound',
+          source: 'gmail_sync',
+          fromEmail: 'ali@mobile.de',
+          fromName: 'Ali',
+          toEmail: 'export@kadnargroup.com',
+          ccEmail: '',
+          subject: 'Need quote',
+          bodyText: 'Hello',
+          attachments: [],
+          sentByUserId: '',
+          occurredAt: new Date().toISOString(),
+          createdAt: new Date().toISOString(),
+        },
+      ],
+      emailReadAtByCustomer: {},
+      emailReadIds: [],
+      emailUnreadIds: [],
+    });
+
+    render(
+      <AppShell>
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    const customersNavBtn = screen.getByRole('button', {
+      name: 'Alt menü: Müşteriler (1 okunmamış e-posta)',
+    });
+    expect(customersNavBtn).toBeInTheDocument();
+    expect(customersNavBtn.innerHTML).toContain('bg-sky-600');
+  });
 });

@@ -41,6 +41,7 @@ import { findStaleQuoteCustomers, STALE_QUOTE_DAYS } from '@/domain/staleQuotes'
 import {
   classifyInboundEmail,
   countPendingInboundEmails,
+  countUnreadPendingInboundEmails,
 } from '@/domain/inboundEmail';
 import { buildWhatsAppUrl, calculatePricingSummary, formatMoney } from '@/domain/pricing';
 import { canViewCosts, canWrite } from '@/domain/permissions';
@@ -63,6 +64,7 @@ export function DashboardView() {
   const calendarEvents = useCrmStore((s) => s.calendarEvents);
   const managementJournal = useCrmStore((s) => s.managementJournal);
   const inboundEmails = useCrmStore((s) => s.inboundEmails);
+  const inboundReadIds = useCrmStore((s) => s.inboundReadIds);
   const setInboundInboxOpen = useCrmStore((s) => s.setInboundInboxOpen);
   const openCustomer = useCrmStore((s) => s.openCustomer);
   const updateCustomerTags = useCrmStore((s) => s.updateCustomerTags);
@@ -210,6 +212,10 @@ export function DashboardView() {
     () => countPendingInboundEmails(inboundEmails),
     [inboundEmails],
   );
+  const unreadPendingInboundCount = useMemo(
+    () => countUnreadPendingInboundEmails(inboundEmails, inboundReadIds),
+    [inboundEmails, inboundReadIds],
+  );
   const pendingInboundPreview = useMemo(
     () =>
       [...inboundEmails]
@@ -241,15 +247,25 @@ export function DashboardView() {
           <button
             type="button"
             onClick={() => setInboundInboxOpen(true)}
-            aria-label={`Genel Mailler (${pendingInboundCount} bekleyen talep)`}
+            aria-label={
+              unreadPendingInboundCount > 0
+                ? `Genel Mailler (${unreadPendingInboundCount} okunmamış talep)`
+                : `Genel Mailler (${pendingInboundCount} bekleyen talep)`
+            }
             className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 shadow-xs hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
           >
             <Inbox className="h-4 w-4 text-sky-600 dark:text-sky-400" />
             <span>Genel Mailler</span>
-            {pendingInboundCount > 0 && (
+            {unreadPendingInboundCount > 0 ? (
               <span className="rounded-full bg-sky-600 px-1.5 py-0.2 text-[10px] font-extrabold text-white">
-                {pendingInboundCount}
+                {unreadPendingInboundCount}
               </span>
+            ) : (
+              pendingInboundCount > 0 && (
+                <span className="rounded-full bg-zinc-200 px-1.5 py-0.2 text-[10px] font-extrabold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                  {pendingInboundCount}
+                </span>
+              )
             )}
           </button>
         </div>
@@ -366,30 +382,45 @@ export function DashboardView() {
           </div>
 
           <div className="divide-y divide-sky-200/80 overflow-hidden rounded-xl border border-sky-200 bg-white dark:divide-sky-900/50 dark:border-sky-900/60 dark:bg-zinc-900">
-            {pendingInboundPreview.map((mail) => (
-              <button
-                key={mail.id}
-                type="button"
-                onClick={() => setInboundInboxOpen(true)}
-                className="flex w-full flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-start transition hover:bg-sky-50/60 dark:hover:bg-sky-950/30 sm:px-4"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-xs font-bold text-zinc-900 dark:text-white sm:text-sm">
-                    {mail.subject || '(Konusuz E-posta)'}
-                  </p>
-                  <p className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
-                    {mail.fromName ? `${mail.fromName} · ` : ''}
-                    {mail.fromEmail}
-                  </p>
-                </div>
-                {mail.attachments.length > 0 && (
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-sky-100 px-2 py-0.5 text-[11px] font-bold text-sky-900 dark:bg-sky-950 dark:text-sky-200">
-                    <Paperclip className="h-3 w-3" />
-                    {mail.attachments.length} ek
-                  </span>
-                )}
-              </button>
-            ))}
+            {pendingInboundPreview.map((mail) => {
+              const isMailRead = inboundReadIds.includes(mail.id);
+              return (
+                <button
+                  key={mail.id}
+                  type="button"
+                  onClick={() => setInboundInboxOpen(true)}
+                  className="flex w-full flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-start transition hover:bg-sky-50/60 dark:hover:bg-sky-950/30 sm:px-4"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p
+                      className={`flex items-center gap-1.5 truncate text-xs sm:text-sm ${
+                        isMailRead
+                          ? 'font-semibold text-zinc-700 dark:text-zinc-300'
+                          : 'font-extrabold text-zinc-900 dark:text-white'
+                      }`}
+                    >
+                      {!isMailRead && (
+                        <span
+                          aria-label="Okunmadı"
+                          className="inline-block h-2 w-2 shrink-0 rounded-full bg-sky-600 dark:bg-sky-400"
+                        />
+                      )}
+                      <span className="truncate">{mail.subject || '(Konusuz E-posta)'}</span>
+                    </p>
+                    <p className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+                      {mail.fromName ? `${mail.fromName} · ` : ''}
+                      {mail.fromEmail}
+                    </p>
+                  </div>
+                  {mail.attachments.length > 0 && (
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-sky-100 px-2 py-0.5 text-[11px] font-bold text-sky-900 dark:bg-sky-950 dark:text-sky-200">
+                      <Paperclip className="h-3 w-3" />
+                      {mail.attachments.length} ek
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         </section>
       )}

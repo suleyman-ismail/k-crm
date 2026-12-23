@@ -51,7 +51,25 @@ describe('WorkspaceTabBar', () => {
         createdAt: '2026-12-01T00:00:00.000Z',
       },
       customers: [CUS_1, CUS_2],
-      inboundEmails: [],
+      inboundEmails: [
+        {
+          id: 'inb_tab_1',
+          gmailMessageId: 'gm_tab_1',
+          threadId: 'th_tab_1',
+          fromName: 'Lead',
+          fromEmail: 'lead@buyer.de',
+          toEmail: 'export@kadnargroup.com',
+          subject: 'New RFQ',
+          snippet: 'Quote please',
+          attachments: [],
+          status: 'pending',
+          matchedCustomerId: '',
+          receivedAt: '2026-12-23T12:00:00.000Z',
+          processedAt: '',
+          isSpam: false,
+        },
+      ],
+      inboundReadIds: [],
       customerEmails: [
         {
           id: 'em_1',
@@ -109,8 +127,8 @@ describe('WorkspaceTabBar', () => {
     expect(useCrmStore.getState().activeWorkspaceTabId).toBe('customer:cus_1');
     expect(useCrmStore.getState().selectedCustomerTab).toBe('emails');
 
-    // Middle-click closes non-pinned tab
-    const customersBtn = screen.getByRole('button', { name: 'Müşteriler' });
+    // Middle-click closes non-pinned tab (shows unread badge from Alpine Steel)
+    const customersBtn = screen.getByRole('button', { name: /Müşteriler.*1 okunmamış e-posta/ });
     fireEvent(customersBtn, new MouseEvent('auxclick', { bubbles: true, button: 1 }));
     expect(
       useCrmStore.getState().workspaceTabs.some((t) => t.id === 'section:customers'),
@@ -143,5 +161,33 @@ describe('WorkspaceTabBar', () => {
       DASHBOARD_TAB_ID,
       'customer:cus_2',
     ]);
+  });
+
+  it('clears unread badges on Genel Mailler and Müşteriler section tabs when read', () => {
+    useCrmStore.setState({
+      workspaceTabs: [
+        makeSectionTab('dashboard'),
+        makeSectionTab('customers'),
+        makeSectionTab('inbox'),
+      ],
+      activeWorkspaceTabId: DASHBOARD_TAB_ID,
+    });
+
+    render(<WorkspaceTabBar />);
+
+    expect(
+      screen.getByRole('button', { name: /Müşteriler.*1 okunmamış e-posta/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Genel Mailler.*1 okunmamış e-posta/ }),
+    ).toBeInTheDocument();
+
+    act(() => {
+      useCrmStore.getState().setInboundEmailRead('inb_tab_1', true);
+      useCrmStore.getState().setCustomerEmailRead('em_1', true);
+    });
+
+    expect(screen.getByRole('button', { name: 'Müşteriler' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Genel Mailler' })).toBeInTheDocument();
   });
 });
