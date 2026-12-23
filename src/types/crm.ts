@@ -538,3 +538,12 @@ export interface InboundEmailResolutionResult {
   emailRecord?: CustomerEmailRecord;
   activityLog?: ActivityLog;
 }
+
+export interface RematchInboundEmailsResult {
+  matchedCount: number;
+  byEmail?: number;
+  byThread?: number;
+  byDomain?: number;
+  inboundEmails?: InboundEmailItem[];
+  customerEmails?: CustomerEmailRecord[];
+}

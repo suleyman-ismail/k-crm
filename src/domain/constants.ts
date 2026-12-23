@@ -12,7 +12,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.3.30';
+export const APP_VERSION = '1.3.31';
 export const GENERAL_CHAT_ID = '__team_general__';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
@@ -266,6 +266,17 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.3.31',
+    releasedAt: '2026-12-23',
+    title: 'K CRM v1.3.31 — Genel Mailler, Akıllı Eşleştirme & Yeni Talep Bildirimi',
+    highlights: [
+      'Aday Kutusu adı her yerde "Genel Mailler" oldu; sekmelere göre açıklayıcı alt başlıklar ve sekme erişilebilirliği eklendi',
+      'Mevcut müşteri mailleri artık birebir adresin yanı sıra aynı yazışma zinciri ve aynı şirket alan adından da otomatik tanınıp müşteri kartına bağlanır',
+      'Bekleyen mailleri tek tıkla mevcut müşterilere eşleştiren "Müşterileri Eşleştir" düğmesi ve önerilen müşteri kartı rozeti eklendi',
+      'Spam ve Tedarikçi dışındaki yeni müşteri talepleri Genel Mailler\'e düştüğünde yöneticilere otomatik bildirim gider',
+    ],
+  },
   {
     version: '1.3.30',
     releasedAt: '2026-12-23',

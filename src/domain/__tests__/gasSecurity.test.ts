@@ -2521,4 +2521,133 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
     expect(broadcastRows.map((r: unknown[]) => r[recipIdx]).sort()).toEqual([busraId, ethemId].sort());
     expect(String(broadcastRows[0][titleIdx])).toBe('Genel Ekip Sohbeti');
   });
+
+  it('v1.3.31: rematchInboundEmails matches by exact email, threadId, and unique corporate domain (skipping freemail/collisions)', () => {
+    const { ctx, sheets } = createGasHarness();
+    (ctx.setupKCRM as (...a: string[]) => unknown)(
+      'superboss',
+      'SuperPass#2026!',
+      'Super Boss',
+      'export@kadnargroup.com',
+    );
+    const adminToken = (
+      callDoPost(ctx, {
+        action: 'login',
+        payload: { username: 'superboss', password: 'SuperPass#2026!' },
+      }).data as { token: string }
+    ).token;
+
+    const cReway = (
+      callDoPost(ctx, {
+        action: 'createCustomer',
+        token: adminToken,
+        payload: {
+          companyName: 'REWAY GmbH',
+          contactName: 'Elies',
+          phone: '+491701234567',
+          email: 'elies@reway.de',
+          country: 'Almanya',
+          productGroup: 'prefab_materials',
+        },
+      }).data as { id: string }
+    ).id;
+
+    const pushRowByCols = (sheetName: string, obj: Record<string, unknown>) => {
+      const sh = sheets.get(sheetName)!;
+      const headers = sh.rows[0] as string[];
+      sh.rows.push(headers.map((h) => (h in obj ? obj[h] : '')));
+    };
+
+    // Seed an existing outbound email with threadId th_reway_99
+    pushRowByCols('customer_emails', {
+      id: 'eml_seed_1',
+      customerId: cReway,
+      gmailMessageId: 'gm_seed_1',
+      threadId: 'th_reway_99',
+      direction: 'outbound',
+      source: 'kcrm_send',
+      fromName: 'Kadnar',
+      fromEmail: 'export@kadnargroup.com',
+      toEmail: 'elies@reway.de',
+      ccEmail: '',
+      subject: 'Quote',
+      bodyText: 'Attached quote',
+      attachmentsJson: '[]',
+      sentByUserId: 'usr_1',
+      occurredAt: '2026-12-10T10:00:00.000Z',
+      createdAt: '2026-12-10T10:00:00.000Z',
+      isSpam: false,
+    });
+
+    // Seed pending inbound emails: 1 thread match (personal Gmail), 1 corporate domain match, 1 unrelated freemail
+    const inbRows = sheets.get('inbound_emails')!.rows;
+    pushRowByCols('inbound_emails', {
+      id: 'inb_th',
+      gmailMessageId: 'gm_th',
+      threadId: 'th_reway_99',
+      fromName: 'Elies Personal',
+      fromEmail: 'eliesakhan@gmail.com',
+      toEmail: 'info@kadnargroup.com',
+      subject: 'RE: Quote',
+      snippet: 'Approved!',
+      attachmentsJson: '[]',
+      status: 'pending',
+      matchedCustomerId: '',
+      receivedAt: '2026-12-20T10:00:00.000Z',
+      processedAt: '2026-12-20T10:00:05.000Z',
+      isSpam: false,
+    });
+    pushRowByCols('inbound_emails', {
+      id: 'inb_dom',
+      gmailMessageId: 'gm_dom',
+      threadId: 'th_dom_new',
+      fromName: 'Finance',
+      fromEmail: 'finance@reway.de',
+      toEmail: 'info@kadnargroup.com',
+      subject: 'Wire transfer',
+      snippet: 'Payment sent.',
+      attachmentsJson: '[]',
+      status: 'pending',
+      matchedCustomerId: '',
+      receivedAt: '2026-12-21T10:00:00.000Z',
+      processedAt: '2026-12-21T10:00:05.000Z',
+      isSpam: false,
+    });
+    pushRowByCols('inbound_emails', {
+      id: 'inb_free',
+      gmailMessageId: 'gm_free',
+      threadId: 'th_free_new',
+      fromName: 'Stranger',
+      fromEmail: 'someone@gmail.com',
+      toEmail: 'info@kadnargroup.com',
+      subject: 'New RFQ',
+      snippet: 'Need 2 containers.',
+      attachmentsJson: '[]',
+      status: 'pending',
+      matchedCustomerId: '',
+      receivedAt: '2026-12-22T10:00:00.000Z',
+      processedAt: '2026-12-22T10:00:05.000Z',
+      isSpam: false,
+    });
+
+    const res = callDoPost(ctx, { action: 'rematchInboundEmails', token: adminToken });
+    expect(res.ok).toBe(true);
+    const data = res.data as { matchedCount: number; byThread: number; byDomain: number; byEmail: number };
+    expect(data.matchedCount).toBe(2);
+    expect(data.byThread).toBe(1);
+    expect(data.byDomain).toBe(1);
+    expect(data.byEmail).toBe(0);
+
+    // Check inbound_emails statuses
+    const cols = inbRows[0];
+    const idIdx = cols.indexOf('id');
+    const stIdx = cols.indexOf('status');
+    const mcIdx = cols.indexOf('matchedCustomerId');
+    const rowById = new Map(inbRows.slice(1).map((r: unknown[]) => [String(r[idIdx]), r]));
+    expect(rowById.get('inb_th')![stIdx]).toBe('matched');
+    expect(rowById.get('inb_th')![mcIdx]).toBe(cReway);
+    expect(rowById.get('inb_dom')![stIdx]).toBe('matched');
+    expect(rowById.get('inb_dom')![mcIdx]).toBe(cReway);
+    expect(rowById.get('inb_free')![stIdx]).toBe('pending');
+  });
 });

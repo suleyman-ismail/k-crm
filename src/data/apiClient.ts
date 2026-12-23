@@ -22,6 +22,7 @@ import type {
   ManagementJournalEntry,
   PricingItem,
   QuoteTemplate,
+  RematchInboundEmailsResult,
   SendCustomerEmailInput,
   SendCustomerEmailResult,
   SyncMetadata,
@@ -2026,6 +2027,74 @@ export const crmApi = {
     db.customerEmails = emails;
     writeLocalDb(db);
     return { movedInGmail: false, customerEmail: updated };
+  },
+
+  async rematchInboundEmails(): Promise<RematchInboundEmailsResult> {
+    if (getConfiguredApiUrl()) {
+      return postGas<RematchInboundEmailsResult>('rematchInboundEmails', {});
+    }
+    const db = readLocalDb();
+    const actor = getLocalActor(db);
+    if (actor.role === 'VIEWER') {
+      throw new Error('İzleyici rolü e-posta eşleştiremez.');
+    }
+    const inbound = db.inboundEmails ?? [];
+    const emails = db.customerEmails ?? [];
+    const { findSuggestedCustomerForInbound } = await import('@/domain/inboundEmail');
+    let matchedCount = 0;
+    let byEmail = 0;
+    let byThread = 0;
+    let byDomain = 0;
+    const nowIso = new Date().toISOString();
+
+    for (let i = 0; i < inbound.length; i++) {
+      const item = inbound[i];
+      if (item.status !== 'pending') continue;
+      const match = findSuggestedCustomerForInbound(item, db.customers, emails);
+      if (!match) continue;
+      const rec: CustomerEmailRecord = {
+        id: secureUid('eml'),
+        customerId: match.customer.id,
+        gmailMessageId: item.gmailMessageId,
+        threadId: item.threadId,
+        direction: 'inbound',
+        source: 'gmail_sync',
+        fromName: item.fromName,
+        fromEmail: item.fromEmail,
+        toEmail: item.toEmail,
+        ccEmail: '',
+        subject: item.subject,
+        bodyText: item.snippet,
+        attachments: [],
+        sentByUserId: '',
+        occurredAt: item.receivedAt || nowIso,
+        createdAt: nowIso,
+        isSpam: Boolean(item.isSpam),
+      };
+      emails.push(rec);
+      inbound[i] = {
+        ...item,
+        status: 'matched',
+        matchedCustomerId: match.customer.id,
+        processedAt: nowIso,
+      };
+      matchedCount++;
+      if (match.reason === 'email') byEmail++;
+      else if (match.reason === 'thread') byThread++;
+      else if (match.reason === 'domain') byDomain++;
+    }
+
+    db.inboundEmails = inbound;
+    db.customerEmails = emails;
+    writeLocalDb(db);
+    return {
+      matchedCount,
+      byEmail,
+      byThread,
+      byDomain,
+      inboundEmails: inbound,
+      customerEmails: emails,
+    };
   },
 
   exportLocalSnapshotJson(): string {

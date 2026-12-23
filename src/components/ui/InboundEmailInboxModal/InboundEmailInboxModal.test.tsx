@@ -300,7 +300,7 @@ describe('InboundEmailInboxModal', () => {
     expect(screen.queryByText('Container quote request (spam)')).not.toBeInTheDocument();
 
     // Switch to Spama Düşen Mailler tab
-    fireEvent.click(screen.getByRole('button', { name: /Spama Düşen Mailler/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /Spama Düşen Mailler/i }));
     expect(screen.getByRole('heading', { name: 'Spama Düşen Mailler' })).toBeInTheDocument();
     expect(screen.getByText('Container quote request (spam)')).toBeInTheDocument();
 
@@ -341,12 +341,74 @@ describe('InboundEmailInboxModal', () => {
     ).not.toBeInTheDocument();
 
     // Switch to Tedarikçi tab
-    fireEvent.click(screen.getByRole('button', { name: /Tedarikçi/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /Tedarikçi/i }));
     expect(
       screen.getByText('6063-T6 aluminium profiles for Kadnar’s pergola systems'),
     ).toBeInTheDocument();
     expect(
       screen.getByLabelText('luna@unionalum.com adresini yeni müşteri olarak ekle'),
     ).toBeInTheDocument();
+  });
+
+  it('shows Genel Mailler title, triggers rematch, and displays suggested existing customer match', async () => {
+    const rematchInboundEmails = vi.fn().mockResolvedValue({ matchedCount: 1 });
+    const linkInboundEmail = vi.fn().mockResolvedValue({});
+    useCrmStore.setState({
+      rematchInboundEmails,
+      linkInboundEmail,
+      customers: [
+        {
+          id: 'cus_reway',
+          companyName: 'REWAY GmbH',
+          contactName: 'Elies',
+          phone: '',
+          email: 'elies@reway.de',
+          country: 'Almanya',
+          city: 'Berlin',
+          address: '',
+          productGroup: 'prefab_materials',
+          stage: 'quote_sent',
+          rejectionReason: '',
+          includesInstallation: false,
+          assignedTo: 'usr_1',
+          driveFolderId: '',
+          driveFolderUrl: '',
+          createdBy: 'usr_1',
+          createdAt: '2026-12-01T10:00:00.000Z',
+          updatedAt: '2026-12-01T10:00:00.000Z',
+        },
+      ],
+      inboundEmails: [
+        {
+          id: 'inb_colleague',
+          gmailMessageId: 'gm_col_1',
+          threadId: 'th_col_1',
+          fromName: 'Finance',
+          fromEmail: 'finance@reway.de',
+          toEmail: 'export@kadnargroup.com',
+          subject: 'RE: Payment confirmation',
+          snippet: 'Hello from REWAY finance.',
+          attachments: [],
+          status: 'pending',
+          matchedCustomerId: '',
+          receivedAt: '2026-12-23T10:00:00.000Z',
+          processedAt: '2026-12-23T10:00:05.000Z',
+        },
+      ],
+    });
+
+    render(<InboundEmailInboxModal />);
+    expect(screen.getByRole('heading', { name: 'Genel Mailler' })).toBeInTheDocument();
+    expect(screen.getByText(/aynı şirket alan adı/i)).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Bekleyen mailleri mevcut müşterilerle otomatik eşleştir' }),
+    );
+    await waitFor(() => expect(rematchInboundEmails).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'finance@reway.de mailini REWAY GmbH müşterisine bağla' }),
+    );
+    await waitFor(() => expect(linkInboundEmail).toHaveBeenCalledWith('inb_colleague', 'cus_reway'));
   });
 });

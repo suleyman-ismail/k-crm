@@ -114,6 +114,7 @@ const ACTION_AFFECTED_DOMAINS = {
   triggerBackupNow: ['backupStatus'],
   sendCustomerEmail: ['customerEmails', 'customers', 'activityLogs', 'workspaceItems'],
   syncInboundEmailsNow: ['inboundEmails', 'customerEmails', 'customers', 'workspaceItems', 'activityLogs', 'notifications'],
+  rematchInboundEmails: ['inboundEmails', 'customerEmails', 'customers', 'workspaceItems', 'activityLogs'],
   approveInboundEmail: ['inboundEmails', 'customerEmails', 'customers', 'workspaceItems', 'activityLogs', 'notifications'],
   linkInboundEmail: ['inboundEmails', 'customerEmails', 'customers', 'workspaceItems', 'activityLogs'],
   dismissInboundEmail: ['inboundEmails'],
@@ -613,6 +614,8 @@ function dispatchMutation_(ss, actor, action, payload, token) {
       return handleSendCustomerEmail_(ss, actor, payload);
     case 'syncInboundEmailsNow':
       return handleSyncInboundEmailsNow_(ss, actor);
+    case 'rematchInboundEmails':
+      return handleRematchInboundEmails_(ss, actor);
     case 'approveInboundEmail':
       return handleApproveInboundEmail_(ss, actor, payload);
     case 'linkInboundEmail':
@@ -3002,6 +3005,183 @@ function buildFallbackAttachmentRefsFromMeta_(attMeta, savedItems) {
   });
 }
 
+const GENERIC_EMAIL_DOMAINS_ = {
+  'gmail.com': true,
+  'googlemail.com': true,
+  'yahoo.com': true,
+  'yahoo.co.uk': true,
+  'yahoo.de': true,
+  'hotmail.com': true,
+  'outlook.com': true,
+  'live.com': true,
+  'msn.com': true,
+  'icloud.com': true,
+  'me.com': true,
+  'aol.com': true,
+  'gmx.com': true,
+  'gmx.de': true,
+  'gmx.eu': true,
+  'gmx.net': true,
+  'web.de': true,
+  'proton.me': true,
+  'protonmail.com': true,
+  'yandex.com': true,
+  'yandex.ru': true,
+  'mail.ru': true,
+  'abv.bg': true,
+  'seznam.cz': true,
+};
+
+function extractEmailDomain_(email) {
+  const clean = String(email || '').trim().toLowerCase();
+  const at = clean.lastIndexOf('@');
+  if (at === -1) return '';
+  return clean.slice(at + 1).trim();
+}
+
+function isLikelySupplierInbound_(fromName, fromEmail, subject, snippet) {
+  const haystack = [fromName, fromEmail, subject, snippet].filter(Boolean).join('\n');
+  function uMatch(src) {
+    try {
+      return new RegExp('(?<![\\p{L}\\p{N}])(?:' + src + ')(?![\\p{L}\\p{N}])', 'iu').test(haystack);
+    } catch (eRe) {
+      return new RegExp(src, 'i').test(haystack);
+    }
+  }
+  const supplierRes = [
+    "(?:we are|i am|we're|i'm).{0,50}(?:manufacturer|supplier|factory|exporter|producer|wholesaler|freelance|independent engineer|agency)",
+    '(?:chinese|china|foshan|guangdong|zhejiang|ningbo|shanghai|yiwu|shenzhen|qingdao|suzhou).{0,50}(?:manufacturer|supplier|factory|mill|extrusion|producer)',
+    'supporting your production|supply your|custom extrusions|our factory|factory direct|direct from factory|oem\\/odm|work samples|remote cad support|cad drafting|seo services|link building|guest post|web design services|lead generation services|digital marketing agency',
+    'fiber çimento levha tedarikçi|tedarikçisi|üreticiyiz|üretimimizden|ürünlerimizi.*sunmak|hizmetlerimizi.*sunmak|bilgilerinize sunmak isteriz|satış sürecini yürüttüğümüz|satılık.*fabrika|fabrika.*satılık|komisyon karşılığı|komisyonlu temsilcilik|iş birliği teklifi|işbirliği teklifi|b2b tedarik',
+    'we can supply|we produce|we manufacture|specialis(?:ing|ed) in|specializ(?:ing|ed) in|competitive factory prices|ex-factory price list|become your supplier|potential supplier|raw material supplier',
+    'unsubscribe|opt[- ]?out|marketing newsletter|promotional offer',
+  ];
+  const customerRes = [
+    'rfq|request for quotation|request for quote|export inquiry|price inquiry|quote request|need a quote|please send.{0,20}(?:quote|quotation|fob|cif|ddp|price)|looking to buy|want to purchase|order inquiry|container load|project inquiry|please quote|send us your price|price list for our project|house kits?',
+    'teklif (?:istiyoruz|istiyorum|talebi|verebilir misiniz|gönderebilir misiniz)|fiyat teklifi|fiyat listesi istiyorum|satın almak istiyoruz|sipariş vermek|proje talebi|konteyner fiyatı|ev fiyatı|metrekare fiyatı',
+    'preisanfrage|angebot anfordern|wir suchen|wir benötigen',
+    'запитване|оферта за|търсим|нуждаем се|запрос цены|коммерческое предложение',
+  ];
+  let supplierScore = 0;
+  for (let si = 0; si < supplierRes.length; si++) {
+    if (uMatch(supplierRes[si])) supplierScore += 2;
+  }
+  let customerScore = 0;
+  for (let ci = 0; ci < customerRes.length; ci++) {
+    if (uMatch(customerRes[ci])) customerScore += 2;
+  }
+  return supplierScore >= 2 && supplierScore > customerScore;
+}
+
+function buildCustomerMailIndexes_(customers, existingInbound, existingCustomerEmails, ownEmailSet) {
+  const customerById = {};
+  const customerByEmail = {};
+  const domainOwnerMap = {};
+  const threadOwnerMap = {};
+  const recentCustomerEmails = [];
+
+  const sortedCustomers = customers.slice().sort(function (a, b) {
+    return String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || ''));
+  });
+
+  const addDomainOwner = function (emailAddr, custId) {
+    const dom = extractEmailDomain_(emailAddr);
+    if (!dom || GENERIC_EMAIL_DOMAINS_[dom]) return;
+    if (!domainOwnerMap[dom]) domainOwnerMap[dom] = {};
+    domainOwnerMap[dom][custId] = true;
+  };
+
+  for (let ci = 0; ci < sortedCustomers.length; ci++) {
+    const cust = sortedCustomers[ci];
+    customerById[cust.id] = cust;
+    const ce = String(cust.email || '').trim().toLowerCase();
+    if (
+      ce &&
+      /^[^\s@<>()"']+@[a-z0-9.-]+\.[a-z]{2,}$/.test(ce) &&
+      !isAutomatedOrInternalSender_(ce, ownEmailSet)
+    ) {
+      if (!customerByEmail[ce]) {
+        customerByEmail[ce] = cust;
+        if (recentCustomerEmails.length < 36) {
+          recentCustomerEmails.push(ce);
+        }
+      }
+      addDomainOwner(ce, cust.id);
+    }
+  }
+
+  for (let ii = 0; ii < existingInbound.length; ii++) {
+    const inbRow = existingInbound[ii];
+    const linkedStatus = String(inbRow.status || '');
+    const linkedCid = String(inbRow.matchedCustomerId || '').trim();
+    const linkedEmail = String(inbRow.fromEmail || '').trim().toLowerCase();
+    if (
+      (linkedStatus === 'linked' || linkedStatus === 'approved' || linkedStatus === 'matched') &&
+      linkedCid &&
+      customerById[linkedCid]
+    ) {
+      if (
+        linkedEmail &&
+        /^[^\s@<>()"']+@[a-z0-9.-]+\.[a-z]{2,}$/.test(linkedEmail) &&
+        !isAutomatedOrInternalSender_(linkedEmail, ownEmailSet)
+      ) {
+        if (!customerByEmail[linkedEmail]) {
+          customerByEmail[linkedEmail] = customerById[linkedCid];
+          if (recentCustomerEmails.length < 36) {
+            recentCustomerEmails.push(linkedEmail);
+          }
+        }
+        addDomainOwner(linkedEmail, linkedCid);
+      }
+      const inbTid = String(inbRow.threadId || '').trim();
+      if (inbTid) {
+        if (!threadOwnerMap[inbTid]) threadOwnerMap[inbTid] = {};
+        threadOwnerMap[inbTid][linkedCid] = true;
+      }
+    }
+  }
+
+  for (let ei = 0; ei < existingCustomerEmails.length; ei++) {
+    const emRow = existingCustomerEmails[ei];
+    const cid = String(emRow.customerId || '').trim();
+    const tid = String(emRow.threadId || '').trim();
+    if (tid && cid && customerById[cid]) {
+      if (!threadOwnerMap[tid]) threadOwnerMap[tid] = {};
+      threadOwnerMap[tid][cid] = true;
+    }
+  }
+
+  return {
+    customerById: customerById,
+    customerByEmail: customerByEmail,
+    domainOwnerMap: domainOwnerMap,
+    threadOwnerMap: threadOwnerMap,
+    recentCustomerEmails: recentCustomerEmails,
+  };
+}
+
+function matchCustomerForInbound_(senderEmail, threadId, indexes) {
+  const email = String(senderEmail || '').trim().toLowerCase();
+  if (email && indexes.customerByEmail[email]) {
+    return { customer: indexes.customerByEmail[email], reason: 'email' };
+  }
+  const tid = String(threadId || '').trim();
+  if (tid && indexes.threadOwnerMap[tid]) {
+    const tIds = Object.keys(indexes.threadOwnerMap[tid]);
+    if (tIds.length === 1 && indexes.customerById[tIds[0]]) {
+      return { customer: indexes.customerById[tIds[0]], reason: 'thread' };
+    }
+  }
+  const dom = extractEmailDomain_(email);
+  if (dom && !GENERIC_EMAIL_DOMAINS_[dom] && indexes.domainOwnerMap[dom]) {
+    const dIds = Object.keys(indexes.domainOwnerMap[dom]);
+    if (dIds.length === 1 && indexes.customerById[dIds[0]]) {
+      return { customer: indexes.customerById[dIds[0]], reason: 'domain' };
+    }
+  }
+  return null;
+}
+
 function syncInboundEmailsInternal_(ss, opts) {
   const options = opts || {};
   const maxThreads = Number(options.maxThreads || 20);
@@ -3053,55 +3233,22 @@ function syncInboundEmailsInternal_(ss, opts) {
   }
 
   const customers = readTable_(ss, 'customers');
-  const customerById = {};
-  const customerByEmail = {};
-  const recentCustomerEmails = [];
-  const sortedCustomersForMail = customers.slice().sort(function (a, b) {
-    return String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || ''));
-  });
-  for (let ci = 0; ci < sortedCustomersForMail.length; ci++) {
-    const cust = sortedCustomersForMail[ci];
-    customerById[cust.id] = cust;
-    const ce = String(cust.email || '').trim().toLowerCase();
-    if (
-      ce &&
-      /^[^\s@<>()"']+@[a-z0-9.-]+\.[a-z]{2,}$/.test(ce) &&
-      !isAutomatedOrInternalSender_(ce, ownEmailSet) &&
-      !customerByEmail[ce]
-    ) {
-      customerByEmail[ce] = cust;
-      if (recentCustomerEmails.length < 36) {
-        recentCustomerEmails.push(ce);
-      }
-    }
-  }
-
   const existingInbound = readTable_(ss, 'inbound_emails');
+  const existingCustomerEmails = readTable_(ss, 'customer_emails');
+  const mailIndexes = buildCustomerMailIndexes_(
+    customers,
+    existingInbound,
+    existingCustomerEmails,
+    ownEmailSet,
+  );
+  const customerByEmail = mailIndexes.customerByEmail;
+  const recentCustomerEmails = mailIndexes.recentCustomerEmails;
+
   const processedSet = {};
   for (let ii = 0; ii < existingInbound.length; ii++) {
-    const inbRow = existingInbound[ii];
-    const gid = String(inbRow.gmailMessageId || '').trim();
+    const gid = String(existingInbound[ii].gmailMessageId || '').trim();
     if (gid) processedSet[gid] = true;
-    const linkedStatus = String(inbRow.status || '');
-    const linkedCid = String(inbRow.matchedCustomerId || '').trim();
-    const linkedEmail = String(inbRow.fromEmail || '').trim().toLowerCase();
-    if (
-      (linkedStatus === 'linked' || linkedStatus === 'approved') &&
-      linkedCid &&
-      customerById[linkedCid] &&
-      linkedEmail &&
-      /^[^\s@<>()"']+@[a-z0-9.-]+\.[a-z]{2,}$/.test(linkedEmail) &&
-      !isAutomatedOrInternalSender_(linkedEmail, ownEmailSet) &&
-      !customerByEmail[linkedEmail]
-    ) {
-      customerByEmail[linkedEmail] = customerById[linkedCid];
-      if (recentCustomerEmails.length < 36) {
-        recentCustomerEmails.push(linkedEmail);
-      }
-    }
   }
-
-  const existingCustomerEmails = readTable_(ss, 'customer_emails');
   for (let ei = 0; ei < existingCustomerEmails.length; ei++) {
     const egid = String(existingCustomerEmails[ei].gmailMessageId || '').trim();
     if (egid) processedSet[egid] = true;
@@ -3365,7 +3512,8 @@ function syncInboundEmailsInternal_(ss, opts) {
       // 3) External inbound email
       const recipientBlob = (rawTo + ' ' + rawCc).toLowerCase();
       const addressedToKadnar = recipientBlob.indexOf('kadnargroup.com') !== -1;
-      const matchedCustomer = customerByEmail[sender.email] || null;
+      const matchResult = matchCustomerForInbound_(sender.email, threadId, mailIndexes);
+      const matchedCustomer = matchResult ? matchResult.customer : null;
 
       if (!addressedToKadnar && !hasKadnarLabel && !matchedCustomer) {
         recordProcessedId(msgId);
@@ -3481,6 +3629,23 @@ function syncInboundEmailsInternal_(ss, opts) {
           processedAt: nowIso,
           isSpam: isSpamThread,
         });
+        if (
+          !isSpamThread &&
+          !isLikelySupplierInbound_(sender.name, sender.email, rawSubject, bodyText) &&
+          adminIds.length > 0
+        ) {
+          notifyTeam_(ss, '', adminIds, {
+            type: 'system',
+            title: 'Genel Mailler: Yeni Talep',
+            body:
+              (sender.name || sender.email) +
+              ' — ' +
+              (rawSubject || 'Yeni mesaj') +
+              (attMeta.length > 0 ? ' (' + attMeta.length + ' ek dosya)' : ''),
+            linkPath: '/inbound-inbox',
+            sendEmail: false,
+          });
+        }
         recordProcessedId(msgId);
         candidateCount++;
       }
@@ -3509,6 +3674,119 @@ function handleSyncInboundEmailsNow_(ss, actor) {
     inboundEmails: readInboundEmailsForBootstrap_(ss),
     customerEmails: readCustomerEmailsForBootstrap_(ss),
   });
+}
+
+function handleRematchInboundEmails_(ss, actor) {
+  requireWrite_(actor);
+  const ownEmailSet = {};
+  const activeUsers = readTable_(ss, 'users').filter(function (u) { return toBool_(u.active); });
+  for (let ui = 0; ui < activeUsers.length; ui++) {
+    const ue = String(activeUsers[ui].email || '').trim().toLowerCase();
+    if (ue) ownEmailSet[ue] = true;
+  }
+
+  const customers = readTable_(ss, 'customers');
+  const existingInbound = readTable_(ss, 'inbound_emails');
+  const existingCustomerEmails = readTable_(ss, 'customer_emails');
+  const mailIndexes = buildCustomerMailIndexes_(
+    customers,
+    existingInbound,
+    existingCustomerEmails,
+    ownEmailSet,
+  );
+
+  const nowIso = new Date().toISOString();
+  let matchedCount = 0;
+  let byEmail = 0;
+  let byThread = 0;
+  let byDomain = 0;
+
+  for (let i = 0; i < existingInbound.length; i++) {
+    const row = existingInbound[i];
+    if (String(row.status || '') !== 'pending') continue;
+    const match = matchCustomerForInbound_(row.fromEmail, row.threadId, mailIndexes);
+    if (!match) continue;
+
+    const customer = match.customer;
+    const rowGid = String(row.gmailMessageId || '').trim();
+    const alreadyExists =
+      rowGid &&
+      existingCustomerEmails.some(function (er) {
+        return String(er.customerId) === customer.id && String(er.gmailMessageId || '') === rowGid;
+      });
+
+    if (!alreadyExists) {
+      const gmailMsg = fetchGmailMessageSafe_(rowGid);
+      const bodyText = cleanEmailPlainBody_(gmailMsg, String(row.snippet || ''));
+      const extracted = extractSupportedAttachmentsToDrive_(
+        ss,
+        customer,
+        gmailMsg,
+        String(row.subject || ''),
+        actor.id,
+        nowIso,
+        'client_file',
+      );
+      const rowAttMeta = parseJson_(row.attachmentsJson, []);
+      const createdEmail = appendCustomerEmailRecord_(ss, {
+        customerId: customer.id,
+        gmailMessageId: rowGid,
+        threadId: String(row.threadId || ''),
+        direction: 'inbound',
+        source: 'gmail_sync',
+        fromName: String(row.fromName || ''),
+        fromEmail: String(row.fromEmail || ''),
+        toEmail: String(row.toEmail || ''),
+        ccEmail: '',
+        subject: String(row.subject || ''),
+        bodyText: bodyText,
+        attachments:
+          extracted.attachmentRefs.length > 0
+            ? extracted.attachmentRefs
+            : buildFallbackAttachmentRefsFromMeta_(rowAttMeta, extracted.savedItems),
+        sentByUserId: '',
+        occurredAt: String(row.receivedAt || nowIso),
+        createdAt: nowIso,
+        isSpam: toBool_(row.isSpam),
+      });
+      existingCustomerEmails.push(createdEmail);
+
+      const reasonLabel =
+        match.reason === 'email'
+          ? 'aynı adres'
+          : match.reason === 'thread'
+            ? 'aynı yazışma zinciri'
+            : 'aynı şirket alan adı';
+      logActivity_(
+        ss,
+        customer.id,
+        actor.id,
+        'Gelen E-posta Eşleştirildi',
+        String(row.fromEmail || '') + ' otomatik olarak müşteriye bağlandı (' + reasonLabel + ')',
+      );
+    }
+
+    updateRowById_(ss, 'customers', customer.id, { updatedAt: nowIso });
+    updateRowById_(ss, 'inbound_emails', row.id, {
+      status: 'matched',
+      matchedCustomerId: customer.id,
+      processedAt: nowIso,
+    });
+
+    matchedCount++;
+    if (match.reason === 'email') byEmail++;
+    else if (match.reason === 'thread') byThread++;
+    else if (match.reason === 'domain') byDomain++;
+  }
+
+  return {
+    matchedCount: matchedCount,
+    byEmail: byEmail,
+    byThread: byThread,
+    byDomain: byDomain,
+    inboundEmails: readInboundEmailsForBootstrap_(ss),
+    customerEmails: readCustomerEmailsForBootstrap_(ss),
+  };
 }
 
 function fetchGmailMessageSafe_(gmailMessageId) {
@@ -3627,6 +3905,7 @@ function handleApproveInboundEmail_(ss, actor, payload) {
     sentByUserId: '',
     occurredAt: String(row.receivedAt || nowIso),
     createdAt: nowIso,
+    isSpam: toBool_(row.isSpam),
   });
 
   updateRowById_(ss, 'inbound_emails', id, {
@@ -3747,6 +4026,7 @@ function handleLinkInboundEmail_(ss, actor, payload) {
     sentByUserId: '',
     occurredAt: String(row.receivedAt || nowIso),
     createdAt: nowIso,
+    isSpam: toBool_(row.isSpam),
   });
 
   updateRowById_(ss, 'customers', customer.id, { updatedAt: nowIso });

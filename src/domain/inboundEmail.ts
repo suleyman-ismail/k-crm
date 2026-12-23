@@ -1,4 +1,4 @@
-import type { InboundEmailItem } from '@/types/crm';
+import type { Customer, CustomerEmailRecord, InboundEmailItem } from '@/types/crm';
 
 const GENERIC_EMAIL_DOMAINS = new Set([
   'gmail.com',
@@ -108,22 +108,119 @@ export function guessCountryFromEmail(fromEmail: string): string {
   return TLD_COUNTRY_MAP[tld] ?? 'Belirtilmedi';
 }
 
+export function extractEmailDomain(email: string): string {
+  const clean = email.trim().toLowerCase();
+  const at = clean.lastIndexOf('@');
+  if (at === -1) return '';
+  return clean.slice(at + 1).trim();
+}
+
+export function isGenericEmailDomain(emailOrDomain: string): boolean {
+  const domain = emailOrDomain.includes('@')
+    ? extractEmailDomain(emailOrDomain)
+    : emailOrDomain.trim().toLowerCase();
+  if (!domain) return true;
+  return GENERIC_EMAIL_DOMAINS.has(domain);
+}
+
+export type CustomerMatchReason = 'email' | 'thread' | 'domain';
+
+export interface SuggestedCustomerMatch {
+  customer: Customer;
+  reason: CustomerMatchReason;
+}
+
+/**
+ * Finds an unambiguous existing customer match for an inbound email using:
+ * 1) exact email address (customer.email)
+ * 2) exact Gmail threadId already linked to a single customer
+ * 3) corporate email domain (excluding generic providers like gmail/hotmail) belonging to a single customer
+ */
+export function findSuggestedCustomerForInbound(
+  item: Pick<InboundEmailItem, 'fromEmail' | 'threadId'>,
+  customers: Customer[],
+  customerEmails: CustomerEmailRecord[],
+): SuggestedCustomerMatch | null {
+  const fromEmail = item.fromEmail.trim().toLowerCase();
+  if (!fromEmail && !item.threadId) return null;
+
+  const customerById = new Map<string, Customer>();
+  const emailOwners = new Map<string, Set<string>>();
+  const domainOwners = new Map<string, Set<string>>();
+
+  for (const c of customers) {
+    customerById.set(c.id, c);
+    const ce = c.email.trim().toLowerCase();
+    if (!ce || !ce.includes('@')) continue;
+    if (!emailOwners.has(ce)) emailOwners.set(ce, new Set());
+    emailOwners.get(ce)!.add(c.id);
+    const dom = extractEmailDomain(ce);
+    if (dom && !GENERIC_EMAIL_DOMAINS.has(dom)) {
+      if (!domainOwners.has(dom)) domainOwners.set(dom, new Set());
+      domainOwners.get(dom)!.add(c.id);
+    }
+  }
+
+  // 1) Exact email address
+  if (fromEmail) {
+    const owners = emailOwners.get(fromEmail);
+    if (owners && owners.size === 1) {
+      const onlyId = Array.from(owners)[0];
+      const cust = customerById.get(onlyId);
+      if (cust) return { customer: cust, reason: 'email' };
+    }
+  }
+
+  // 2) Same Gmail threadId already attached to a single customer
+  const threadId = (item.threadId || '').trim();
+  if (threadId) {
+    const threadOwners = new Set<string>();
+    for (const em of customerEmails) {
+      if ((em.threadId || '').trim() === threadId && customerById.has(em.customerId)) {
+        threadOwners.add(em.customerId);
+      }
+    }
+    if (threadOwners.size === 1) {
+      const onlyId = Array.from(threadOwners)[0];
+      const cust = customerById.get(onlyId);
+      if (cust) return { customer: cust, reason: 'thread' };
+    }
+  }
+
+  // 3) Same non-generic corporate domain belonging to a single customer
+  const senderDomain = extractEmailDomain(fromEmail);
+  if (senderDomain && !GENERIC_EMAIL_DOMAINS.has(senderDomain)) {
+    const owners = domainOwners.get(senderDomain);
+    if (owners && owners.size === 1) {
+      const onlyId = Array.from(owners)[0];
+      const cust = customerById.get(onlyId);
+      if (cust) return { customer: cust, reason: 'domain' };
+    }
+  }
+
+  return null;
+}
+
 export type InboundEmailCategory = 'customer' | 'supplier';
 
+function uBoundary(source: string): RegExp {
+  return new RegExp(`(?<![\\p{L}\\p{N}])(?:${source})(?![\\p{L}\\p{N}])`, 'iu');
+}
+
 const SUPPLIER_PATTERNS: RegExp[] = [
-  /\b(we are|i am|we're|i'm)\b.{0,50}\b(manufacturer|supplier|factory|exporter|producer|wholesaler|freelance|independent engineer|agency)\b/i,
-  /\b(chinese|china|foshan|guangdong|zhejiang|ningbo|shanghai|yiwu|shenzhen|qingdao|suzhou)\b.{0,50}\b(manufacturer|supplier|factory|mill|extrusion|producer)\b/i,
-  /\b(supporting your production|supply your|custom extrusions|our factory|factory direct|direct from factory|oem\/odm|work samples|remote cad support|cad drafting|seo services|link building|guest post|web design services|lead generation services|digital marketing agency)\b/i,
-  /\b(fiber çimento levha tedarikçi|tedarikçisi|üreticiyiz|üretimimizden|ürünlerimizi.*sunmak|hizmetlerimizi.*sunmak|bilgilerinize sunmak isteriz|satış sürecini yürüttüğümüz|satılık.*fabrika|fabrika.*satılık|komisyon karşılığı|komisyonlu temsilcilik|iş birliği teklifi|işbirliği teklifi|b2b tedarik)\b/i,
-  /\b(we can supply|we produce|we manufacture|specialis(ing|ed) in|specializ(ing|ed) in|competitive factory prices|ex-factory price list|become your supplier|potential supplier|raw material supplier)\b/i,
-  /\b(unsubscribe|opt[- ]?out|marketing newsletter|promotional offer)\b/i,
+  uBoundary("(?:we are|i am|we're|i'm).{0,50}(?:manufacturer|supplier|factory|exporter|producer|wholesaler|freelance|independent engineer|agency)"),
+  uBoundary('(?:chinese|china|foshan|guangdong|zhejiang|ningbo|shanghai|yiwu|shenzhen|qingdao|suzhou).{0,50}(?:manufacturer|supplier|factory|mill|extrusion|producer)'),
+  uBoundary('supporting your production|supply your|custom extrusions|our factory|factory direct|direct from factory|oem\\/odm|work samples|remote cad support|cad drafting|seo services|link building|guest post|web design services|lead generation services|digital marketing agency'),
+  uBoundary('fiber çimento levha tedarikçi|tedarikçisi|üreticiyiz|üretimimizden|ürünlerimizi.*sunmak|hizmetlerimizi.*sunmak|bilgilerinize sunmak isteriz|satış sürecini yürüttüğümüz|satılık.*fabrika|fabrika.*satılık|komisyon karşılığı|komisyonlu temsilcilik|iş birliği teklifi|işbirliği teklifi|b2b tedarik'),
+  uBoundary('we can supply|we produce|we manufacture|specialis(?:ing|ed) in|specializ(?:ing|ed) in|competitive factory prices|ex-factory price list|become your supplier|potential supplier|raw material supplier'),
+  uBoundary('unsubscribe|opt[- ]?out|marketing newsletter|promotional offer'),
 ];
 
 const CUSTOMER_PATTERNS: RegExp[] = [
-  /\b(rfq|request for quotation|request for quote|export inquiry|price inquiry|quote request|need a quote|please send.{0,20}(quote|quotation|fob|cif|ddp|price)|looking to buy|want to purchase|order inquiry|container load|project inquiry|please quote|send us your price|price list for our project|house kits?)\b/i,
-  /\b(teklif (istiyoruz|istiyorum|talebi|verebilir misiniz|gönderebilir misiniz)|fiyat teklifi|fiyat listesi istiyorum|satın almak istiyoruz|sipariş vermek|proje talebi|konteyner fiyatı|ev fiyatı|metrekare fiyatı)\b/i,
-  /\b(preisanfrage|angebot anfordern|wir suchen|wir benötigen)\b/i,
-  /\b(запитване|оферта за|търсим|нуждаем се|запрос цены|коммерческое предложение)\b/i,
+  uBoundary('rfq|request for quotation|request for quote|export inquiry|price inquiry|quote request|need a quote|please send.{0,20}(?:quote|quotation|fob|cif|ddp|price)|looking to buy|want to purchase|order inquiry|container load|project inquiry|please quote|send us your price|price list for our project|house kits?'),
+  uBoundary('teklif (?:istiyoruz|istiyorum|talebi|verebilir misiniz|gönderebilir misiniz)|fiyat teklifi|fiyat listesi istiyorum|satın almak istiyoruz|sipariş vermek|proje talebi|konteyner fiyatı|ev fiyatı|metrekare fiyatı'),
+  uBoundary('preisanfrage|angebot anfordern|wir suchen|wir benötigen'),
+  uBoundary('запитване|оферта за|търсим|нуждаем се|запрос цены|коммерческое предложение'),
 ];
 
 /**
@@ -148,7 +245,7 @@ export function classifyInboundEmail(
   }
 
   // Mild secondary cue for "for Kadnar's ... systems" style cold outreach pitches
-  if (/\bfor kadnar'?s?\b/i.test(item.subject || '') && customerScore === 0) {
+  if (/(?<![\p{L}\p{N}])for kadnar['’]?s?(?![\p{L}\p{N}])/iu.test(item.subject || '') && customerScore === 0) {
     supplierScore += 1;
   }
 

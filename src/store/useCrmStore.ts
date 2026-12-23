@@ -24,6 +24,7 @@ import type {
   ManagementJournalEntry,
   PricingItem,
   QuoteTemplate,
+  RematchInboundEmailsResult,
   SendCustomerEmailInput,
   SendCustomerEmailResult,
   SyncMetadata,
@@ -301,6 +302,7 @@ interface CrmStoreState {
   deleteCustomerProject: (id: string) => Promise<void>;
 
   syncInboundEmailsNow: () => Promise<InboundEmailSyncResult>;
+  rematchInboundEmails: () => Promise<RematchInboundEmailsResult>;
   approveInboundEmail: (input: ApproveInboundEmailInput) => Promise<InboundEmailResolutionResult>;
   linkInboundEmail: (id: string, customerId: string) => Promise<InboundEmailResolutionResult>;
   dismissInboundEmail: (id: string) => Promise<void>;
@@ -2175,11 +2177,38 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
             parts.push(`${res.attachmentsSaved} ek dosya Drive'a kaydedildi`);
           }
           if (res.candidateCount > 0) {
-            parts.push(`${res.candidateCount} yeni e-posta Aday Kutusu'na düştü`);
+            parts.push(`${res.candidateCount} yeni e-posta Genel Mailler'e düştü`);
           }
           get().pushToast('success', parts.join(' · '));
         } else {
           get().pushToast('info', 'Yeni gelen veya gönderilen müşteri e-postası bulunmadı.');
+        }
+        return res;
+      } finally {
+        set({ inboundSyncing: false });
+      }
+    },
+
+    rematchInboundEmails: async () => {
+      set({ inboundSyncing: true });
+      try {
+        const res = await crmApi.rematchInboundEmails();
+        if (res.inboundEmails || res.customerEmails) {
+          set((s) => ({
+            inboundEmails: res.inboundEmails ?? s.inboundEmails,
+            customerEmails: res.customerEmails ?? s.customerEmails,
+          }));
+        }
+        if (res.matchedCount > 0) {
+          await get().hydrate(true, false);
+          triggerHaptic('light');
+          get().pushToast(
+            'success',
+            `${res.matchedCount} e-posta mevcut müşteri kartına otomatik bağlandı.`,
+          );
+        } else {
+          persistStateSnapshot(get());
+          get().pushToast('info', 'Mevcut müşterilerle eşleşen yeni mail bulunmadı.');
         }
         return res;
       } finally {

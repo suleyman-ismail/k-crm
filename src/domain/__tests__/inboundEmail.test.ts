@@ -5,6 +5,7 @@ import {
   countPendingInboundEmails,
   countSpamInboundEmails,
   countSupplierInboundEmails,
+  findSuggestedCustomerForInbound,
   guessCompanyFromEmail,
   guessCountryFromEmail,
 } from '@/domain/inboundEmail';
@@ -12,7 +13,7 @@ import {
   approveInboundEmailInputSchema,
   linkInboundEmailInputSchema,
 } from '@/schemas/crmSchemas';
-import type { InboundEmailItem } from '@/types/crm';
+import type { Customer, CustomerEmailRecord, InboundEmailItem } from '@/types/crm';
 
 describe('inboundEmail domain helpers & local persistence', () => {
   beforeEach(() => {
@@ -245,5 +246,114 @@ describe('inboundEmail domain helpers & local persistence', () => {
     expect(res.emailRecord?.direction).toBe('inbound');
     expect(res.emailRecord?.subject).toContain('20ft Flatpack Container Drawing & BOQ');
     expect(files.map((f) => f.fileName)).toEqual(['container_plan.dwg', 'specs.pdf']);
+  });
+
+  it('matches Turkish and Cyrillic Unicode boundaries accurately in supplier vs customer classification', () => {
+    expect(
+      classifyInboundEmail({
+        fromName: 'Yapi Malzeme',
+        fromEmail: 'sales@uretici.example',
+        subject: 'İş birliği teklifi',
+        snippet: 'Biz üreticiyiz, ürünlerimizi sizlere sunmak isteriz.',
+      }),
+    ).toBe('supplier');
+
+    expect(
+      classifyInboundEmail({
+        fromName: 'Ivan',
+        fromEmail: 'ivan@bulgaria.bg',
+        subject: 'Запитване за оферта за къща',
+        snippet: 'Търсим доставка. Unsubscribe footer text from factory newsletter.',
+      }),
+    ).toBe('customer');
+  });
+
+  it('suggests existing customer unambiguously by exact email, threadId, or corporate domain (skipping freemail & collisions)', () => {
+    const custBase: Customer = {
+      id: 'cus_reway',
+      companyName: 'REWAY GmbH',
+      contactName: 'Elies',
+      phone: '',
+      email: 'elies@reway.de',
+      country: 'Almanya',
+      city: 'Berlin',
+      address: '',
+      productGroup: 'prefab_materials',
+      stage: 'quote_sent',
+      rejectionReason: '',
+      includesInstallation: false,
+      assignedTo: 'usr_1',
+      driveFolderId: '',
+      driveFolderUrl: '',
+      createdBy: 'usr_1',
+      createdAt: '2026-12-01T10:00:00.000Z',
+      updatedAt: '2026-12-01T10:00:00.000Z',
+    };
+    const otherCorp1: Customer = { ...custBase, id: 'cus_d1', companyName: 'Corp A', email: 'a@shared.de' };
+    const otherCorp2: Customer = { ...custBase, id: 'cus_d2', companyName: 'Corp B', email: 'b@shared.de' };
+    const freemailCust: Customer = { ...custBase, id: 'cus_free', companyName: 'Free Co', email: 'buyer@gmail.com' };
+
+    const emails: CustomerEmailRecord[] = [
+      {
+        id: 'em_1',
+        customerId: 'cus_reway',
+        gmailMessageId: 'gm_1',
+        threadId: 'th_reway_42',
+        direction: 'outbound',
+        source: 'kcrm_send',
+        fromName: 'Kadnar',
+        fromEmail: 'export@kadnargroup.com',
+        toEmail: 'elies@reway.de',
+        ccEmail: '',
+        subject: 'Quote',
+        bodyText: 'Attached quote',
+        attachments: [],
+        sentByUserId: 'usr_1',
+        occurredAt: '2026-12-10T10:00:00.000Z',
+        createdAt: '2026-12-10T10:00:00.000Z',
+      },
+    ];
+    const customers = [custBase, otherCorp1, otherCorp2, freemailCust];
+
+    // Exact email
+    expect(
+      findSuggestedCustomerForInbound({ fromEmail: 'elies@reway.de', threadId: '' }, customers, emails),
+    ).toEqual({ customer: custBase, reason: 'email' });
+
+    // Personal Gmail reply inside the same threadId
+    expect(
+      findSuggestedCustomerForInbound(
+        { fromEmail: 'eliesakhan@gmail.com', threadId: 'th_reway_42' },
+        customers,
+        emails,
+      ),
+    ).toEqual({ customer: custBase, reason: 'thread' });
+
+    // Colleague from same corporate domain
+    expect(
+      findSuggestedCustomerForInbound(
+        { fromEmail: 'accounting@reway.de', threadId: 'th_new' },
+        customers,
+        emails,
+      ),
+    ).toEqual({ customer: custBase, reason: 'domain' });
+
+    // Generic freemail domain never collides
+    expect(
+      findSuggestedCustomerForInbound(
+        { fromEmail: 'random@gmail.com', threadId: 'th_other' },
+        customers,
+        emails,
+      ),
+    ).toBeNull();
+
+    // Ambiguous corporate domain shared by 2 customers returns null
+    expect(
+      findSuggestedCustomerForInbound(
+        { fromEmail: 'c@shared.de', threadId: 'th_shared' },
+        customers,
+        emails,
+      ),
+    ).toBeNull();
   });
 });

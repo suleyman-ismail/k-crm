@@ -19,6 +19,7 @@ import { Modal } from '@/components/ui/Modal/Modal';
 import { PRODUCT_GROUP_LABELS } from '@/domain/constants';
 import {
   classifyInboundEmail,
+  findSuggestedCustomerForInbound,
   guessCompanyFromEmail,
   guessCountryFromEmail,
 } from '@/domain/inboundEmail';
@@ -57,9 +58,11 @@ export function InboundEmailInboxModal() {
   const user = useCrmStore((s) => s.user);
   const users = useCrmStore((s) => s.users);
   const customers = useCrmStore((s) => s.customers);
+  const customerEmails = useCrmStore((s) => s.customerEmails);
   const inboundEmails = useCrmStore((s) => s.inboundEmails);
   const inboundSyncing = useCrmStore((s) => s.inboundSyncing);
   const syncInboundEmailsNow = useCrmStore((s) => s.syncInboundEmailsNow);
+  const rematchInboundEmails = useCrmStore((s) => s.rematchInboundEmails);
   const approveInboundEmail = useCrmStore((s) => s.approveInboundEmail);
   const linkInboundEmail = useCrmStore((s) => s.linkInboundEmail);
   const dismissInboundEmail = useCrmStore((s) => s.dismissInboundEmail);
@@ -180,6 +183,28 @@ export function InboundEmailInboxModal() {
       await syncInboundEmailsNow();
     } catch (err) {
       pushToast('error', err instanceof Error ? err.message : 'E-postalar taranamadı.');
+    }
+  };
+
+  const handleRematch = async () => {
+    if (!writable || inboundSyncing) return;
+    try {
+      await rematchInboundEmails();
+    } catch (err) {
+      pushToast('error', err instanceof Error ? err.message : 'Eşleştirme yapılamadı.');
+    }
+  };
+
+  const handleQuickLinkSuggested = async (item: InboundEmailItem, customerId: string) => {
+    if (!writable || busyId) return;
+    setBusyId(item.id);
+    try {
+      await linkInboundEmail(item.id, customerId);
+      setActiveAction(null);
+    } catch (err) {
+      pushToast('error', err instanceof Error ? err.message : 'Müşteriye bağlanamadı.');
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -310,18 +335,27 @@ export function InboundEmailInboxModal() {
     <Modal
       open={open}
       onClose={handleClose}
-      title={section === 'spam' ? 'Spama Düşen Mailler' : 'Gelen E-postalar & Aday Kutusu'}
-      subtitle="Kayıtlı müşterilerin mailleri ve ekleri otomatik kartına düşer; yeni adresler burada onayınızı bekler."
+      title={section === 'spam' ? 'Spama Düşen Mailler' : 'Genel Mailler'}
+      subtitle={
+        section === 'spam'
+          ? 'Kayıtlı müşterilerin Spam’a düşen cevapları kendi kartına düşer; bilinmeyen Spam mailleri burada ayrı tutulur.'
+          : section === 'supplier'
+            ? 'Üretici, tedarikçi ve hizmet teklifi mailleri ana müşteri taleplerini karıştırmadan burada toplanır.'
+            : section === 'history'
+              ? 'Müşteri kartlarına bağlanan ve arşivlenen e-postaların geçmişi.'
+              : 'Kayıtlı müşterilerin mailleri otomatik kendi kartına düşer; yeni talepler burada toplanır ve yöneticilere bildirim gider.'
+      }
       maxWidthClass="max-w-3xl"
     >
       <div className="space-y-4">
-        {/* Toolbar: Tabs + Sync Now */}
+        {/* Toolbar: Tabs + Sync/Rematch */}
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-200 bg-zinc-50 p-2 dark:border-zinc-800 dark:bg-zinc-900">
-          <div className="flex flex-wrap items-center gap-1">
+          <div role="tablist" aria-label="Genel mailler sekmeleri" className="flex flex-wrap items-center gap-1">
             <button
               type="button"
+              role="tab"
+              aria-selected={section === 'pending'}
               onClick={() => setSection('pending')}
-              aria-pressed={section === 'pending'}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
                 section === 'pending'
                   ? 'bg-[#1D1D1D] text-white dark:bg-[#F39211] dark:text-[#1D1D1D]'
@@ -337,8 +371,9 @@ export function InboundEmailInboxModal() {
 
             <button
               type="button"
+              role="tab"
+              aria-selected={section === 'supplier'}
               onClick={() => setSection('supplier')}
-              aria-pressed={section === 'supplier'}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
                 section === 'supplier'
                   ? 'bg-[#1D1D1D] text-white dark:bg-[#F39211] dark:text-[#1D1D1D]'
@@ -356,8 +391,9 @@ export function InboundEmailInboxModal() {
 
             <button
               type="button"
+              role="tab"
+              aria-selected={section === 'spam'}
               onClick={() => setSection('spam')}
-              aria-pressed={section === 'spam'}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
                 section === 'spam'
                   ? 'bg-[#1D1D1D] text-white dark:bg-[#F39211] dark:text-[#1D1D1D]'
@@ -375,8 +411,9 @@ export function InboundEmailInboxModal() {
 
             <button
               type="button"
+              role="tab"
+              aria-selected={section === 'history'}
               onClick={() => setSection('history')}
-              aria-pressed={section === 'history'}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
                 section === 'history'
                   ? 'bg-[#1D1D1D] text-white dark:bg-[#F39211] dark:text-[#1D1D1D]'
@@ -389,16 +426,31 @@ export function InboundEmailInboxModal() {
           </div>
 
           {writable && (
-            <button
-              type="button"
-              disabled={inboundSyncing}
-              onClick={() => void handleSyncNow()}
-              aria-label="Gelen e-postaları şimdi tara"
-              className="kcrm-orange-btn inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs disabled:opacity-60"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${inboundSyncing ? 'animate-spin' : ''}`} />
-              <span>{inboundSyncing ? 'Taranıyor...' : 'E-postaları Şimdi Tara'}</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {customers.length > 0 &&
+                pendingItems.length + supplierItems.length + spamItems.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={inboundSyncing}
+                    onClick={() => void handleRematch()}
+                    aria-label="Bekleyen mailleri mevcut müşterilerle otomatik eşleştir"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-2.5 py-1.5 text-xs font-bold text-sky-900 hover:bg-sky-100 disabled:opacity-60 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-200"
+                  >
+                    <Link2 className="h-3.5 w-3.5" />
+                    <span>Müşterileri Eşleştir</span>
+                  </button>
+                )}
+              <button
+                type="button"
+                disabled={inboundSyncing}
+                onClick={() => void handleSyncNow()}
+                aria-label="Gelen e-postaları şimdi tara"
+                className="kcrm-orange-btn inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs disabled:opacity-60"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${inboundSyncing ? 'animate-spin' : ''}`} />
+                <span>{inboundSyncing ? 'Taranıyor...' : 'E-postaları Şimdi Tara'}</span>
+              </button>
+            </div>
           )}
         </div>
 
@@ -458,6 +510,11 @@ export function InboundEmailInboxModal() {
                   : pendingItems
               ).map((item) => {
                 const isSupplier = classifyInboundEmail(item) === 'supplier';
+                const suggested = findSuggestedCustomerForInbound(
+                  item,
+                  customers,
+                  customerEmails,
+                );
                 const isExpanded = expandedBodyId === item.id;
                 const isApproving = activeAction?.id === item.id && activeAction.mode === 'approve';
                 const isLinking = activeAction?.id === item.id && activeAction.mode === 'link';
@@ -509,6 +566,36 @@ export function InboundEmailInboxModal() {
                             className="mt-1.5 text-[11px] font-bold kcrm-orange-text hover:underline"
                           >
                             {isExpanded ? 'Metni Daralt' : 'Tamamını Göster'}
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {suggested && (
+                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50/80 px-3 py-2 text-xs dark:border-sky-900/70 dark:bg-sky-950/40">
+                        <p className="min-w-0 flex-1 text-sky-900 dark:text-sky-100">
+                          <span className="font-bold">Mevcut müşteri eşleşmesi:</span>{' '}
+                          <span className="font-extrabold">{suggested.customer.companyName}</span>{' '}
+                          <span className="text-[11px] opacity-80">
+                            (
+                            {suggested.reason === 'email'
+                              ? 'aynı adres'
+                              : suggested.reason === 'thread'
+                                ? 'aynı yazışma zinciri'
+                                : 'aynı şirket alan adı'}
+                            )
+                          </span>
+                        </p>
+                        {writable && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleQuickLinkSuggested(item, suggested.customer.id)}
+                            aria-label={`${item.fromEmail} mailini ${suggested.customer.companyName} müşterisine bağla`}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-sky-700 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-sky-800 disabled:opacity-60"
+                          >
+                            <Link2 className="h-3 w-3" />
+                            <span>Kartına Bağla</span>
                           </button>
                         )}
                       </div>
@@ -609,8 +696,8 @@ export function InboundEmailInboxModal() {
                         className="mt-3 space-y-3 rounded-xl border border-amber-200 bg-amber-50/60 p-3.5 dark:border-amber-900/60 dark:bg-amber-950/20"
                       >
                         <p className="text-xs font-extrabold text-zinc-900 dark:text-white">
-                          Yeni Müşteri Kartı Bilgileri (E-posta Notlar&apos;a, ekler Müşteri Dosyaları&apos;na
-                          aktarılacak)
+                          Yeni Müşteri Kartı Bilgileri (E-posta E-postalar sekmesine, ekler Müşteri
+                          Dosyaları&apos;na aktarılacak)
                         </p>
 
                         {formError && (
