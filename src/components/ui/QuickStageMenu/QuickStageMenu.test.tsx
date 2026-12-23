@@ -125,4 +125,21 @@ describe('QuickStageMenu', () => {
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: origInnerWidth });
     }
   });
+
+  it('triggers onSelectPassive when choosing Pasif (Beklemede)...', () => {
+    const onSelectPassive = vi.fn();
+    render(
+      <QuickStageMenu
+        customer={sampleCustomer}
+        writable
+        onSelectStage={vi.fn()}
+        onSelectPassive={onSelectPassive}
+        onSelectLost={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Balkan Steel Ltd aşamasını değiştir/i }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Pasif \(Beklemede\)/i }));
+    expect(onSelectPassive).toHaveBeenCalledTimes(1);
+  });
 });

@@ -245,4 +245,44 @@ describe('PinnedCustomerSquareGrid & CustomersListView pinned/colored cards', ()
     expect(screen.getByText('Henüz müşteri kaydı eklenmedi.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /İlk Müşteriyi Ekle/i })).not.toBeInTheDocument();
   });
+
+  it('separates passive and lost customers out of Aktif tab and reactivates passive customers in one click', () => {
+    const passiveCustomer: Customer = {
+      ...REGULAR_CUSTOMER,
+      id: 'cus_passive',
+      companyName: 'Izmir Wait Ltd',
+      stage: 'passive',
+      rejectionReason: 'Arsa bekleniyor',
+      pinned: false,
+    };
+    const lostCustomer: Customer = {
+      ...REGULAR_CUSTOMER,
+      id: 'cus_lost',
+      companyName: 'Ankara Lost Ltd',
+      stage: 'lost_quote',
+      rejectionReason: 'Fiyat yüksek',
+      pinned: false,
+    };
+    const updateCustomerStage = vi.fn().mockResolvedValue(undefined);
+    useCrmStore.setState({
+      customers: [PINNED_CUSTOMER, REGULAR_CUSTOMER, passiveCustomer, lostCustomer],
+      updateCustomerStage,
+    });
+
+    render(<CustomersListView />);
+
+    expect(screen.getByRole('tab', { name: /Aktif.*2/i })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByText('Izmir Wait Ltd')).not.toBeInTheDocument();
+    expect(screen.queryByText('Ankara Lost Ltd')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: /Pasif.*1/i }));
+    expect(screen.getByText('Izmir Wait Ltd')).toBeInTheDocument();
+    expect(screen.getByText(/Arsa bekleniyor/i)).toBeInTheDocument();
+    expect(screen.queryByText('Balkan Modular EOOD')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Aktifleştir' }));
+    expect(updateCustomerStage).toHaveBeenCalledWith('cus_passive', 'new_lead', '', {
+      suggestFollowUpToast: true,
+    });
+  });
 });

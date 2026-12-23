@@ -24,6 +24,7 @@ import { getUnreadInboundEmailSummary } from '@/domain/customerEmails';
 import {
   getActivePipelineStages,
   isLostStage,
+  isPassiveStage,
 } from '@/domain/stages';
 import { buildWhatsAppUrl } from '@/domain/pricing';
 import { getUnreadCustomerChatCount } from '@/domain/permissions';
@@ -53,6 +54,7 @@ interface CustomersBoardViewProps {
   writable: boolean;
   onOpenCustomer: (customerId: string, openChat?: boolean, initialTab?: CustomerDetailTab) => void;
   onChangeStage: (customerId: string, stage: CustomerStage) => void;
+  onRequestPassive?: (customer: Customer) => void;
   onRequestLost: (customer: Customer, lossType?: LostCustomerStage) => void;
   onOpenTagMenu?: (customerId: string, anchor: { x: number; y: number }) => void;
   onTogglePin?: (customerId: string) => void;
@@ -64,6 +66,7 @@ interface BoardColumn {
   id: BoardColumnId;
   label: string;
   dotColor: string;
+  isPassiveColumn?: boolean;
   isLostColumn?: boolean;
 }
 
@@ -81,6 +84,7 @@ export function CustomersBoardView({
   writable,
   onOpenCustomer,
   onChangeStage,
+  onRequestPassive,
   onRequestLost,
   onOpenTagMenu,
 }: CustomersBoardViewProps) {
@@ -156,6 +160,12 @@ export function CustomersBoardView({
     return [
       ...active,
       {
+        id: 'passive',
+        label: 'Pasif',
+        dotColor: '#64748B',
+        isPassiveColumn: true,
+      },
+      {
         id: 'lost_group',
         label: 'Kaybedilenler',
         dotColor: '#E11D48',
@@ -208,6 +218,16 @@ export function CustomersBoardView({
 
     if (colId === 'lost_group') {
       onRequestLost(customer);
+      return;
+    }
+
+    if (colId === 'passive') {
+      if (customer.stage === 'passive') return;
+      if (onRequestPassive) {
+        onRequestPassive(customer);
+      } else {
+        onChangeStage(customer.id, 'passive');
+      }
       return;
     }
 
@@ -324,9 +344,13 @@ export function CustomersBoardView({
                   ? isOver
                     ? 'border-rose-500 bg-rose-50/90 ring-2 ring-rose-500/30 dark:border-rose-500 dark:bg-rose-950/50'
                     : 'border-rose-200/80 bg-rose-50/40 dark:border-rose-900/60 dark:bg-rose-950/20'
-                  : isOver
-                    ? 'border-[#F39211] bg-amber-50/60 ring-2 ring-[#F39211]/30 dark:border-[#F39211] dark:bg-amber-950/30'
-                    : 'border-zinc-200 bg-zinc-50/80 dark:border-zinc-800 dark:bg-zinc-900/60'
+                  : col.isPassiveColumn
+                    ? isOver
+                      ? 'border-slate-500 bg-slate-100 ring-2 ring-slate-400/40 dark:border-slate-400 dark:bg-slate-800/80'
+                      : 'border-slate-300/80 bg-slate-100/60 dark:border-slate-700/80 dark:bg-slate-900/70'
+                    : isOver
+                      ? 'border-[#F39211] bg-amber-50/60 ring-2 ring-[#F39211]/30 dark:border-[#F39211] dark:bg-amber-950/30'
+                      : 'border-zinc-200 bg-zinc-50/80 dark:border-zinc-800 dark:bg-zinc-900/60'
               }`}
             >
               {/* Column Header */}
@@ -351,7 +375,9 @@ export function CustomersBoardView({
                   <div className="rounded-xl border border-dashed border-zinc-300/80 px-3 py-5 text-center text-[11px] text-zinc-500 dark:border-zinc-700/80 dark:text-zinc-400">
                     {col.isLostColumn
                       ? 'Kaybedilen kartı buraya sürükleyin'
-                      : 'Kartı bu aşamaya sürükleyin'}
+                      : col.isPassiveColumn
+                        ? 'Pasif kartı buraya sürükleyin'
+                        : 'Kartı bu aşamaya sürükleyin'}
                   </div>
                 ) : (
                   colCustomers.map((c) => {
@@ -368,6 +394,7 @@ export function CustomersBoardView({
                     ).length;
                     const owner = users.find((u) => u.id === c.assignedTo);
                     const lost = isLostStage(c.stage);
+                    const passive = isPassiveStage(c.stage);
                     const colorMeta = getCustomerCardColorMeta(c.cardColor);
                     const hasCustomColor = Boolean(c.cardColor && c.cardColor !== 'default');
 
@@ -390,7 +417,9 @@ export function CustomersBoardView({
                             ? colorMeta.stripeColor
                             : lost
                               ? '#E11D48'
-                              : undefined,
+                              : passive
+                                ? '#64748B'
+                                : undefined,
                           WebkitTouchCallout: 'none',
                         }}
                         className={`select-none rounded-xl border border-s-4 border-s-zinc-200 p-2.5 shadow-xs transition hover:border-zinc-300 dark:border-s-zinc-700 dark:hover:border-zinc-600 ${
@@ -469,6 +498,7 @@ export function CustomersBoardView({
                             labelVariant="short"
                             align="start"
                             onSelectStage={(stage) => onChangeStage(c.id, stage)}
+                            onSelectPassive={onRequestPassive ? () => onRequestPassive(c) : undefined}
                             onSelectLost={(lossType) => onRequestLost(c, lossType)}
                           />
                           {c.includesInstallation && (
@@ -496,6 +526,11 @@ export function CustomersBoardView({
                         {lost && (
                           <p className="mt-1.5 line-clamp-1 rounded-md bg-rose-50 px-2 py-0.5 text-[10px] text-rose-800 dark:bg-rose-950/50 dark:text-rose-200">
                             {c.rejectionReason || 'Neden belirtilmedi'}
+                          </p>
+                        )}
+                        {passive && c.rejectionReason && (
+                          <p className="mt-1.5 line-clamp-1 rounded-md bg-slate-100 px-2 py-0.5 text-[10px] text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                            {c.rejectionReason}
                           </p>
                         )}
 

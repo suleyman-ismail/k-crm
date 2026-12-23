@@ -18,7 +18,7 @@ import {
 import { getUnreadInboundEmailSummary } from '@/domain/customerEmails';
 import { getUnreadCustomerChatCount } from '@/domain/permissions';
 import { buildWhatsAppUrl } from '@/domain/pricing';
-import { isLostStage } from '@/domain/stages';
+import { isLostStage, isPassiveStage } from '@/domain/stages';
 import type {
   Customer,
   CustomerDetailTab,
@@ -48,6 +48,7 @@ export interface PinnedCustomerSquareGridProps {
   onTogglePin?: (customerId: string) => void;
   onOpenCardMenu?: (customerId: string, anchor: { x: number; y: number }) => void;
   onChangeStage?: (customerId: string, stage: CustomerStage) => void;
+  onRequestPassive?: (customer: Customer) => void;
   onRequestLost?: (customer: Customer, lossType?: LostCustomerStage) => void;
 }
 
@@ -68,6 +69,7 @@ export function PinnedCustomerSquareGrid({
   onTogglePin,
   onOpenCardMenu,
   onChangeStage,
+  onRequestPassive,
   onRequestLost,
 }: PinnedCustomerSquareGridProps) {
   const longPressTimerRef = useRef<number | null>(null);
@@ -161,6 +163,7 @@ export function PinnedCustomerSquareGrid({
           const colorMeta = getCustomerCardColorMeta(c.cardColor);
           const hasCustomColor = Boolean(c.cardColor && c.cardColor !== 'default');
           const lost = isLostStage(c.stage);
+          const passive = isPassiveStage(c.stage);
           const completed = c.stage === 'completed';
           const unread = getUnreadCustomerChatCount(customerMessages, c.id, currentUserId);
           const mailUnread = getUnreadInboundEmailSummary(
@@ -196,7 +199,9 @@ export function PinnedCustomerSquareGrid({
                   ? colorMeta.stripeColor
                   : lost
                     ? '#E11D48'
-                    : undefined,
+                    : passive
+                      ? '#64748B'
+                      : undefined,
                 WebkitTouchCallout: 'none',
               }}
               className={`group flex min-h-[192px] select-none flex-col justify-between rounded-2xl border border-s-4 border-s-zinc-300 p-2.5 shadow-xs transition dark:border-s-zinc-700 sm:min-h-[214px] ${cardToneClass}`}
@@ -214,6 +219,7 @@ export function PinnedCustomerSquareGrid({
                       labelVariant="short"
                       align="start"
                       onSelectStage={(stage) => onChangeStage(c.id, stage)}
+                      onSelectPassive={onRequestPassive ? () => onRequestPassive(c) : undefined}
                       onSelectLost={(lossType) => onRequestLost(c, lossType)}
                     />
                   ) : (

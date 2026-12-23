@@ -35,6 +35,7 @@ import {
   getActivePipelineStages,
   isActivePipelineStage,
   isLostStage,
+  isPassiveStage,
   isWonStage,
 } from '@/domain/stages';
 import { findStaleQuoteCustomers, STALE_QUOTE_DAYS } from '@/domain/staleQuotes';
@@ -164,6 +165,7 @@ export function DashboardView() {
   );
 
   const activeDeals = customers.filter((c) => isActivePipelineStage(c.stage));
+  const passiveCount = customers.filter((c) => isPassiveStage(c.stage)).length;
   const wonCustomerIds = new Set(
     customers.filter((c) => isWonStage(c.stage)).map((c) => c.id),
   );
@@ -281,7 +283,9 @@ export function DashboardView() {
           <p className="mt-2 text-2xl font-extrabold text-zinc-900 dark:text-white">
             {activeDeals.length}
           </p>
-          <p className="mt-0.5 text-[11px] text-zinc-500">Toplam {customers.length} firma</p>
+          <p className="mt-0.5 text-[11px] text-zinc-500">
+            Toplam {customers.length} firma{passiveCount > 0 ? ` · ${passiveCount} pasif` : ''}
+          </p>
         </div>
 
         <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
@@ -681,7 +685,7 @@ export function DashboardView() {
                 Daha Fazla Analiz &amp; Ekip Rehberi
               </span>
               <span className="block truncate text-[11px] text-zinc-500 dark:text-zinc-400">
-                Süreç dağılımı · {countryMap.size} ülke · {lossAnalytics.totalLost} kayıp özeti · Ekip WhatsApp
+                Süreç dağılımı · {countryMap.size} ülke · {passiveCount} pasif · {lossAnalytics.totalLost} kayıp özeti · Ekip WhatsApp
               </span>
             </span>
           </span>

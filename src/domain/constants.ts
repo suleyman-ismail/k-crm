@@ -12,7 +12,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.4.4';
+export const APP_VERSION = '1.4.5';
 export const GENERAL_CHAT_ID = '__team_general__';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
@@ -276,6 +276,17 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.4.5',
+    releasedAt: '2026-12-24',
+    title: 'K CRM v1.4.5 — Pasif Müşteri Durumu ve Takip Hatırlatmaları',
+    highlights: [
+      'Kaybedilmemiş ama beklemedeki potansiyel müşteriler için yeni "Pasif" durumu eklendi',
+      'Müşteri listesinde Aktif / Pasif / Kaybedilen / Tümü sekmeleri ve Panoda (Kanban) ayrı "Pasif" sütunu açıldı',
+      'Pasife alırken isteğe bağlı bekleme nedeni, not ve otomatik takip görevi oluşturan hatırlatma tarihi seçilebilir',
+      'Pasif müşteriler listeden veya kart içinden tek tıkla tekrar "Aktif" duruma alınabilir',
+    ],
+  },
   {
     version: '1.4.4',
     releasedAt: '2026-12-23',
@@ -744,6 +755,7 @@ export interface StageDefinition {
   badgeClass: string;
   dotColor: string;
   optionalInstallation?: boolean;
+  isPassive?: boolean;
   isLost?: boolean;
   legacy?: boolean;
 }
@@ -805,6 +817,14 @@ export const STAGE_DEFINITIONS: StageDefinition[] = [
     shortLabel: 'Tamam',
     badgeClass: 'border border-zinc-300 bg-zinc-100 text-zinc-900 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100',
     dotColor: '#52525B',
+  },
+  {
+    id: 'passive',
+    label: 'Pasif',
+    shortLabel: 'Pasif',
+    badgeClass: 'border border-slate-300/90 bg-slate-100 text-slate-800 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200',
+    dotColor: '#64748B',
+    isPassive: true,
   },
   {
     id: 'lost_customer',

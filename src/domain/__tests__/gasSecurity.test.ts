@@ -821,7 +821,7 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
     const pingRes = callDoPost(ctx, { action: 'ping' });
     expect(pingRes.ok).toBe(true);
     expect((pingRes.data as { pong: boolean; version: string }).pong).toBe(true);
-    expect((pingRes.data as { version: string }).version).toBe('1.3.17');
+    expect((pingRes.data as { version: string }).version).toBe('1.3.18');
 
     // Warmup trigger handler works cleanly
     const warmup = (ctx.warmupKCRM as () => { ok: boolean; rev: number })();
@@ -2811,5 +2811,49 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
     const matchedRow = inbSheet.rows.slice(1).find((r: unknown[]) => r[headers.indexOf('id')] === 'inb_auto_1')!;
     expect(matchedRow[stIdx]).toBe('matched');
     expect(matchedRow[mcIdx]).toBe(cNord);
+  });
+
+  it('accepts passive stage with note in updateCustomerStage and logs Turkish label', () => {
+    const { ctx, sheets } = createGasHarness();
+    const setupKCRM = ctx.setupKCRM as (u: string, p: string, f: string, e: string) => void;
+    setupKCRM('admin', 'AdminPass!23', 'Kadnar Admin', 'export@kadnargroup.com');
+
+    const token = (
+      callDoPost(ctx, {
+        action: 'login',
+        payload: { username: 'admin', password: 'AdminPass!23' },
+      }).data as { token: string }
+    ).token;
+
+    const created = callDoPost(ctx, {
+      action: 'createCustomer',
+      token,
+      payload: {
+        companyName: 'Istanbul Passive Ltd',
+        contactName: 'Ahmet',
+        phone: '+905551234567',
+        country: 'Almanya',
+        city: 'Berlin',
+        productGroup: 'prefab_materials',
+        stage: 'new_lead',
+      },
+    });
+    const customerId = (created.data as { id: string }).id;
+
+    const updated = callDoPost(ctx, {
+      action: 'updateCustomerStage',
+      token,
+      payload: {
+        id: customerId,
+        stage: 'passive',
+        rejectionReason: 'Arsa bekleniyor',
+      },
+    });
+    expect(updated.ok).toBe(true);
+    expect((updated.data as { stage: string; rejectionReason: string }).stage).toBe('passive');
+    expect((updated.data as { rejectionReason: string }).rejectionReason).toBe('Arsa bekleniyor');
+
+    const actRows = sheets.get('activity_logs')!.rows;
+    expect(actRows.some((r: unknown[]) => String(r[4]).includes('Pasif'))).toBe(true);
   });
 });

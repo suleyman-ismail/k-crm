@@ -17,7 +17,7 @@
  *  4. Çıkan Web App URL'sini ve Logger'da görünen VAPID Public Key'i K CRM Ayarları veya GitHub Pages değişkenine girin.
  */
 
-const KCRM_VERSION = '1.3.17';
+const KCRM_VERSION = '1.3.18';
 const GENERAL_CHAT_ID = '__team_general__';
 const ROOT_FOLDER_NAME = 'Kadnar Group';
 const APP_FOLDER_NAME = 'K CRM';
@@ -128,7 +128,7 @@ const VALID_PRODUCT_GROUPS = [
 ];
 const VALID_CUSTOMER_STAGES = [
   'new_lead', 'quote_preparing', 'quote_sent', 'accepted', 'in_production',
-  'delivered', 'in_installation', 'completed', 'lost_customer', 'lost_quote', 'rejected',
+  'delivered', 'in_installation', 'completed', 'passive', 'lost_customer', 'lost_quote', 'rejected',
 ];
 const VALID_CUSTOMER_TAG_COLORS = [
   'orange', 'blue', 'emerald', 'purple', 'rose', 'amber', 'cyan', 'indigo', 'teal', 'slate',
@@ -1745,6 +1745,7 @@ const ALLOWED_CUSTOMER_STAGES = {
   delivered: 'Teslim Edildi',
   in_installation: 'Montajda',
   completed: 'Tamamlandı',
+  passive: 'Pasif',
   lost_customer: 'Kaybedilen Müşteri',
   lost_quote: 'Kaybedilen Teklif',
   rejected: 'Kaybedildi (Eski)',
