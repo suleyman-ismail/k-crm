@@ -2650,4 +2650,96 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
     expect(rowById.get('inb_dom')![mcIdx]).toBe(cReway);
     expect(rowById.get('inb_free')![stIdx]).toBe('pending');
   });
+
+  it('v1.3.31: rematchInboundEmails skips ambiguous duplicate emails and syncs for-kadnars supplier cue', () => {
+    const { ctx, sheets } = createGasHarness();
+    (ctx.setupKCRM as (...a: string[]) => unknown)(
+      'superboss',
+      'SuperPass#2026!',
+      'Super Boss',
+      'export@kadnargroup.com',
+    );
+    const adminToken = (
+      callDoPost(ctx, {
+        action: 'login',
+        payload: { username: 'superboss', password: 'SuperPass#2026!' },
+      }).data as { token: string }
+    ).token;
+
+    // Two distinct customer cards sharing the exact same email address
+    for (const name of ['Dup Card A', 'Dup Card B']) {
+      callDoPost(ctx, {
+        action: 'createCustomer',
+        token: adminToken,
+        payload: {
+          companyName: name,
+          contactName: 'Shared Person',
+          phone: '+491700000000',
+          email: 'shared@example-corp.de',
+          country: 'Almanya',
+          productGroup: 'prefab_materials',
+        },
+      });
+    }
+
+    const pushRowByCols = (sheetName: string, obj: Record<string, unknown>) => {
+      const sh = sheets.get(sheetName)!;
+      const headers = sh.rows[0] as string[];
+      sh.rows.push(headers.map((h) => (h in obj ? obj[h] : '')));
+    };
+
+    pushRowByCols('inbound_emails', {
+      id: 'inb_dup_email',
+      gmailMessageId: 'gm_dup_email',
+      threadId: 'th_dup_new',
+      fromName: 'Shared Person',
+      fromEmail: 'shared@example-corp.de',
+      toEmail: 'info@kadnargroup.com',
+      subject: 'Question',
+      snippet: 'Which project?',
+      attachmentsJson: '[]',
+      status: 'pending',
+      matchedCustomerId: '',
+      receivedAt: '2026-12-23T10:00:00.000Z',
+      processedAt: '2026-12-23T10:00:05.000Z',
+      isSpam: false,
+    });
+
+    const res = callDoPost(ctx, { action: 'rematchInboundEmails', token: adminToken });
+    expect(res.ok).toBe(true);
+    expect((res.data as { matchedCount: number }).matchedCount).toBe(0);
+
+    const inbRows = sheets.get('inbound_emails')!.rows;
+    const cols = inbRows[0];
+    const idIdx = cols.indexOf('id');
+    const stIdx = cols.indexOf('status');
+    const mcIdx = cols.indexOf('matchedCustomerId');
+    const dupRow = inbRows.slice(1).find((r: unknown[]) => String(r[idIdx]) === 'inb_dup_email')!;
+    expect(dupRow[stIdx]).toBe('pending');
+    expect(dupRow[mcIdx]).toBe('');
+
+    // Verify secondary "for kadnar's" supplier pitch cue parity in GAS
+    const isSupplierFn = ctx.isLikelySupplierInbound_ as (
+      fromName: string,
+      fromEmail: string,
+      subject: string,
+      snippet: string,
+    ) => boolean;
+    expect(
+      isSupplierFn(
+        'Alex',
+        'alex@alum.cn',
+        "Profiles for Kadnar's modular systems",
+        'Please find our work samples attached.',
+      ),
+    ).toBe(true);
+    expect(
+      isSupplierFn(
+        'Buyer',
+        'buyer@build.de',
+        "Request for quote for Kadnar's container house",
+        'We need 4 units.',
+      ),
+    ).toBe(false);
+  });
 });

@@ -399,6 +399,9 @@ describe('InboundEmailInboxModal', () => {
 
     render(<InboundEmailInboxModal />);
     expect(screen.getByRole('heading', { name: 'Genel Mailler' })).toBeInTheDocument();
+    const pendingTab = screen.getByRole('tab', { name: /Onay Bekleyenler/i });
+    expect(pendingTab).toHaveAttribute('aria-controls', 'inbound-panel');
+    expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', pendingTab.id);
     expect(screen.getByText(/aynı şirket alan adı/i)).toBeInTheDocument();
 
     fireEvent.click(

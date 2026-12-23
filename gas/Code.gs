@@ -3070,12 +3070,23 @@ function isLikelySupplierInbound_(fromName, fromEmail, subject, snippet) {
   for (let ci = 0; ci < customerRes.length; ci++) {
     if (uMatch(customerRes[ci])) customerScore += 2;
   }
+  const subj = String(subject || '');
+  if (subj && customerScore === 0) {
+    try {
+      if (new RegExp("(?<![\\p{L}\\p{N}])for kadnar['’]?s?(?![\\p{L}\\p{N}])", 'iu').test(subj)) {
+        supplierScore += 1;
+      }
+    } catch (eRe2) {
+      if (/for kadnar['’]?s?/i.test(subj)) supplierScore += 1;
+    }
+  }
   return supplierScore >= 2 && supplierScore > customerScore;
 }
 
 function buildCustomerMailIndexes_(customers, existingInbound, existingCustomerEmails, ownEmailSet) {
   const customerById = {};
   const customerByEmail = {};
+  const emailOwnerMap = {};
   const domainOwnerMap = {};
   const threadOwnerMap = {};
   const recentCustomerEmails = [];
@@ -3083,6 +3094,17 @@ function buildCustomerMailIndexes_(customers, existingInbound, existingCustomerE
   const sortedCustomers = customers.slice().sort(function (a, b) {
     return String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || ''));
   });
+
+  const addEmailOwner = function (emailAddr, custId) {
+    if (!emailAddr || !custId) return;
+    if (!emailOwnerMap[emailAddr]) {
+      emailOwnerMap[emailAddr] = {};
+      if (recentCustomerEmails.length < 36) {
+        recentCustomerEmails.push(emailAddr);
+      }
+    }
+    emailOwnerMap[emailAddr][custId] = true;
+  };
 
   const addDomainOwner = function (emailAddr, custId) {
     const dom = extractEmailDomain_(emailAddr);
@@ -3100,12 +3122,7 @@ function buildCustomerMailIndexes_(customers, existingInbound, existingCustomerE
       /^[^\s@<>()"']+@[a-z0-9.-]+\.[a-z]{2,}$/.test(ce) &&
       !isAutomatedOrInternalSender_(ce, ownEmailSet)
     ) {
-      if (!customerByEmail[ce]) {
-        customerByEmail[ce] = cust;
-        if (recentCustomerEmails.length < 36) {
-          recentCustomerEmails.push(ce);
-        }
-      }
+      addEmailOwner(ce, cust.id);
       addDomainOwner(ce, cust.id);
     }
   }
@@ -3125,12 +3142,7 @@ function buildCustomerMailIndexes_(customers, existingInbound, existingCustomerE
         /^[^\s@<>()"']+@[a-z0-9.-]+\.[a-z]{2,}$/.test(linkedEmail) &&
         !isAutomatedOrInternalSender_(linkedEmail, ownEmailSet)
       ) {
-        if (!customerByEmail[linkedEmail]) {
-          customerByEmail[linkedEmail] = customerById[linkedCid];
-          if (recentCustomerEmails.length < 36) {
-            recentCustomerEmails.push(linkedEmail);
-          }
-        }
+        addEmailOwner(linkedEmail, linkedCid);
         addDomainOwner(linkedEmail, linkedCid);
       }
       const inbTid = String(inbRow.threadId || '').trim();
@@ -3151,9 +3163,20 @@ function buildCustomerMailIndexes_(customers, existingInbound, existingCustomerE
     }
   }
 
+  // Only populate unambiguous single-owner emails to match frontend collision safety
+  const emailKeys = Object.keys(emailOwnerMap);
+  for (let ek = 0; ek < emailKeys.length; ek++) {
+    const addr = emailKeys[ek];
+    const owners = Object.keys(emailOwnerMap[addr]);
+    if (owners.length === 1 && customerById[owners[0]]) {
+      customerByEmail[addr] = customerById[owners[0]];
+    }
+  }
+
   return {
     customerById: customerById,
     customerByEmail: customerByEmail,
+    emailOwnerMap: emailOwnerMap,
     domainOwnerMap: domainOwnerMap,
     threadOwnerMap: threadOwnerMap,
     recentCustomerEmails: recentCustomerEmails,
@@ -3162,7 +3185,12 @@ function buildCustomerMailIndexes_(customers, existingInbound, existingCustomerE
 
 function matchCustomerForInbound_(senderEmail, threadId, indexes) {
   const email = String(senderEmail || '').trim().toLowerCase();
-  if (email && indexes.customerByEmail[email]) {
+  if (email && indexes.emailOwnerMap && indexes.emailOwnerMap[email]) {
+    const eIds = Object.keys(indexes.emailOwnerMap[email]);
+    if (eIds.length === 1 && indexes.customerById[eIds[0]]) {
+      return { customer: indexes.customerById[eIds[0]], reason: 'email' };
+    }
+  } else if (email && indexes.customerByEmail[email]) {
     return { customer: indexes.customerByEmail[email], reason: 'email' };
   }
   const tid = String(threadId || '').trim();

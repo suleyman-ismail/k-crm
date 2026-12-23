@@ -2052,26 +2052,35 @@ export const crmApi = {
       if (item.status !== 'pending') continue;
       const match = findSuggestedCustomerForInbound(item, db.customers, emails);
       if (!match) continue;
-      const rec: CustomerEmailRecord = {
-        id: secureUid('eml'),
-        customerId: match.customer.id,
-        gmailMessageId: item.gmailMessageId,
-        threadId: item.threadId,
-        direction: 'inbound',
-        source: 'gmail_sync',
-        fromName: item.fromName,
-        fromEmail: item.fromEmail,
-        toEmail: item.toEmail,
-        ccEmail: '',
-        subject: item.subject,
-        bodyText: item.snippet,
-        attachments: [],
-        sentByUserId: '',
-        occurredAt: item.receivedAt || nowIso,
-        createdAt: nowIso,
-        isSpam: Boolean(item.isSpam),
-      };
-      emails.push(rec);
+      const rowGid = (item.gmailMessageId || '').trim();
+      const alreadyExists =
+        Boolean(rowGid) &&
+        emails.some(
+          (er) =>
+            er.customerId === match.customer.id && (er.gmailMessageId || '').trim() === rowGid,
+        );
+      if (!alreadyExists) {
+        const rec: CustomerEmailRecord = {
+          id: secureUid('eml'),
+          customerId: match.customer.id,
+          gmailMessageId: item.gmailMessageId,
+          threadId: item.threadId,
+          direction: 'inbound',
+          source: 'gmail_sync',
+          fromName: item.fromName,
+          fromEmail: item.fromEmail,
+          toEmail: item.toEmail,
+          ccEmail: '',
+          subject: item.subject,
+          bodyText: item.snippet,
+          attachments: [],
+          sentByUserId: '',
+          occurredAt: item.receivedAt || nowIso,
+          createdAt: nowIso,
+          isSpam: Boolean(item.isSpam),
+        };
+        emails.push(rec);
+      }
       inbound[i] = {
         ...item,
         status: 'matched',

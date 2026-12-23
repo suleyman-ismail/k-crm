@@ -353,8 +353,10 @@ export function InboundEmailInboxModal() {
           <div role="tablist" aria-label="Genel mailler sekmeleri" className="flex flex-wrap items-center gap-1">
             <button
               type="button"
+              id="inbound-tab-pending"
               role="tab"
               aria-selected={section === 'pending'}
+              aria-controls="inbound-panel"
               onClick={() => setSection('pending')}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
                 section === 'pending'
@@ -371,8 +373,10 @@ export function InboundEmailInboxModal() {
 
             <button
               type="button"
+              id="inbound-tab-supplier"
               role="tab"
               aria-selected={section === 'supplier'}
+              aria-controls="inbound-panel"
               onClick={() => setSection('supplier')}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
                 section === 'supplier'
@@ -391,8 +395,10 @@ export function InboundEmailInboxModal() {
 
             <button
               type="button"
+              id="inbound-tab-spam"
               role="tab"
               aria-selected={section === 'spam'}
+              aria-controls="inbound-panel"
               onClick={() => setSection('spam')}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
                 section === 'spam'
@@ -411,8 +417,10 @@ export function InboundEmailInboxModal() {
 
             <button
               type="button"
+              id="inbound-tab-history"
               role="tab"
               aria-selected={section === 'history'}
+              aria-controls="inbound-panel"
               onClick={() => setSection('history')}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
                 section === 'history'
@@ -456,7 +464,12 @@ export function InboundEmailInboxModal() {
 
         {/* Pending, Supplier & Spam Candidates Section */}
         {(section === 'pending' || section === 'supplier' || section === 'spam') && (
-          <div className="space-y-3">
+          <div
+            id="inbound-panel"
+            role="tabpanel"
+            aria-labelledby={`inbound-tab-${section}`}
+            className="space-y-3"
+          >
             {(section === 'spam'
               ? spamItems
               : section === 'supplier'
@@ -911,7 +924,12 @@ export function InboundEmailInboxModal() {
 
         {/* Matched & Archived History Section */}
         {section === 'history' && (
-          <div className="space-y-2.5">
+          <div
+            id="inbound-panel"
+            role="tabpanel"
+            aria-labelledby="inbound-tab-history"
+            className="space-y-2.5"
+          >
             {historyItems.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-zinc-300 bg-zinc-50/70 p-6 text-center text-xs text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900/50 dark:text-zinc-400">
                 Henüz otomatik eşleşen veya arşivlenen e-posta kaydı yok.
