@@ -325,7 +325,7 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
           Drive
         </a>
       )}
-      {!isModal && writable && (
+      {!isModal && writable && !archived && !deleted && (
         <button
           type="button"
           aria-pressed={Boolean(customer.pinned)}
@@ -450,7 +450,7 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
                 pinned={Boolean(customer.pinned)}
                 onChangeTags={(next) => void updateCustomerTags(customer.id, next)}
                 onChangeCardColor={(color) => void updateCustomerCardColor(customer.id, color)}
-                onTogglePin={() => void toggleCustomerPin(customer.id)}
+                onTogglePin={!archived && !deleted ? () => void toggleCustomerPin(customer.id) : undefined}
                 onCreateTag={createCustomerTag}
                 onDeleteTag={deleteCustomerTag}
               />

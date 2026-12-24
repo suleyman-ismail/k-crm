@@ -356,7 +356,7 @@ export function App() {
   }
 
   const activeCustomer = selectedCustomerId
-    ? customers.find((c) => c.id === selectedCustomerId) ?? null
+    ? customers.find((c) => c.id === selectedCustomerId && !c.deletedAt) ?? null
     : null;
 
   return (

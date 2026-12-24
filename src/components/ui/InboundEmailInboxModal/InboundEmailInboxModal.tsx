@@ -31,6 +31,7 @@ import {
   guessCountryFromEmail,
 } from '@/domain/inboundEmail';
 import { canWrite } from '@/domain/permissions';
+import { isDeletedCustomer } from '@/domain/stages';
 import { formatFileSize } from '@/domain/pricing';
 import {
   approveInboundEmailInputSchema,
@@ -64,7 +65,11 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
   const setOpen = useCrmStore((s) => s.setInboundInboxOpen);
   const user = useCrmStore((s) => s.user);
   const users = useCrmStore((s) => s.users);
-  const customers = useCrmStore((s) => s.customers);
+  const allCustomers = useCrmStore((s) => s.customers);
+  const customers = useMemo(
+    () => allCustomers.filter((c) => !isDeletedCustomer(c)),
+    [allCustomers],
+  );
   const customerEmails = useCrmStore((s) => s.customerEmails);
   const inboundEmails = useCrmStore((s) => s.inboundEmails);
   const inboundSyncing = useCrmStore((s) => s.inboundSyncing);

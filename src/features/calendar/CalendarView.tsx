@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { CALENDAR_TYPE_META } from '@/domain/constants';
 import { canWrite } from '@/domain/permissions';
+import { isDeletedCustomer } from '@/domain/stages';
 import { Modal } from '@/components/ui/Modal/Modal';
 import { TasksView } from '@/features/tasks/TasksView';
 import { useCrmStore } from '@/store/useCrmStore';
@@ -471,7 +472,7 @@ export function CalendarView({ initialSection = 'calendar' }: CalendarViewProps)
               className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
             >
               <option value="">Genel Ekip Etkinliği</option>
-              {customers.map((c) => (
+              {customers.filter((c) => !isDeletedCustomer(c)).map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.companyName} ({c.country})
                 </option>

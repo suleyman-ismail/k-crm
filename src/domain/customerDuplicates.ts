@@ -1,3 +1,4 @@
+import { isDeletedCustomer } from '@/domain/stages';
 import type { Customer } from '@/types/crm';
 
 export interface DuplicateCustomerMatch {
@@ -32,6 +33,7 @@ export function findDuplicateCustomers(
 
   const matches: DuplicateCustomerMatch[] = [];
   for (const c of customers) {
+    if (isDeletedCustomer(c)) continue;
     if (input.excludeId && c.id === input.excludeId) continue;
     const phoneHit = targetPhone ? phonesMatch(targetPhone, c.phone) : false;
     const emailHit =

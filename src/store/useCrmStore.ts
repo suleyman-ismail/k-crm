@@ -53,7 +53,7 @@ import {
 } from '@/domain/customerEmails';
 import { triggerHaptic } from '@/domain/haptics';
 import { canWrite } from '@/domain/permissions';
-import { buildFollowUpDueDate } from '@/domain/stages';
+import { buildFollowUpDueDate, isDeletedCustomer } from '@/domain/stages';
 import {
   clearCachedSnapshot,
   clearMutationQueue,
@@ -138,6 +138,8 @@ export interface StageUpdateOptions {
   skipUndo?: boolean;
   suggestFollowUpToast?: boolean;
   restoreIncludesInstallation?: boolean;
+  restoreArchivedReason?: CustomerArchiveReason | '';
+  restoreArchivedAt?: string;
 }
 
 interface CrmStoreState {
@@ -1290,7 +1292,9 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
         if (data.partial) {
           set((s) => {
             const nextCustomers = data.customers ?? s.customers;
-            const validCustomerIds = new Set(nextCustomers.map((c) => c.id));
+            const validCustomerIds = new Set(
+              nextCustomers.filter((c) => !isDeletedCustomer(c)).map((c) => c.id),
+            );
             const pruned = data.customers
               ? pruneMissingCustomerTabs(s.workspaceTabs, s.activeWorkspaceTabId, validCustomerIds)
               : null;
@@ -1376,7 +1380,9 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
         } else {
           const prevState = get();
           const nextCustomers = data.customers ?? [];
-          const validCustomerIds = new Set(nextCustomers.map((c) => c.id));
+          const validCustomerIds = new Set(
+            nextCustomers.filter((c) => !isDeletedCustomer(c)).map((c) => c.id),
+          );
           const userChanged = prevState.user?.id !== data.user?.id;
           const nextWorkspace = userChanged
             ? loadPersistedWorkspaceState(data.user?.id, validCustomerIds)
@@ -1671,10 +1677,15 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
       const prevCustomer = get().customers.find((c) => c.id === id);
       const prevStage = prevCustomer?.stage;
       const prevReason = prevCustomer?.rejectionReason ?? '';
+      const prevArchivedReason = prevCustomer?.archivedReason ?? '';
+      const prevArchivedAt = prevCustomer?.archivedAt ?? '';
       const prevIncludesInstallation = prevCustomer?.includesInstallation ?? false;
       const companyName = prevCustomer?.companyName ?? 'Müşteri';
       const now = new Date().toISOString();
       const stageLabel = getStageDef(stage).label;
+      const restoringArchive = typeof opts?.restoreArchivedReason === 'string';
+      const nextArchivedReason = restoringArchive ? opts.restoreArchivedReason ?? '' : '';
+      const nextArchivedAt = restoringArchive ? opts.restoreArchivedAt ?? '' : '';
       const autoEnabledInstallation =
         typeof opts?.restoreIncludesInstallation !== 'boolean' &&
         stage === 'in_installation' &&
@@ -1696,6 +1707,8 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
                 ...c,
                 stage,
                 rejectionReason,
+                archivedReason: nextArchivedReason,
+                archivedAt: nextArchivedAt,
                 includesInstallation:
                   typeof opts?.restoreIncludesInstallation === 'boolean'
                     ? opts.restoreIncludesInstallation
@@ -1717,6 +1730,12 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
               skipUndo: true,
               ...(autoEnabledInstallation
                 ? { restoreIncludesInstallation: prevIncludesInstallation }
+                : {}),
+              ...(prevArchivedReason || prevArchivedAt
+                ? {
+                    restoreArchivedReason: prevArchivedReason,
+                    restoreArchivedAt: prevArchivedAt,
+                  }
                 : {}),
             });
           },
@@ -1752,6 +1771,13 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
 
       if (getConfiguredApiUrl()) {
         enqueueRemoteMutation('updateCustomerStage', { id, stage, rejectionReason });
+        if (restoringArchive && nextArchivedReason) {
+          enqueueRemoteMutation('archiveCustomer', {
+            id,
+            reason: nextArchivedReason,
+            note: rejectionReason,
+          });
+        }
         if (shouldSyncInstallation && prevCustomer) {
           enqueueRemoteMutation('updateCustomer', {
             id,
@@ -1772,6 +1798,9 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
           await crmApi.updateCustomer(id, { includesInstallation: nextIncludesInstallation });
         }
         await crmApi.updateCustomerStage(id, stage, rejectionReason);
+        if (restoringArchive && nextArchivedReason) {
+          await crmApi.archiveCustomer(id, nextArchivedReason, rejectionReason);
+        }
         await get().hydrate(true);
       }
     },

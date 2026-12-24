@@ -29,6 +29,7 @@ import { GENERAL_CHAT_ID } from '@/domain/constants';
 import { countTotalUnreadCustomerEmails } from '@/domain/customerEmails';
 import { countUnreadPendingInboundEmails } from '@/domain/inboundEmail';
 import { canWrite, getUnreadCustomerChatCount } from '@/domain/permissions';
+import { isDeletedCustomer } from '@/domain/stages';
 import { useMobileKeyboardOpen } from '@/hooks/useMobileKeyboardOpen';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { useCrmStore, type ActiveTab } from '@/store/useCrmStore';
@@ -80,7 +81,7 @@ export function AppShell({ children }: AppShellProps) {
   const unreadInboxCount = countUnreadPendingInboundEmails(inboundEmails, inboundReadIds);
   const hasMoreUnread = unreadGeneralChat > 0 || unreadInboxCount > 0;
   const unreadCustomerEmailsCount = countTotalUnreadCustomerEmails(
-    customers,
+    customers.filter((c) => !isDeletedCustomer(c)),
     customerEmails,
     emailReadAtByCustomer,
     emailReadIds,

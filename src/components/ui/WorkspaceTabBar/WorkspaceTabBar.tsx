@@ -20,6 +20,7 @@ import {
   getUnreadInboundEmailSummary,
 } from '@/domain/customerEmails';
 import { countUnreadPendingInboundEmails } from '@/domain/inboundEmail';
+import { isDeletedCustomer } from '@/domain/stages';
 import type { WorkspaceSectionId } from '@/domain/workspaceTabs';
 import { useCrmStore } from '@/store/useCrmStore';
 
@@ -63,7 +64,7 @@ export function WorkspaceTabBar() {
 
   const unreadInboxCount = countUnreadPendingInboundEmails(inboundEmails, inboundReadIds);
   const unreadCustomerEmailsCount = countTotalUnreadCustomerEmails(
-    customers,
+    customers.filter((c) => !isDeletedCustomer(c)),
     customerEmails,
     emailReadAtByCustomer,
     emailReadIds,

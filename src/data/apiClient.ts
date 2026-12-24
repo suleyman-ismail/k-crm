@@ -749,7 +749,14 @@ export const crmApi = {
     const now = new Date().toISOString();
     const stageLabel = getStageDef(stage).label;
     const cleanReason = rejectionReason.trim().slice(0, 300);
-    db.customers[idx] = { ...db.customers[idx], stage, rejectionReason: cleanReason, updatedAt: now };
+    db.customers[idx] = {
+      ...db.customers[idx],
+      stage,
+      rejectionReason: cleanReason,
+      archivedReason: '',
+      archivedAt: '',
+      updatedAt: now,
+    };
     const detailText = cleanReason
       ? `${actor.fullName} aşamayı güncelledi: ${stageLabel} (${cleanReason})`
       : `${actor.fullName} aşamayı güncelledi: ${stageLabel}`;

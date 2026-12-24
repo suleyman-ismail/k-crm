@@ -34,6 +34,7 @@ import {
 import {
   computeLossAnalytics,
   getActivePipelineStages,
+  isActiveListCustomer,
   isActivePipelineStage,
   isDeletedCustomer,
   isLostStage,
@@ -55,6 +56,10 @@ export function DashboardView() {
   const users = useCrmStore((s) => s.users);
   const allCustomers = useCrmStore((s) => s.customers);
   const customers = allCustomers.filter((c) => !isDeletedCustomer(c));
+  const activeListCustomers = useMemo(
+    () => customers.filter((c) => isActiveListCustomer(c)),
+    [customers],
+  );
   const customerTags = useCrmStore((s) => s.customerTags);
   const workspaceItems = useCrmStore((s) => s.workspaceItems);
   const customerMessages = useCrmStore((s) => s.customerMessages);
@@ -161,13 +166,13 @@ export function DashboardView() {
 
   const pinnedCustomers = useMemo(
     () =>
-      [...customers.filter((c) => c.pinned)].sort((a, b) =>
+      [...activeListCustomers.filter((c) => c.pinned)].sort((a, b) =>
         (b.pinnedAt || b.updatedAt).localeCompare(a.pinnedAt || a.updatedAt),
       ),
-    [customers],
+    [activeListCustomers],
   );
 
-  const activeDeals = customers.filter((c) => isActivePipelineStage(c.stage));
+  const activeDeals = activeListCustomers.filter((c) => isActivePipelineStage(c.stage));
   const passiveCount = customers.filter((c) => isPassiveStage(c.stage)).length;
   const wonCustomerIds = new Set(
     customers.filter((c) => isWonStage(c.stage)).map((c) => c.id),
@@ -186,7 +191,7 @@ export function DashboardView() {
 
   const stageCounts = getActivePipelineStages(true).map((st) => ({
     ...st,
-    count: customers.filter((c) => c.stage === st.id).length,
+    count: activeListCustomers.filter((c) => c.stage === st.id).length,
   }));
   const maxStageCount = Math.max(1, ...stageCounts.map((s) => s.count));
 

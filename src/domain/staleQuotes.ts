@@ -1,3 +1,4 @@
+import { isActiveListCustomer } from '@/domain/stages';
 import type { ActivityLog, Customer, CustomerMessage, WorkspaceItem } from '@/types/crm';
 
 export const STALE_QUOTE_DAYS = 3;
@@ -33,7 +34,9 @@ export function findStaleQuoteCustomers(params: {
   } = params;
 
   const nowMs = now.getTime();
-  const quoteSentCustomers = customers.filter((c) => c.stage === 'quote_sent');
+  const quoteSentCustomers = customers.filter(
+    (c) => isActiveListCustomer(c) && c.stage === 'quote_sent',
+  );
   if (quoteSentCustomers.length === 0) return [];
 
   const latestByCustomer = new Map<string, number>();

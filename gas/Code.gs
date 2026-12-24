@@ -1803,6 +1803,8 @@ function handleUpdateCustomerStage_(ss, actor, payload) {
   updateRowById_(ss, 'customers', id, {
     stage: stage,
     rejectionReason: reason,
+    archivedReason: '',
+    archivedAt: '',
     updatedAt: now,
   });
   const customer = readTable_(ss, 'customers').find(function (c) { return c.id === id; });
@@ -1819,7 +1821,14 @@ function handleUpdateCustomerStage_(ss, actor, payload) {
       linkPath: '/customer/' + id,
     });
   }
-  return { id: id, stage: stage, rejectionReason: reason, updatedAt: now };
+  return {
+    id: id,
+    stage: stage,
+    rejectionReason: reason,
+    archivedReason: '',
+    archivedAt: '',
+    updatedAt: now,
+  };
 }
 
 function handleArchiveCustomer_(ss, actor, payload) {
@@ -3446,7 +3455,9 @@ function syncInboundEmailsInternal_(ss, opts) {
     }
   }
 
-  const customers = readTable_(ss, 'customers');
+  const customers = readTable_(ss, 'customers').filter(function (c) {
+    return !String(c.deletedAt || '').trim();
+  });
   const existingInbound = readTable_(ss, 'inbound_emails');
   const existingCustomerEmails = readTable_(ss, 'customer_emails');
   const mailIndexes = buildCustomerMailIndexes_(
@@ -4010,7 +4021,9 @@ function handleRematchInboundEmails_(ss, actor) {
     if (ue) ownEmailSet[ue] = true;
   }
 
-  const customers = readTable_(ss, 'customers');
+  const customers = readTable_(ss, 'customers').filter(function (c) {
+    return !String(c.deletedAt || '').trim();
+  });
   const existingInbound = readTable_(ss, 'inbound_emails');
   const existingCustomerEmails = readTable_(ss, 'customer_emails');
   const mailIndexes = buildCustomerMailIndexes_(
@@ -4084,7 +4097,10 @@ function handleApproveInboundEmail_(ss, actor, payload) {
   const cleanEmail = String(row.fromEmail || '').trim().toLowerCase();
   let customer = cleanEmail
     ? readTable_(ss, 'customers').find(function (c) {
-        return String(c.email || '').trim().toLowerCase() === cleanEmail;
+        return (
+          !String(c.deletedAt || '').trim() &&
+          String(c.email || '').trim().toLowerCase() === cleanEmail
+        );
       })
     : null;
 
@@ -4210,6 +4226,10 @@ function handleApproveInboundEmail_(ss, actor, payload) {
       productGroup: customer.productGroup || 'prefab_materials',
       stage: customer.stage || 'new_lead',
       rejectionReason: customer.rejectionReason || '',
+      archivedReason: String(customer.archivedReason || ''),
+      archivedAt: String(customer.archivedAt || ''),
+      deletedAt: String(customer.deletedAt || ''),
+      deletedBy: String(customer.deletedBy || ''),
       includesInstallation: toBool_(customer.includesInstallation),
       tags: parseJson_(customer.tagsJson, []),
       cardColor: sanitizeCustomerCardColor_(customer.cardColor),
@@ -4242,7 +4262,9 @@ function handleLinkInboundEmail_(ss, actor, payload) {
     throw new Error('Bu aday e-posta zaten işlenmiş.');
   }
 
-  const customer = readTable_(ss, 'customers').find(function (c) { return c.id === customerId; });
+  const customer = readTable_(ss, 'customers').find(function (c) {
+    return c.id === customerId && !String(c.deletedAt || '').trim();
+  });
   if (!customer) throw new Error('Seçilen müşteri bulunamadı.');
 
   const nowIso = new Date().toISOString();
@@ -5030,7 +5052,9 @@ function handleMarkNotificationsRead_(ss, actor, payload) {
 function handleImportCustomersBatch_(ss, actor, payload) {
   requireWrite_(actor);
   const incoming = Array.isArray(payload.customers) ? payload.customers : [];
-  const existing = readTable_(ss, 'customers');
+  const existing = readTable_(ss, 'customers').filter(function (c) {
+    return !String(c.deletedAt || '').trim();
+  });
   const existingPhones = {};
   const existingEmails = {};
   existing.forEach(function (c) {
@@ -5302,7 +5326,12 @@ function runReminderDispatcher(nowOverride) {
 
     // Stale quote reminders: customers in 'quote_sent' with no activity for 3+ days
     const quoteSentCustomers = readTable_(ss, 'customers').filter(function (c) {
-      return String(c.stage || '') === 'quote_sent';
+      return (
+        String(c.stage || '') === 'quote_sent' &&
+        !String(c.deletedAt || '').trim() &&
+        !String(c.archivedReason || '').trim() &&
+        !String(c.archivedAt || '').trim()
+      );
     });
     const metaRowsForStale = readTable_(ss, 'app_meta');
     const notifiedRow = metaRowsForStale.find(function (r) { return r.key === 'staleQuoteNotifiedJson'; });

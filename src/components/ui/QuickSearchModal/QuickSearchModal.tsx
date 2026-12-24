@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { lockBodyScroll } from '@/domain/bodyScrollLock';
 import { getStageDef } from '@/domain/constants';
+import { isDeletedCustomer } from '@/domain/stages';
 import { useCrmStore } from '@/store/useCrmStore';
 
 interface SearchResultItem {
@@ -26,7 +27,11 @@ function normTr(s: string): string {
 export function QuickSearchModal() {
   const open = useCrmStore((s) => s.quickSearchOpen);
   const setOpen = useCrmStore((s) => s.setQuickSearchOpen);
-  const customers = useCrmStore((s) => s.customers);
+  const allCustomers = useCrmStore((s) => s.customers);
+  const customers = useMemo(
+    () => allCustomers.filter((c) => !isDeletedCustomer(c)),
+    [allCustomers],
+  );
   const tasks = useCrmStore((s) => s.tasks);
   const workspaceItems = useCrmStore((s) => s.workspaceItems);
   const managementJournal = useCrmStore((s) => s.managementJournal);

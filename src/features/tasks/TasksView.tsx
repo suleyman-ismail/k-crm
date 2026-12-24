@@ -11,6 +11,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { canWrite } from '@/domain/permissions';
+import { isDeletedCustomer } from '@/domain/stages';
 import { useCrmStore } from '@/store/useCrmStore';
 
 type TaskFilter = 'assigned_to_me' | 'assigned_by_me' | 'all';
@@ -199,7 +200,7 @@ export function TasksView({ embedded = false }: TasksViewProps) {
                 className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs dark:border-zinc-700 dark:bg-zinc-950"
               >
                 <option value="">Genel Ekip Görevi</option>
-                {customers.map((c) => (
+                {customers.filter((c) => !isDeletedCustomer(c)).map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.companyName} ({c.country})
                   </option>
