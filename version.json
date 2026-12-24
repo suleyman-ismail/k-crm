@@ -1,10 +1,10 @@
 {
-  "version": "1.4.8",
+  "version": "1.5.0",
   "releasedAt": "2026-12-24",
-  "title": "K CRM v1.4.8 — E-posta Zinciri, Cihaz Eşitliği ve Cmd+F Hızlı Arama",
+  "title": "K CRM v1.5.0 — Tek Çatı Arşiv ve Silinenler (Çöp Kutusu)",
   "highlights": [
-    "Müşteri e-postalarında \"Yanıtla\" dendiğinde gönderilen yanıt artık Gmail'de aynı yazışma zincirinde kalır",
-    "Okundu ve okunmadı durumu Google Sheets üzerinden senkronlanır; telefon ve bilgisayarda birebir aynı görünür",
-    "Hızlı arama kısayolu Cmd+F / Ctrl+F olarak güncellendi"
+    "Sol menüye Yönetim Günlüğü altına Arşiv ve Silinenler bölümleri eklendi",
+    "Süresi dolan, üretim dışı, pasif ve kaybedilen tüm talepler neden rozetiyle tek çatı altında Arşiv'e toplandı",
+    "Silinen müşteriler artık önce Silinenler'e (Çöp Kutusu) düşer; tüm düzenleyebilen kullanıcılar tek tıkla geri yükleyebilir veya kalıcı silebilir"
   ]
 }
