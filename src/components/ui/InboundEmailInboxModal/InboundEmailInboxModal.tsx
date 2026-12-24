@@ -476,7 +476,10 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
   const inboxContent = (
     <div className="space-y-3">
         {/* Toolbar: Tabs + Mark All Read + Sync/Rematch */}
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-200 bg-zinc-50 p-2 dark:border-zinc-800 dark:bg-zinc-900">
+        <div
+          data-tour="inbox-toolbar"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-200 bg-zinc-50 p-2 dark:border-zinc-800 dark:bg-zinc-900"
+        >
           <div role="tablist" aria-label="Genel mailler sekmeleri" className="flex flex-wrap items-center gap-1">
             <button
               type="button"
@@ -641,6 +644,7 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
         {currentTabItems.length > 0 && (writable || section !== 'history') && (
           <div
             data-testid="inbound-bulk-bar"
+            data-tour="inbox-bulk-bar"
             className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs transition ${
               visibleSelectedIds.length > 0
                 ? 'border-[#F39211]/60 bg-amber-50/80 dark:border-[#F39211]/40 dark:bg-amber-950/25'

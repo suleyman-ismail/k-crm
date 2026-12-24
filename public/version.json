@@ -1,11 +1,10 @@
 {
-  "version": "1.4.6",
+  "version": "1.4.7",
   "releasedAt": "2026-12-24",
-  "title": "K CRM v1.4.6 — Çoklu E-posta Seçimi, Silme ve Belirgin Okundu Ayrımı",
+  "title": "K CRM v1.4.7 — Sürüme Özel Yenilik Tanıtım Turu",
   "highlights": [
-    "Genel Mailler ve Müşteri E-posta Kutusu'na Gmail tarzı onay kutuları ve \"Tümünü Seç\" çubuğu eklendi",
-    "Seçili e-postalar tek tıkla okundu/okunmadı işaretlenebilir veya onaylı toplu/tekil olarak kalıcı silinebilir",
-    "Silinen Gmail iletilerinin bir sonraki senkronizasyonda geri gelmesini önleyen arka uç kaydı eklendi",
-    "Okunmamış mailler parlak beyaz zemin ve kalın başlıkla, okunmuş mailler sönük gri zemin ve normal yazıyla net ayrıldı"
+    "Tanıtım turu artık her güncellemede aynı sabit adımları tekrarlamak yerine o sürümün yeni özelliklerini gösterir",
+    "Yeni sürümlerde özel vurgu adımı tanımlanmamışsa tur otomatik olarak o sürümün yenilik maddelerinden oluşturulur",
+    "Turu Başlat düğmesi açık olan sürümün kendi turunu açar ve görüldü kaydı sürüm bazlı tutulur"
   ]
 }

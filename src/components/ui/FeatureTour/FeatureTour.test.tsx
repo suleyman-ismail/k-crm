@@ -1,8 +1,13 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MotionConfig } from 'framer-motion';
 import { FeatureTour } from './FeatureTour';
-import type { FeatureTourStep } from '@/domain/featureTour';
+import {
+  getFeatureTourStepsForVersion,
+  hasSeenFeatureTour,
+  markFeatureTourSeen,
+  type FeatureTourStep,
+} from '@/domain/featureTour';
 
 const sampleSteps: FeatureTourStep[] = [
   { id: 's1', badge: 'Yeni', title: 'İlk Adım', description: 'Açıklama 1' },
@@ -10,6 +15,10 @@ const sampleSteps: FeatureTourStep[] = [
 ];
 
 describe('FeatureTour', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
   it('advances steps, goes back, and triggers onComplete on finish', () => {
     const onClose = vi.fn();
     const onComplete = vi.fn();
@@ -58,5 +67,29 @@ describe('FeatureTour', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Atla' }));
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('returns distinct steps per version and builds dynamic steps from changelog', () => {
+    const v147 = getFeatureTourStepsForVersion('1.4.7');
+    const v146 = getFeatureTourStepsForVersion('1.4.6');
+    const v145 = getFeatureTourStepsForVersion('1.4.5');
+    const v144 = getFeatureTourStepsForVersion('1.4.4');
+
+    expect(v147[0].title).not.toBe(v145[0].title);
+    expect(v146[0].title).not.toBe(v145[0].title);
+    expect(v147[0].badge).toBe('v1.4.7');
+    expect(v146[0].badge).toBe('v1.4.6');
+    expect(v144[0].badge).toBe('v1.4.4');
+    expect(v144.length).toBeGreaterThan(1);
+    expect(v144.some((s) => s.description.includes('aynı anda yalnızca bir e-posta'))).toBe(true);
+  });
+
+  it('tracks seen state per version independently', () => {
+    expect(hasSeenFeatureTour('1.4.7')).toBe(false);
+    markFeatureTourSeen('1.4.6');
+    expect(hasSeenFeatureTour('1.4.6')).toBe(true);
+    expect(hasSeenFeatureTour('1.4.7')).toBe(false);
+    markFeatureTourSeen('1.4.7');
+    expect(hasSeenFeatureTour('1.4.7')).toBe(true);
   });
 });

@@ -3,8 +3,9 @@ import { MotionConfig } from 'framer-motion';
 import { CustomerQuickModal } from '@/components/ui/CustomerQuickModal/CustomerQuickModal';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary/ErrorBoundary';
 import { FeatureTour } from '@/components/ui/FeatureTour/FeatureTour';
+import { APP_VERSION } from '@/domain/constants';
 import {
-  FEATURE_TOUR_STEPS,
+  getFeatureTourStepsForVersion,
   hasSeenFeatureTour,
   markFeatureTourSeen,
 } from '@/domain/featureTour';
@@ -61,20 +62,33 @@ export function App() {
 
   const [excelImportOpen, setExcelImportOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
+  const [tourVersion, setTourVersion] = useState<string>(APP_VERSION);
 
   const pwa = usePwaUpdates(vapidPublicKey, user?.id);
 
   useEffect(() => {
-    const handleStartTour = () => setTourOpen(true);
+    const handleStartTour = (event: Event) => {
+      const detail = (event as CustomEvent<{ version?: string }>).detail;
+      setTourVersion(detail?.version || APP_VERSION);
+      setTourOpen(true);
+    };
     window.addEventListener('kcrm:start-tour', handleStartTour);
     return () => window.removeEventListener('kcrm:start-tour', handleStartTour);
   }, []);
 
   useEffect(() => {
-    if (!user || pwa.whatsNewRelease || hasSeenFeatureTour()) return;
-    const timer = window.setTimeout(() => setTourOpen(true), 600);
+    if (!user || pwa.whatsNewRelease || hasSeenFeatureTour(APP_VERSION)) return;
+    const timer = window.setTimeout(() => {
+      setTourVersion(APP_VERSION);
+      setTourOpen(true);
+    }, 600);
     return () => window.clearTimeout(timer);
   }, [user, pwa.whatsNewRelease]);
+
+  const activeTourSteps = useMemo(
+    () => getFeatureTourStepsForVersion(tourVersion),
+    [tourVersion],
+  );
   const swDeliveredNotifIdsRef = useRef<Set<string>>(new Set());
   const seenNotifIdsRef = useRef<Set<string> | null>(null);
   const seenNotifUserRef = useRef<string | null>(null);
@@ -354,7 +368,10 @@ export function App() {
           onDismiss={pwa.dismissWhatsNew}
           onDismissBanner={pwa.dismissUpdateBanner}
           onApplyUpdate={() => void pwa.applyUpdateNow()}
-          onStartTour={() => setTourOpen(true)}
+          onStartTour={(version) => {
+            setTourVersion(version || pwa.whatsNewRelease?.version || APP_VERSION);
+            setTourOpen(true);
+          }}
         />
 
         <AppShell>
@@ -406,13 +423,13 @@ export function App() {
         <NotificationsDrawer />
         <FeatureTour
           open={tourOpen}
-          steps={FEATURE_TOUR_STEPS}
+          steps={activeTourSteps}
           onClose={() => {
-            markFeatureTourSeen();
+            markFeatureTourSeen(tourVersion);
             setTourOpen(false);
           }}
           onComplete={() => {
-            markFeatureTourSeen();
+            markFeatureTourSeen(tourVersion);
             setTourOpen(false);
           }}
           onNavigateTab={(tab) => setActiveTab(tab)}

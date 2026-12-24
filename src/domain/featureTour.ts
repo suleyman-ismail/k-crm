@@ -1,7 +1,16 @@
-export const FEATURE_TOUR_VERSION = '1.4.5-ui-tour';
+import { APP_VERSION, CHANGELOG_RELEASES } from '@/domain/constants';
+
+export const FEATURE_TOUR_VERSION = APP_VERSION;
 export const FEATURE_TOUR_STORAGE_KEY = 'kcrm_feature_tour_seen_version';
 
-export type TourTargetTab = 'dashboard' | 'customers' | 'settings';
+export type TourTargetTab =
+  | 'dashboard'
+  | 'customers'
+  | 'inbox'
+  | 'tasks'
+  | 'calendar'
+  | 'journal'
+  | 'settings';
 
 export interface FeatureTourStep {
   id: string;
@@ -12,45 +21,143 @@ export interface FeatureTourStep {
   navigateTab?: TourTargetTab;
 }
 
-export const FEATURE_TOUR_STEPS: FeatureTourStep[] = [
-  {
-    id: 'welcome',
-    badge: 'Yeni',
-    title: 'Yeni K CRM arayüzüne hoş geldiniz',
-    description:
-      'K CRM daha modern kartlar, yumuşak geçişler, canlı grafikler ve yeni Tablo görünümüyle güncellendi. Kısa turda yeniliklere birlikte göz atalım.',
-    navigateTab: 'dashboard',
-  },
-  {
-    id: 'chrome-tabs',
-    badge: 'Sekmeler',
-    title: 'Chrome tarzı çalışma sekmeleri',
-    description:
-      'Üst sekme şeridi artık gri; yalnızca açık olan sekme beyaz görünür. Birden fazla müşteriyi ve bölümü aynı anda açık tutup hızlıca geçiş yapabilirsiniz.',
-    targetSelector: '[data-tour="workspace-tabs"]',
-    navigateTab: 'dashboard',
-  },
-  {
-    id: 'dashboard-charts',
-    badge: 'Analiz',
-    title: 'Canlı satış hunisi ve ülke grafikleri',
-    description:
-      'Aşamalara göre müşteri sayısını ve en aktif ülkeleri anlık görebilirsiniz. Çubuklara tıklayarak doğrudan müşteri listesine geçebilirsiniz.',
-    targetSelector: '[data-tour="dashboard-charts"]',
-    navigateTab: 'dashboard',
-  },
-  {
-    id: 'customers-table',
-    badge: 'Tablo',
-    title: 'Yeni Tablo görünümü ve Pasif durumu',
-    description:
-      'Müşteriler ekranında artık Liste ve Pano yanında Excel gibi sıralanabilir Tablo görünümü var. Sütunları gizleyip gösterebilir, bekleyen müşterileri Pasif durumuna alabilirsiniz.',
-    targetSelector: '[data-tour="customers-view-modes"]',
-    navigateTab: 'customers',
-  },
-];
+const VERSION_TOUR_STEPS: Record<string, FeatureTourStep[]> = {
+  '1.4.7': [
+    {
+      id: 'v147-dynamic-tour',
+      badge: 'v1.4.7',
+      title: 'Artık her sürüm kendi yeniliklerini tanıtıyor',
+      description:
+        'Tanıtım turu artık her defasında aynı adımları tekrarlamaz. Bundan sonraki her güncellemede yalnızca o sürümde eklenen yeni özellikler otomatik olarak gösterilir.',
+    },
+    {
+      id: 'v147-inbox-multiselect',
+      badge: 'E-posta',
+      title: 'Çoklu seçim, onaylı silme ve net okundu ayrımı',
+      description:
+        'Genel Mailler ve Müşteri E-posta Kutusu\'nda onay kutuları ile birden fazla mail seçebilir, tek tıkla okundu/okunmadı işaretleyebilir veya onaylı olarak kalıcı silebilirsiniz.',
+      targetSelector: '[data-tour="inbox-toolbar"]',
+      navigateTab: 'inbox',
+    },
+    {
+      id: 'v147-customers-table',
+      badge: 'Tablo',
+      title: 'Yeni Tablo görünümü ve Pasif durumu',
+      description:
+        'Müşteriler ekranındaki Liste, Pano ve Tablo görünümlerinden bekleyen müşterileri Pasif durumuna alabilir, takip hatırlatması ekleyebilirsiniz.',
+      targetSelector: '[data-tour="customers-view-modes"]',
+      navigateTab: 'customers',
+    },
+  ],
+  '1.4.6': [
+    {
+      id: 'v146-welcome',
+      badge: 'v1.4.6',
+      title: 'Çoklu e-posta seçimi ve silme',
+      description:
+        'Genel Mailler ve Müşteri E-posta Kutusu Gmail tarzı çoklu seçim, onaylı kalıcı silme ve belirgin okundu/okunmadı ayrımıyla güncellendi.',
+      navigateTab: 'inbox',
+    },
+    {
+      id: 'v146-inbox-toolbar',
+      badge: 'E-posta',
+      title: 'Sekmeler ve okunmamış sayaçları',
+      description:
+        'Onay Bekleyenler, Tedarikçi, Spam ve Arşiv sekmeleri arasında tek tıkla geçiş yapıp okunmamış mailleri hemen ayırt edebilirsiniz.',
+      targetSelector: '[data-tour="inbox-toolbar"]',
+      navigateTab: 'inbox',
+    },
+    {
+      id: 'v146-inbox-bulk',
+      badge: 'Toplu İşlem',
+      title: 'Tümünü Seç, Okundu / Okunmadı ve Sil',
+      description:
+        'Bu çubuktan sekmedeki tüm mailleri seçebilir, toplu okundu/okunmadı yapabilir veya silinen maillerin geri gelmeyeceği şekilde kalıcı silebilirsiniz.',
+      targetSelector: '[data-tour="inbox-bulk-bar"]',
+      navigateTab: 'inbox',
+    },
+  ],
+  '1.4.5': [
+    {
+      id: 'welcome',
+      badge: 'v1.4.5',
+      title: 'Yeni K CRM arayüzüne hoş geldiniz',
+      description:
+        'K CRM daha modern kartlar, yumuşak geçişler, canlı grafikler ve yeni Tablo görünümüyle güncellendi. Kısa turda yeniliklere birlikte göz atalım.',
+      navigateTab: 'dashboard',
+    },
+    {
+      id: 'chrome-tabs',
+      badge: 'Sekmeler',
+      title: 'Chrome tarzı çalışma sekmeleri',
+      description:
+        'Üst sekme şeridi artık gri; yalnızca açık olan sekme beyaz görünür. Birden fazla müşteriyi ve bölümü aynı anda açık tutup hızlıca geçiş yapabilirsiniz.',
+      targetSelector: '[data-tour="workspace-tabs"]',
+      navigateTab: 'dashboard',
+    },
+    {
+      id: 'dashboard-charts',
+      badge: 'Analiz',
+      title: 'Canlı satış hunisi ve ülke grafikleri',
+      description:
+        'Aşamalara göre müşteri sayısını ve en aktif ülkeleri anlık görebilirsiniz. Çubuklara tıklayarak doğrudan müşteri listesine geçebilirsiniz.',
+      targetSelector: '[data-tour="dashboard-charts"]',
+      navigateTab: 'dashboard',
+    },
+    {
+      id: 'customers-table',
+      badge: 'Tablo',
+      title: 'Yeni Tablo görünümü ve Pasif durumu',
+      description:
+        'Müşteriler ekranında artık Liste ve Pano yanında Excel gibi sıralanabilir Tablo görünümü var. Sütunları gizleyip gösterebilir, bekleyen müşterileri Pasif durumuna alabilirsiniz.',
+      targetSelector: '[data-tour="customers-view-modes"]',
+      navigateTab: 'customers',
+    },
+  ],
+};
 
-export function hasSeenFeatureTour(version: string = FEATURE_TOUR_VERSION): boolean {
+function buildStepsFromChangelog(version: string): FeatureTourStep[] {
+  const release =
+    CHANGELOG_RELEASES.find((item) => item.version === version) ??
+    CHANGELOG_RELEASES[0];
+
+  if (!release) {
+    return VERSION_TOUR_STEPS['1.4.7'];
+  }
+
+  const shortTitle = release.title.includes('—')
+    ? release.title.split('—').slice(1).join('—').trim()
+    : release.title;
+
+  return [
+    {
+      id: `v${release.version}-intro`,
+      badge: `v${release.version}`,
+      title: shortTitle || `K CRM v${release.version}`,
+      description:
+        'Bu güncellemede eklenen yeni özelliklere hızlıca göz atalım.',
+    },
+    ...release.highlights.map((highlight, idx) => ({
+      id: `v${release.version}-highlight-${idx + 1}`,
+      badge: `Yenilik ${idx + 1}`,
+      title: `v${release.version} yeniliği`,
+      description: highlight,
+    })),
+  ];
+}
+
+export function getFeatureTourStepsForVersion(
+  version: string = APP_VERSION,
+): FeatureTourStep[] {
+  return VERSION_TOUR_STEPS[version] ?? buildStepsFromChangelog(version);
+}
+
+export const FEATURE_TOUR_STEPS: FeatureTourStep[] =
+  getFeatureTourStepsForVersion(APP_VERSION);
+
+export function hasSeenFeatureTour(
+  version: string = APP_VERSION,
+): boolean {
   try {
     return localStorage.getItem(FEATURE_TOUR_STORAGE_KEY) === version;
   } catch {
@@ -58,7 +165,7 @@ export function hasSeenFeatureTour(version: string = FEATURE_TOUR_VERSION): bool
   }
 }
 
-export function markFeatureTourSeen(version: string = FEATURE_TOUR_VERSION): void {
+export function markFeatureTourSeen(version: string = APP_VERSION): void {
   try {
     localStorage.setItem(FEATURE_TOUR_STORAGE_KEY, version);
   } catch {

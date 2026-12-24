@@ -8,7 +8,7 @@ interface WhatsNewModalProps {
   onDismiss: () => void;
   onDismissBanner?: () => void;
   onApplyUpdate: () => void;
-  onStartTour?: () => void;
+  onStartTour?: (version?: string) => void;
 }
 
 export function WhatsNewModal({
@@ -95,7 +95,7 @@ export function WhatsNewModal({
                   type="button"
                   onClick={() => {
                     onDismiss();
-                    onStartTour();
+                    onStartTour(release.version);
                   }}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 px-4 py-2.5 text-sm font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-100 dark:hover:bg-zinc-800"
                 >

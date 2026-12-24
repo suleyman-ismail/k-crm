@@ -12,7 +12,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.4.6';
+export const APP_VERSION = '1.4.7';
 export const GENERAL_CHAT_ID = '__team_general__';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
@@ -276,6 +276,16 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.4.7',
+    releasedAt: '2026-12-24',
+    title: 'K CRM v1.4.7 — Sürüme Özel Yenilik Tanıtım Turu',
+    highlights: [
+      'Tanıtım turu artık her güncellemede aynı sabit adımları tekrarlamak yerine o sürümün yeni özelliklerini gösterir',
+      'Yeni sürümlerde özel vurgu adımı tanımlanmamışsa tur otomatik olarak o sürümün yenilik maddelerinden oluşturulur',
+      'Turu Başlat düğmesi açık olan sürümün kendi turunu açar ve görüldü kaydı sürüm bazlı tutulur',
+    ],
+  },
   {
     version: '1.4.6',
     releasedAt: '2026-12-24',
