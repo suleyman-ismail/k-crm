@@ -1,11 +1,10 @@
 {
-  "version": "1.4.6",
+  "version": "1.4.8",
   "releasedAt": "2026-12-24",
-  "title": "K CRM v1.4.6 — Çoklu E-posta Seçimi, Silme ve Belirgin Okundu Ayrımı",
+  "title": "K CRM v1.4.8 — E-posta Zinciri, Cihaz Eşitliği ve Cmd+F Hızlı Arama",
   "highlights": [
-    "Genel Mailler ve Müşteri E-posta Kutusu'na Gmail tarzı onay kutuları ve \"Tümünü Seç\" çubuğu eklendi",
-    "Seçili e-postalar tek tıkla okundu/okunmadı işaretlenebilir veya onaylı toplu/tekil olarak kalıcı silinebilir",
-    "Silinen Gmail iletilerinin bir sonraki senkronizasyonda geri gelmesini önleyen arka uç kaydı eklendi",
-    "Okunmamış mailler parlak beyaz zemin ve kalın başlıkla, okunmuş mailler sönük gri zemin ve normal yazıyla net ayrıldı"
+    "Müşteri e-postalarında \"Yanıtla\" dendiğinde gönderilen yanıt artık Gmail'de aynı yazışma zincirinde kalır",
+    "Okundu ve okunmadı durumu Google Sheets üzerinden senkronlanır; telefon ve bilgisayarda birebir aynı görünür",
+    "Hızlı arama kısayolu Cmd+F / Ctrl+F olarak güncellendi"
   ]
 }
