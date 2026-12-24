@@ -729,4 +729,62 @@ describe('InboundEmailInboxModal', () => {
       expect(deleteInboundEmails).toHaveBeenCalledWith(['inb_m1', 'inb_m2']);
     });
   });
+
+  it('keeps single-row delete confirmation isolated from bulk selection', async () => {
+    const deleteInboundEmails = vi.fn().mockResolvedValue(1);
+    useCrmStore.setState({
+      deleteInboundEmails,
+      inboundReadIds: [],
+      inboundEmails: [
+        {
+          id: 'inb_a',
+          gmailMessageId: 'gm_a',
+          threadId: 'th_a',
+          fromName: 'Lead A',
+          fromEmail: 'a@example.com',
+          toEmail: 'export@kadnargroup.com',
+          subject: 'Mail A Subject',
+          snippet: 'Mail A body.',
+          attachments: [],
+          status: 'pending',
+          matchedCustomerId: '',
+          receivedAt: '2026-12-23T12:00:00.000Z',
+          processedAt: '2026-12-23T12:00:05.000Z',
+        },
+        {
+          id: 'inb_b',
+          gmailMessageId: 'gm_b',
+          threadId: 'th_b',
+          fromName: 'Lead B',
+          fromEmail: 'b@example.com',
+          toEmail: 'export@kadnargroup.com',
+          subject: 'Mail B Subject',
+          snippet: 'Mail B body.',
+          attachments: [],
+          status: 'pending',
+          matchedCustomerId: '',
+          receivedAt: '2026-12-23T11:00:00.000Z',
+          processedAt: '2026-12-23T11:00:05.000Z',
+        },
+      ],
+    });
+
+    render(<InboundEmailInboxModal />);
+
+    fireEvent.click(screen.getByLabelText('Mail A Subject e-postasını seç'));
+    expect(screen.getByText('1 seçildi')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Mail B Subject/i }));
+    fireEvent.click(screen.getByLabelText('b@example.com e-postasını sil'));
+
+    // Top bulk bar must NOT show bulk confirmation for A
+    expect(screen.queryByText('1 e-posta silinsin mi?')).not.toBeInTheDocument();
+    expect(screen.getByText('Silinsin mi?')).toBeInTheDocument();
+
+    const confirmRowBtn = screen.getByText('Silinsin mi?').closest('div')!.querySelector('button')!;
+    fireEvent.click(confirmRowBtn);
+    await waitFor(() => {
+      expect(deleteInboundEmails).toHaveBeenCalledWith(['inb_b']);
+    });
+  });
 });

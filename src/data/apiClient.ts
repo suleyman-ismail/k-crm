@@ -2042,7 +2042,11 @@ export const crmApi = {
     const idSet = new Set(cleanIds);
     const prev = db.customerEmails ?? [];
     const deletedIds = prev.filter((em) => idSet.has(em.id)).map((em) => em.id);
-    db.customerEmails = prev.filter((em) => !idSet.has(em.id));
+    const deletedSet = new Set(deletedIds);
+    db.customerEmails = prev.filter((em) => !deletedSet.has(em.id));
+    if (deletedSet.size > 0 && Array.isArray(db.itemComments)) {
+      db.itemComments = db.itemComments.filter((c) => !deletedSet.has(c.itemId));
+    }
     writeLocalDb(db);
     return { deletedIds, deletedCount: deletedIds.length };
   },

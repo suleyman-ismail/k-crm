@@ -2766,6 +2766,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
         saveEmailUnreadIds(state.user?.id, nextUnread);
         set((s) => ({
           customerEmails: s.customerEmails.filter((em) => !deletedSet.has(em.id)),
+          itemComments: s.itemComments.filter((c) => !deletedSet.has(c.itemId)),
           emailReadIds: nextRead,
           emailUnreadIds: nextUnread,
         }));

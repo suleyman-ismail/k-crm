@@ -109,7 +109,9 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [formError, setFormError] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [confirmDeleteIds, setConfirmDeleteIds] = useState<string[] | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<
+    { mode: 'bulk' } | { mode: 'single'; id: string } | null
+  >(null);
   const [bulkDeleting, setBulkDeleting] = useState(false);
 
   const pendingItems = useMemo(
@@ -189,7 +191,7 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
     setActiveAction(null);
     setFormError('');
     setSelectedIds([]);
-    setConfirmDeleteIds(null);
+    setConfirmDelete(null);
   };
 
   const currentTabItems = section === 'history' ? historyItems : activeSectionItems;
@@ -207,14 +209,14 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
   const someCurrentSelected = visibleSelectedIds.length > 0 && !allCurrentSelected;
 
   const toggleSelectItem = (id: string) => {
-    setConfirmDeleteIds(null);
+    setConfirmDelete(null);
     setSelectedIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
     );
   };
 
   const toggleSelectAllCurrent = () => {
-    setConfirmDeleteIds(null);
+    setConfirmDelete(null);
     if (allCurrentSelected) {
       setSelectedIds([]);
     } else {
@@ -224,7 +226,7 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
 
   const clearSelection = () => {
     setSelectedIds([]);
-    setConfirmDeleteIds(null);
+    setConfirmDelete(null);
   };
 
   const handleConfirmDelete = async (idsToDelete: string[]) => {
@@ -236,7 +238,7 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
       setSelectedIds((prev) => prev.filter((id) => !deletedSet.has(id)));
       setExpandedItemId((prev) => (prev && deletedSet.has(prev) ? null : prev));
       setActiveAction((prev) => (prev && deletedSet.has(prev.id) ? null : prev));
-      setConfirmDeleteIds(null);
+      setConfirmDelete(null);
     } catch (err) {
       pushToast('error', err instanceof Error ? err.message : 'E-postalar silinemedi.');
     } finally {
@@ -300,7 +302,7 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
     setActiveAction(null);
     setFormError('');
     setSelectedIds([]);
-    setConfirmDeleteIds(null);
+    setConfirmDelete(null);
     setOpen(false);
   };
 
@@ -688,7 +690,7 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
               )}
 
               {visibleSelectedIds.length > 0 && writable && (
-                confirmDeleteIds && confirmDeleteIds.length === visibleSelectedIds.length ? (
+                confirmDelete?.mode === 'bulk' ? (
                   <div className="inline-flex flex-wrap items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-2 py-1 dark:border-rose-800 dark:bg-rose-950/60">
                     <span className="text-[11px] font-bold text-rose-800 dark:text-rose-200">
                       {visibleSelectedIds.length} e-posta silinsin mi?
@@ -706,7 +708,7 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
                     <button
                       type="button"
                       disabled={bulkDeleting}
-                      onClick={() => setConfirmDeleteIds(null)}
+                      onClick={() => setConfirmDelete(null)}
                       className="rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-200/70 dark:text-zinc-300 dark:hover:bg-zinc-800"
                     >
                       Vazgeç
@@ -715,7 +717,7 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
                 ) : (
                   <button
                     type="button"
-                    onClick={() => setConfirmDeleteIds(visibleSelectedIds)}
+                    onClick={() => setConfirmDelete({ mode: 'bulk' })}
                     aria-label="Seçili e-postaları sil"
                     className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-200"
                   >
@@ -1095,7 +1097,7 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
                                   <Archive className="h-3.5 w-3.5" />
                                   <span>Yoksay</span>
                                 </button>
-                                {confirmDeleteIds && confirmDeleteIds.length === 1 && confirmDeleteIds[0] === item.id ? (
+                                {confirmDelete?.mode === 'single' && confirmDelete.id === item.id ? (
                                   <div className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-2 py-1 dark:border-rose-800 dark:bg-rose-950/60">
                                     <span className="text-[11px] font-bold text-rose-800 dark:text-rose-200">
                                       Silinsin mi?
@@ -1111,7 +1113,7 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
                                     <button
                                       type="button"
                                       disabled={bulkDeleting}
-                                      onClick={() => setConfirmDeleteIds(null)}
+                                      onClick={() => setConfirmDelete(null)}
                                       className="rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-200/70 dark:text-zinc-300"
                                     >
                                       Vazgeç
@@ -1121,7 +1123,7 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
                                   <button
                                     type="button"
                                     disabled={isBusy || bulkDeleting}
-                                    onClick={() => setConfirmDeleteIds([item.id])}
+                                    onClick={() => setConfirmDelete({ mode: 'single', id: item.id })}
                                     aria-label={`${item.fromEmail} e-postasını sil`}
                                     className="inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-60 dark:text-rose-400 dark:hover:bg-rose-950/50"
                                   >
@@ -1515,7 +1517,7 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
                           {(matchedCustomer || writable) && (
                             <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
                               {writable && (
-                                confirmDeleteIds && confirmDeleteIds.length === 1 && confirmDeleteIds[0] === item.id ? (
+                                confirmDelete?.mode === 'single' && confirmDelete.id === item.id ? (
                                   <div className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-2 py-1 dark:border-rose-800 dark:bg-rose-950/60">
                                     <span className="text-[11px] font-bold text-rose-800 dark:text-rose-200">
                                       Silinsin mi?
@@ -1531,7 +1533,7 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
                                     <button
                                       type="button"
                                       disabled={bulkDeleting}
-                                      onClick={() => setConfirmDeleteIds(null)}
+                                      onClick={() => setConfirmDelete(null)}
                                       className="rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-200/70 dark:text-zinc-300"
                                     >
                                       Vazgeç
@@ -1541,7 +1543,7 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
                                   <button
                                     type="button"
                                     disabled={bulkDeleting}
-                                    onClick={() => setConfirmDeleteIds([item.id])}
+                                    onClick={() => setConfirmDelete({ mode: 'single', id: item.id })}
                                     aria-label={`${item.fromEmail} e-postasını sil`}
                                     className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-60 dark:text-rose-400 dark:hover:bg-rose-950/50"
                                   >

@@ -119,7 +119,7 @@ const ACTION_AFFECTED_DOMAINS = {
   linkInboundEmail: ['inboundEmails', 'customerEmails', 'customers', 'workspaceItems', 'activityLogs'],
   dismissInboundEmail: ['inboundEmails'],
   deleteInboundEmails: ['inboundEmails'],
-  deleteCustomerEmails: ['customerEmails'],
+  deleteCustomerEmails: ['customerEmails', 'itemComments'],
   markEmailNotSpam: ['inboundEmails', 'customerEmails'],
   webhookCreateLead: ['customers', 'workspaceItems', 'activityLogs', 'notifications'],
 };
@@ -4194,8 +4194,11 @@ function recordDeletedGmailIds_(gmailIds) {
     };
     for (let j = 0; j < current.length; j++) pushUnique(current[j]);
     for (let k = 0; k < incoming.length; k++) pushUnique(incoming[k]);
-    // Cap at 350 IDs (~6.6 KB) to stay safely under ScriptProperties 9 KB/value limit
+    // Cap at 350 IDs and strictly under 8000 chars to stay safely under ScriptProperties 9 KB/value limit
     const capped = merged.length > 350 ? merged.slice(merged.length - 350) : merged;
+    while (capped.length > 0 && JSON.stringify(capped).length > 8000) {
+      capped.shift();
+    }
     PropertiesService.getScriptProperties().setProperty(
       'KCRM_DELETED_GMAIL_IDS',
       JSON.stringify(capped),
@@ -4236,8 +4239,10 @@ function handleDeleteInboundEmails_(ss, actor, payload) {
     if (gid) gmailIds.push(gid);
   }
   recordDeletedGmailIds_(gmailIds);
-  for (let d = 0; d < deletedIds.length; d++) {
-    deleteRowByField_(ss, 'inbound_emails', 'id', deletedIds[d]);
+  if (deletedIds.length > 0) {
+    const deletedIdSet = {};
+    for (let d = 0; d < deletedIds.length; d++) deletedIdSet[deletedIds[d]] = true;
+    deleteRowsByFieldSet_(ss, 'inbound_emails', 'id', deletedIdSet);
   }
   return { deletedIds: deletedIds, deletedCount: deletedIds.length };
 }
@@ -4261,8 +4266,11 @@ function handleDeleteCustomerEmails_(ss, actor, payload) {
     if (gid) gmailIds.push(gid);
   }
   recordDeletedGmailIds_(gmailIds);
-  for (let d = 0; d < deletedIds.length; d++) {
-    deleteRowByField_(ss, 'customer_emails', 'id', deletedIds[d]);
+  if (deletedIds.length > 0) {
+    const deletedIdSet = {};
+    for (let d = 0; d < deletedIds.length; d++) deletedIdSet[deletedIds[d]] = true;
+    deleteRowsByFieldSet_(ss, 'customer_emails', 'id', deletedIdSet);
+    deleteRowsByFieldSet_(ss, 'item_comments', 'itemId', deletedIdSet);
   }
   return { deletedIds: deletedIds, deletedCount: deletedIds.length };
 }
@@ -5949,6 +5957,38 @@ function deleteRowByField_(ss, name, field, value) {
       sh.deleteRow(i + 1);
     }
   }
+}
+
+function deleteRowsByFieldSet_(ss, name, field, valueSet) {
+  const sh = ss.getSheetByName(name);
+  const headers = SHEET_SCHEMAS[name];
+  if (!sh || !headers || !valueSet) return 0;
+  const idx = headers.indexOf(field);
+  if (idx < 0 || sh.getLastRow() <= 1) return 0;
+  const data = sh.getDataRange().getValues();
+  const rowNumsDesc = [];
+  for (let i = data.length - 1; i >= 1; i--) {
+    const cellVal = String(data[i][idx] || '');
+    if (cellVal && valueSet[cellVal]) {
+      rowNumsDesc.push(i + 1);
+    }
+  }
+  if (rowNumsDesc.length === 0) return 0;
+  let runStart = rowNumsDesc[0];
+  let runCount = 1;
+  for (let j = 1; j < rowNumsDesc.length; j++) {
+    const r = rowNumsDesc[j];
+    if (r === runStart - 1) {
+      runStart = r;
+      runCount += 1;
+    } else {
+      sh.deleteRows(runStart, runCount);
+      runStart = r;
+      runCount = 1;
+    }
+  }
+  sh.deleteRows(runStart, runCount);
+  return rowNumsDesc.length;
 }
 
 function isCustomerNotificationPath_(linkPath, customerId) {

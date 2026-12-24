@@ -470,4 +470,29 @@ describe('CustomerMailboxPanel', () => {
       expect(deleteCustomerEmails).toHaveBeenCalledWith(['eml_3', 'eml_1']);
     });
   });
+
+  it('keeps single-row delete confirmation isolated from bulk selection', async () => {
+    const deleteCustomerEmails = vi.fn().mockResolvedValue(1);
+    useCrmStore.setState({ deleteCustomerEmails });
+
+    render(<CustomerMailboxPanel customer={customerA} />);
+
+    // Check #1 in bulk selection, then expand #3 and click its single delete button
+    fireEvent.click(screen.getByLabelText('#1 numaralı e-postayı seç'));
+    expect(screen.getByText('1 seçildi')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /#3.*Re: Plovdiv Steel Hangar Inquiry/i }));
+    fireEvent.click(screen.getByLabelText('#3 numaralı e-postayı sil'));
+
+    // Top bulk bar must NOT show bulk confirmation for #1
+    expect(screen.queryByText('1 e-posta silinsin mi?')).not.toBeInTheDocument();
+    expect(screen.getByText('Silinsin mi?')).toBeInTheDocument();
+
+    // Confirming the inline prompt deletes #3, not selected #1
+    const confirmRowBtn = screen.getByText('Silinsin mi?').closest('div')!.querySelector('button')!;
+    fireEvent.click(confirmRowBtn);
+    await waitFor(() => {
+      expect(deleteCustomerEmails).toHaveBeenCalledWith(['eml_3']);
+    });
+  });
 });

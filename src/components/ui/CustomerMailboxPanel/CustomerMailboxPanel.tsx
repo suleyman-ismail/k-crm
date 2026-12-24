@@ -83,7 +83,9 @@ export function CustomerMailboxPanel({
   const [bubbleEmailId, setBubbleEmailId] = useState<string | null>(null);
   const [commentText, setCommentText] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [confirmDeleteIds, setConfirmDeleteIds] = useState<string[] | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<
+    { mode: 'bulk' } | { mode: 'single'; id: string } | null
+  >(null);
   const [bulkDeleting, setBulkDeleting] = useState(false);
 
   useEffect(() => {
@@ -94,7 +96,7 @@ export function CustomerMailboxPanel({
     setBubbleEmailId(null);
     setCommentText('');
     setSelectedIds([]);
-    setConfirmDeleteIds(null);
+    setConfirmDelete(null);
   }, [customer.id]);
 
   // Strictly isolated to this customer profile; assigns permanent #1..#N sequence numbers
@@ -135,14 +137,14 @@ export function CustomerMailboxPanel({
   const someVisibleSelected = visibleSelectedIds.length > 0 && !allVisibleSelected;
 
   const toggleSelectEmail = (id: string) => {
-    setConfirmDeleteIds(null);
+    setConfirmDelete(null);
     setSelectedIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
     );
   };
 
   const toggleSelectAllVisible = () => {
-    setConfirmDeleteIds(null);
+    setConfirmDelete(null);
     if (allVisibleSelected) {
       setSelectedIds([]);
     } else {
@@ -152,7 +154,7 @@ export function CustomerMailboxPanel({
 
   const clearSelection = () => {
     setSelectedIds([]);
-    setConfirmDeleteIds(null);
+    setConfirmDelete(null);
   };
 
   const handleConfirmDelete = async (idsToDelete: string[]) => {
@@ -163,7 +165,7 @@ export function CustomerMailboxPanel({
       const deletedSet = new Set(idsToDelete);
       setSelectedIds((prev) => prev.filter((id) => !deletedSet.has(id)));
       setExpandedEmailId((prev) => (prev && deletedSet.has(prev) ? null : prev));
-      setConfirmDeleteIds(null);
+      setConfirmDelete(null);
     } catch (err) {
       pushToast('error', err instanceof Error ? err.message : 'E-postalar silinemedi.');
     } finally {
@@ -503,7 +505,7 @@ export function CustomerMailboxPanel({
               )}
 
               {visibleSelectedIds.length > 0 && writable && (
-                confirmDeleteIds && confirmDeleteIds.length === visibleSelectedIds.length ? (
+                confirmDelete?.mode === 'bulk' ? (
                   <div className="inline-flex flex-wrap items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-2 py-1 dark:border-rose-800 dark:bg-rose-950/60">
                     <span className="text-[11px] font-bold text-rose-800 dark:text-rose-200">
                       {visibleSelectedIds.length} e-posta silinsin mi?
@@ -521,7 +523,7 @@ export function CustomerMailboxPanel({
                     <button
                       type="button"
                       disabled={bulkDeleting}
-                      onClick={() => setConfirmDeleteIds(null)}
+                      onClick={() => setConfirmDelete(null)}
                       className="rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-200/70 dark:text-zinc-300"
                     >
                       Vazgeç
@@ -530,7 +532,7 @@ export function CustomerMailboxPanel({
                 ) : (
                   <button
                     type="button"
-                    onClick={() => setConfirmDeleteIds(visibleSelectedIds)}
+                    onClick={() => setConfirmDelete({ mode: 'bulk' })}
                     aria-label="Seçili müşteri e-postalarını sil"
                     className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-200"
                   >
@@ -836,7 +838,7 @@ export function CustomerMailboxPanel({
                           </button>
                         )}
                         {writable && (
-                          confirmDeleteIds && confirmDeleteIds.length === 1 && confirmDeleteIds[0] === email.id ? (
+                          confirmDelete?.mode === 'single' && confirmDelete.id === email.id ? (
                             <div className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-2 py-1 dark:border-rose-800 dark:bg-rose-950/60">
                               <span className="text-[11px] font-bold text-rose-800 dark:text-rose-200">
                                 Silinsin mi?
@@ -852,7 +854,7 @@ export function CustomerMailboxPanel({
                               <button
                                 type="button"
                                 disabled={bulkDeleting}
-                                onClick={() => setConfirmDeleteIds(null)}
+                                onClick={() => setConfirmDelete(null)}
                                 className="rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-200/70 dark:text-zinc-300"
                               >
                                 Vazgeç
@@ -862,7 +864,7 @@ export function CustomerMailboxPanel({
                             <button
                               type="button"
                               disabled={bulkDeleting}
-                              onClick={() => setConfirmDeleteIds([email.id])}
+                              onClick={() => setConfirmDelete({ mode: 'single', id: email.id })}
                               aria-label={`#${email.sequenceNumber} numaralı e-postayı sil`}
                               className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-white px-2.5 py-1 text-xs font-bold text-rose-600 transition hover:bg-rose-50 dark:border-rose-900 dark:bg-zinc-800 dark:text-rose-400 dark:hover:bg-rose-950/50"
                             >
