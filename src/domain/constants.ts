@@ -12,7 +12,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.4.7';
+export const APP_VERSION = '1.4.8';
 export const GENERAL_CHAT_ID = '__team_general__';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
@@ -276,6 +276,16 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.4.8',
+    releasedAt: '2026-12-24',
+    title: 'K CRM v1.4.8 — E-posta Zinciri, Cihaz Eşitliği ve Cmd+F Hızlı Arama',
+    highlights: [
+      'Müşteri e-postalarında "Yanıtla" dendiğinde gönderilen yanıt artık Gmail\'de aynı yazışma zincirinde kalır',
+      'Okundu ve okunmadı durumu Google Sheets üzerinden senkronlanır; telefon ve bilgisayarda birebir aynı görünür',
+      'Hızlı arama kısayolu Cmd+F / Ctrl+F olarak güncellendi',
+    ],
+  },
   {
     version: '1.4.7',
     releasedAt: '2026-12-24',

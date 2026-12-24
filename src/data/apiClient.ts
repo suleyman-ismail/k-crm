@@ -13,6 +13,7 @@ import type {
   CustomerTag,
   CustomerTask,
   DeltaBootstrapResponse,
+  EmailReadState,
   EmailSenderInfo,
   InboundEmailItem,
   InboundEmailResolutionResult,
@@ -2049,6 +2050,23 @@ export const crmApi = {
     }
     writeLocalDb(db);
     return { deletedIds, deletedCount: deletedIds.length };
+  },
+
+  async saveEmailReadState(input: Omit<EmailReadState, 'updatedAt'>): Promise<{ emailReadState: EmailReadState }> {
+    if (getConfiguredApiUrl()) {
+      return postGas<{ emailReadState: EmailReadState }>('saveEmailReadState', {
+        emailReadIds: input.emailReadIds,
+        emailUnreadIds: input.emailUnreadIds,
+        inboundReadIds: input.inboundReadIds,
+        emailReadAtByCustomer: input.emailReadAtByCustomer,
+      });
+    }
+    return {
+      emailReadState: {
+        ...input,
+        updatedAt: new Date().toISOString(),
+      },
+    };
   },
 
   async markEmailNotSpam(

@@ -151,11 +151,11 @@ export function App() {
     void hydrate();
   }, [hydrate]);
 
-  // Global Cmd/Ctrl + K Quick Search shortcut
+  // Global Cmd/Ctrl + F Quick Search shortcut
   useEffect(() => {
     if (!user) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f') {
         e.preventDefault();
         setQuickSearchOpen(!useCrmStore.getState().quickSearchOpen);
       }

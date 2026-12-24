@@ -171,14 +171,14 @@ export function AppShell({ children }: AppShellProps) {
             <button
               type="button"
               onClick={() => setQuickSearchOpen(true)}
-              aria-label="Hızlı arama aç (Ctrl+K)"
-              title="Hızlı arama (Ctrl+K / ⌘K)"
+              aria-label="Hızlı arama aç (Ctrl+F)"
+              title="Hızlı arama (Ctrl+F / ⌘F)"
               className="flex h-8 w-8 items-center justify-center gap-1.5 rounded-lg text-zinc-300 hover:bg-zinc-800 hover:text-white sm:h-9 sm:w-auto sm:px-2.5"
             >
               <Search className="h-4 w-4" />
               <span className="hidden xl:inline text-xs font-medium text-zinc-400">Ara</span>
               <kbd className="hidden xl:inline rounded border border-zinc-700 bg-zinc-900 px-1 py-0.5 text-[10px] font-semibold text-zinc-400">
-                ⌘K
+                ⌘F
               </kbd>
             </button>
 

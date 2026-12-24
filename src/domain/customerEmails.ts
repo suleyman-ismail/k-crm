@@ -95,7 +95,7 @@ export function buildEmailReplyDraft(
   email: SequencedCustomerEmail,
   customer: Customer,
   senderFullName: string,
-): { to: string; subject: string; body: string } {
+): { to: string; subject: string; body: string; replyThreadId?: string } {
   const rawTarget =
     email.direction === 'inbound'
       ? email.fromEmail || customer.email
@@ -116,7 +116,12 @@ export function buildEmailReplyDraft(
 
   const body = `${greeting}\n\n\n\nBest regards,\n${senderFullName}\nKadnar Group — B2B Export\nhttps://kadnargroup.com${quoteBlock}`;
 
-  return { to, subject, body };
+  return {
+    to,
+    subject,
+    body,
+    replyThreadId: email.threadId ? email.threadId.trim() : undefined,
+  };
 }
 
 const UNREAD_EMAIL_DEFAULT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;

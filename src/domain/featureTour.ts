@@ -33,6 +33,31 @@ export interface FeatureTourStep {
 }
 
 const VERSION_TOUR_STEPS: Record<string, FeatureTourStep[]> = {
+  '1.4.8': [
+    {
+      id: 'v148-thread-reply',
+      badge: 'v1.4.8',
+      title: 'E-posta yanıtları aynı zincirde kalıyor',
+      description:
+        'Bir müşteri e-postasına "Yanıtla" dediğinizde gönderilen cevap Gmail\'de yeni konu açmak yerine aynı yazışma zincirine eklenir.',
+    },
+    {
+      id: 'v148-read-sync',
+      badge: 'Eşitleme',
+      title: 'Telefon ve bilgisayarda aynı okundu durumu',
+      description:
+        'Okundu ve okunmadı işaretleriniz artık hesabınızla sunucuda saklanır; cihaz değiştirdiğinizde aynı şekilde görünür.',
+      targetSelector: '[data-tour="inbox-toolbar"]',
+      navigateTab: 'inbox',
+    },
+    {
+      id: 'v148-cmd-f',
+      badge: 'Kısayol',
+      title: 'Hızlı arama artık Cmd+F / Ctrl+F',
+      description:
+        'K CRM içinde istediğiniz an Cmd+F (Windows\'ta Ctrl+F) tuşlarına basarak hızlı aramayı açabilirsiniz.',
+    },
+  ],
   '1.4.7': [
     {
       id: 'v147-dynamic-tour',

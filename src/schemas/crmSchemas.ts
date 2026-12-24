@@ -330,6 +330,7 @@ export const sendCustomerEmailInputSchema = z.object({
   workspaceItemIds: z.array(z.string().min(1)).max(10).default([]),
   saveLocalAttachmentsToDrive: z.boolean().default(true),
   logAsNote: z.boolean().default(false),
+  replyThreadId: z.string().trim().max(120).optional(),
 });
 
 export const approveInboundEmailInputSchema = z.object({

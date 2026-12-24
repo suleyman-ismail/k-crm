@@ -118,7 +118,7 @@ describe('DesktopSidebar', () => {
     );
     expect(useCrmStore.getState().activeWorkspaceTabId).toBe('section:inbox');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Hızlı arama aç (Ctrl+K)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hızlı arama aç (Ctrl+F)' }));
     expect(useCrmStore.getState().quickSearchOpen).toBe(true);
 
     fireEvent.click(screen.getByRole('button', { name: 'Genel Ekip Sohbeti (1 okunmamış)' }));

@@ -121,6 +121,7 @@ const ACTION_AFFECTED_DOMAINS = {
   deleteInboundEmails: ['inboundEmails'],
   deleteCustomerEmails: ['customerEmails', 'itemComments'],
   markEmailNotSpam: ['inboundEmails', 'customerEmails'],
+  saveEmailReadState: ['emailReadState'],
   webhookCreateLead: ['customers', 'workspaceItems', 'activityLogs', 'notifications'],
 };
 const VALID_ROLES = ['SUPER_ADMIN', 'ADMIN', 'SALES', 'VIEWER'];
@@ -630,6 +631,8 @@ function dispatchMutation_(ss, actor, action, payload, token) {
       return handleDeleteCustomerEmails_(ss, actor, payload);
     case 'markEmailNotSpam':
       return handleMarkEmailNotSpam_(ss, actor, payload);
+    case 'saveEmailReadState':
+      return handleSaveEmailReadState_(ss, actor, payload);
     case 'markCustomerMessagesRead':
       return handleMarkMessagesRead_(ss, actor, payload);
     case 'saveTask':
@@ -1264,6 +1267,10 @@ function handleBootstrap_(ss, actor, payload) {
       backupCount: Number(meta.backupCount || 0),
       autoSchedule: 'Her gece 03:00 (Google Drive)',
     };
+  }
+
+  if (shouldLoad('emailReadState')) {
+    out.emailReadState = getUserEmailReadState_(ss, actor.id);
   }
 
   return out;
@@ -2321,6 +2328,10 @@ function handleSendCustomerEmail_(ss, actor, payload) {
     });
   }
 
+  const rawReplyThreadId = String(payload.replyThreadId || '').trim();
+  const replyThreadId = /^[A-Za-z0-9_-]{4,120}$/.test(rawReplyThreadId) ? rawReplyThreadId : '';
+  let resolvedThreadId = '';
+
   const isAlias = Boolean(resolvedFrom && senderInfo.aliases.indexOf(resolvedFrom) !== -1);
   const sendOpts = { name: senderName };
   if (ccList.length > 0) sendOpts.cc = ccList.join(', ');
@@ -2328,25 +2339,45 @@ function handleSendCustomerEmail_(ss, actor, payload) {
   if (attachments.length > 0) sendOpts.attachments = attachments;
 
   try {
-    if (isAlias) {
-      if (!senderInfo.gmailAvailable) {
-        throw new Error('Kurumsal gönderici adresi (' + resolvedFrom + ') için Google Apps Script Gmail izni gereklidir.');
+    let sentViaThreadReply = false;
+    if (replyThreadId && senderInfo.gmailAvailable && typeof GmailApp !== 'undefined' && GmailApp) {
+      try {
+        const thread = GmailApp.getThreadById(replyThreadId);
+        if (thread) {
+          if (isAlias) sendOpts.from = resolvedFrom;
+          thread.reply(body, sendOpts);
+          resolvedThreadId = String(thread.getId() || replyThreadId);
+          sentViaThreadReply = true;
+        }
+      } catch (replyErr) {
+        // Fallback to sendEmail below if thread is inaccessible or deleted in Gmail
+        resolvedThreadId = replyThreadId;
       }
-      sendOpts.from = resolvedFrom;
-      GmailApp.sendEmail(toList.join(', '), subject, body, sendOpts);
-    } else if (senderInfo.gmailAvailable && typeof GmailApp !== 'undefined' && GmailApp) {
-      GmailApp.sendEmail(toList.join(', '), subject, body, sendOpts);
-    } else {
-      const mailOpts = {
-        to: toList.join(', '),
-        subject: subject,
-        body: body,
-        name: senderName,
-      };
-      if (ccList.length > 0) mailOpts.cc = ccList.join(', ');
-      if (replyTo) mailOpts.replyTo = replyTo;
-      if (attachments.length > 0) mailOpts.attachments = attachments;
-      MailApp.sendEmail(mailOpts);
+    }
+    if (!sentViaThreadReply) {
+      if (isAlias) {
+        if (!senderInfo.gmailAvailable) {
+          throw new Error('Kurumsal gönderici adresi (' + resolvedFrom + ') için Google Apps Script Gmail izni gereklidir.');
+        }
+        sendOpts.from = resolvedFrom;
+        GmailApp.sendEmail(toList.join(', '), subject, body, sendOpts);
+      } else if (senderInfo.gmailAvailable && typeof GmailApp !== 'undefined' && GmailApp) {
+        GmailApp.sendEmail(toList.join(', '), subject, body, sendOpts);
+      } else {
+        const mailOpts = {
+          to: toList.join(', '),
+          subject: subject,
+          body: body,
+          name: senderName,
+        };
+        if (ccList.length > 0) mailOpts.cc = ccList.join(', ');
+        if (replyTo) mailOpts.replyTo = replyTo;
+        if (attachments.length > 0) mailOpts.attachments = attachments;
+        MailApp.sendEmail(mailOpts);
+      }
+      if (!resolvedThreadId && replyThreadId) {
+        resolvedThreadId = replyThreadId;
+      }
     }
   } catch (err) {
     const msg = String(err && err.message ? err.message : err);
@@ -2441,7 +2472,7 @@ function handleSendCustomerEmail_(ss, actor, payload) {
   const emailRecord = appendCustomerEmailRecord_(ss, {
     customerId: customerId,
     gmailMessageId: '',
-    threadId: '',
+    threadId: resolvedThreadId,
     direction: 'outbound',
     source: 'kcrm_send',
     fromName: senderName,
@@ -6011,6 +6042,74 @@ function deleteNotificationsForCustomer_(ss, customerId) {
       sh.deleteRow(i + 1);
     }
   }
+}
+
+function sanitizeReadIdList_(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = {};
+  const out = [];
+  for (let i = 0; i < raw.length; i++) {
+    const id = String(raw[i] || '').trim();
+    if (!id || id.length > 80 || seen[id]) continue;
+    seen[id] = true;
+    out.push(id);
+  }
+  return out.length > 500 ? out.slice(out.length - 500) : out;
+}
+
+function sanitizeReadAtMap_(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object') return out;
+  const keys = Object.keys(raw).slice(0, 200);
+  for (let i = 0; i < keys.length; i++) {
+    const k = String(keys[i] || '').trim();
+    const v = String(raw[keys[i]] || '').trim();
+    if (!k || k.length > 80 || !v || v.length > 40) continue;
+    out[k] = v;
+  }
+  return out;
+}
+
+function getUserEmailReadState_(ss, userId) {
+  const safeUserId = String(userId || '').trim();
+  const empty = {
+    emailReadIds: [],
+    emailUnreadIds: [],
+    inboundReadIds: [],
+    emailReadAtByCustomer: {},
+    updatedAt: '',
+  };
+  if (!safeUserId) return empty;
+  const metaRows = readTable_(ss, 'app_meta');
+  const key = 'emailReadState:' + safeUserId;
+  const row = metaRows.find(function (r) { return r.key === key; });
+  if (!row || !row.value) return empty;
+  const parsed = parseJson_(row.value, null);
+  if (!parsed || typeof parsed !== 'object') return empty;
+  return {
+    emailReadIds: sanitizeReadIdList_(parsed.emailReadIds),
+    emailUnreadIds: sanitizeReadIdList_(parsed.emailUnreadIds),
+    inboundReadIds: sanitizeReadIdList_(parsed.inboundReadIds),
+    emailReadAtByCustomer: sanitizeReadAtMap_(parsed.emailReadAtByCustomer),
+    updatedAt: String(parsed.updatedAt || row.updatedAt || ''),
+  };
+}
+
+function handleSaveEmailReadState_(ss, actor, payload) {
+  const safeUserId = String((actor && actor.id) || '').trim();
+  if (!safeUserId) {
+    throw new Error('Oturum kullanıcısı bulunamadı.');
+  }
+  const req = payload || {};
+  const normalized = {
+    emailReadIds: sanitizeReadIdList_(req.emailReadIds),
+    emailUnreadIds: sanitizeReadIdList_(req.emailUnreadIds),
+    inboundReadIds: sanitizeReadIdList_(req.inboundReadIds),
+    emailReadAtByCustomer: sanitizeReadAtMap_(req.emailReadAtByCustomer),
+    updatedAt: new Date().toISOString(),
+  };
+  setMeta_(ss, 'emailReadState:' + safeUserId, JSON.stringify(normalized));
+  return { emailReadState: normalized };
 }
 
 function setMeta_(ss, key, value) {

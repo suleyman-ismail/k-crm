@@ -1,10 +1,10 @@
 {
-  "version": "1.4.7",
+  "version": "1.4.8",
   "releasedAt": "2026-12-24",
-  "title": "K CRM v1.4.7 — Sürüme Özel Tanıtım Turu & Tek Tıkla Okunmadı",
+  "title": "K CRM v1.4.8 — E-posta Zinciri, Cihaz Eşitliği ve Cmd+F Hızlı Arama",
   "highlights": [
-    "Tanıtım turu artık her güncellemede aynı sabit adımları tekrarlamak yerine o sürümün yeni özelliklerini gösterir",
-    "Yeni sürümlerde özel vurgu adımı tanımlanmamışsa tur otomatik olarak o sürümün yenilik maddelerinden oluşturulur",
-    "Genel Mailler ve Müşteri E-posta Kutusu'nda kapalı satırların sağına tek tıkla Okundu / Okunmadı düğmesi eklendi"
+    "Müşteri e-postalarında \"Yanıtla\" dendiğinde gönderilen yanıt artık Gmail'de aynı yazışma zincirinde kalır",
+    "Okundu ve okunmadı durumu Google Sheets üzerinden senkronlanır; telefon ve bilgisayarda birebir aynı görünür",
+    "Hızlı arama kısayolu Cmd+F / Ctrl+F olarak güncellendi"
   ]
 }

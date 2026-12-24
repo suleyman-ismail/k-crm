@@ -267,8 +267,8 @@ export function DesktopSidebar() {
         <button
           type="button"
           onClick={() => setQuickSearchOpen(true)}
-          aria-label="Hızlı arama aç (Ctrl+K)"
-          title="Hızlı arama (Ctrl+K / ⌘K)"
+          aria-label="Hızlı arama aç (Ctrl+F)"
+          title="Hızlı arama (Ctrl+F / ⌘F)"
           className={`flex h-9 w-full items-center rounded-xl text-xs font-semibold text-zinc-300 transition hover:bg-zinc-800 hover:text-white focus-visible:outline-2 focus-visible:outline-[#F39211] ${
             sidebarCollapsed ? 'justify-center px-0' : 'gap-2.5 px-3'
           }`}
@@ -278,7 +278,7 @@ export function DesktopSidebar() {
             <>
               <span className="flex-1 truncate text-start">Hızlı Arama</span>
               <kbd className="rounded border border-zinc-700 bg-zinc-900 px-1 py-0.5 text-[10px] font-semibold text-zinc-400">
-                ⌘K
+                ⌘F
               </kbd>
             </>
           )}

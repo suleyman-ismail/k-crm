@@ -125,6 +125,7 @@ export interface CustomerEmailInitialDraft {
   to?: string;
   subject?: string;
   body?: string;
+  replyThreadId?: string;
 }
 
 export interface CustomerEmailModalProps {
@@ -188,7 +189,7 @@ export function CustomerEmailModal({
     }
 
     const draftKey = initialDraft
-      ? `${initialDraft.to ?? ''}|${initialDraft.subject ?? ''}|${(initialDraft.body ?? '').slice(0, 60)}`
+      ? `${initialDraft.to ?? ''}|${initialDraft.subject ?? ''}|${initialDraft.replyThreadId ?? ''}|${(initialDraft.body ?? '').slice(0, 60)}`
       : '';
     const nextKey = `${customer.id}:${initialAttachmentId ?? ''}:${draftKey}`;
     if (initKeyRef.current === nextKey) return;
@@ -341,6 +342,7 @@ export function CustomerEmailModal({
       workspaceItemIds: selectedDriveIds,
       saveLocalAttachmentsToDrive: saveLocalToDrive,
       logAsNote: false,
+      replyThreadId: initialDraft?.replyThreadId || undefined,
     });
 
     if (!parsed.success) {

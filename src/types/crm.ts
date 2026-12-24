@@ -362,6 +362,14 @@ export interface CustomerProject {
   updatedAt: string;
 }
 
+export interface EmailReadState {
+  emailReadIds: string[];
+  emailUnreadIds: string[];
+  inboundReadIds: string[];
+  emailReadAtByCustomer: Record<string, string>;
+  updatedAt?: string;
+}
+
 export interface BootstrapPayload {
   user: UserProfile;
   users: UserProfile[];
@@ -371,6 +379,7 @@ export interface BootstrapPayload {
   customerProjects?: CustomerProject[];
   inboundEmails?: InboundEmailItem[];
   customerEmails?: CustomerEmailRecord[];
+  emailReadState?: EmailReadState;
   workspaceItems: WorkspaceItem[];
   itemComments: ItemComment[];
   pricingItems: PricingItem[];
@@ -430,6 +439,7 @@ export interface SendCustomerEmailInput {
   localAttachments?: EmailLocalAttachmentInput[];
   saveLocalAttachmentsToDrive?: boolean;
   logAsNote?: boolean;
+  replyThreadId?: string;
 }
 
 export interface SendCustomerEmailResult {

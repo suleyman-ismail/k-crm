@@ -549,7 +549,49 @@ function persistStateSnapshot(state: CrmStoreState): void {
   writeCachedSnapshot(apiUrl, token, snap, state.syncMeta);
 }
 
+let emailReadSyncTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearScheduledEmailReadSync(): void {
+  if (emailReadSyncTimer !== null) {
+    clearTimeout(emailReadSyncTimer);
+    emailReadSyncTimer = null;
+  }
+}
+
 export const useCrmStore = create<CrmStoreState>((set, get) => {
+  const scheduleEmailReadStateSync = () => {
+    clearScheduledEmailReadSync();
+    emailReadSyncTimer = setTimeout(() => {
+      emailReadSyncTimer = null;
+      const st = get();
+      if (!st.user) return;
+      void crmApi
+        .saveEmailReadState({
+          emailReadIds: st.emailReadIds,
+          emailUnreadIds: st.emailUnreadIds,
+          inboundReadIds: st.inboundReadIds,
+          emailReadAtByCustomer: st.emailReadAtByCustomer,
+        })
+        .catch(() => {
+          // Keep local state if offline or request fails transiently
+        });
+    }, 350);
+  };
+
+  const applyServerReadState = (
+    userId: string | undefined,
+    serverState: {
+      emailReadIds: string[];
+      emailUnreadIds: string[];
+      inboundReadIds: string[];
+      emailReadAtByCustomer: Record<string, string>;
+    },
+  ) => {
+    saveEmailReadMap(userId, serverState.emailReadAtByCustomer);
+    saveEmailReadIds(userId, serverState.emailReadIds);
+    saveEmailUnreadIds(userId, serverState.emailUnreadIds);
+    saveInboundReadIds(userId, serverState.inboundReadIds);
+  };
   const reconcileTempEntity = (
     entityKind: QueuedMutation['entityKind'],
     tempId: string,
@@ -1054,7 +1096,8 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
               // Session expired (401)
               resetAsyncRuntimeState('Oturum süresi doldu.');
               clearMutationQueue();
-              clearCachedSnapshot();
+              clearScheduledEmailReadSync();
+      clearCachedSnapshot();
               set({ user: null, pendingSyncCount: 0, initialized: true });
               return;
             }
@@ -1235,21 +1278,32 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
               inboundEmails: data.inboundEmails ?? s.inboundEmails,
               customerEmails: data.customerEmails ?? s.customerEmails,
               emailReadAtByCustomer:
-                Object.keys(s.emailReadAtByCustomer).length > 0
-                  ? s.emailReadAtByCustomer
-                  : loadEmailReadMap((data.user ?? s.user)?.id),
+                data.emailReadState && emailReadSyncTimer === null
+                  ? (() => {
+                      applyServerReadState((data.user ?? s.user)?.id, data.emailReadState);
+                      return data.emailReadState.emailReadAtByCustomer;
+                    })()
+                  : Object.keys(s.emailReadAtByCustomer).length > 0
+                    ? s.emailReadAtByCustomer
+                    : loadEmailReadMap((data.user ?? s.user)?.id),
               emailReadIds:
-                s.emailReadIds.length > 0
-                  ? s.emailReadIds
-                  : loadEmailReadIds((data.user ?? s.user)?.id),
+                data.emailReadState && emailReadSyncTimer === null
+                  ? data.emailReadState.emailReadIds
+                  : s.emailReadIds.length > 0
+                    ? s.emailReadIds
+                    : loadEmailReadIds((data.user ?? s.user)?.id),
               emailUnreadIds:
-                s.emailUnreadIds.length > 0
-                  ? s.emailUnreadIds
-                  : loadEmailUnreadIds((data.user ?? s.user)?.id),
+                data.emailReadState && emailReadSyncTimer === null
+                  ? data.emailReadState.emailUnreadIds
+                  : s.emailUnreadIds.length > 0
+                    ? s.emailUnreadIds
+                    : loadEmailUnreadIds((data.user ?? s.user)?.id),
               inboundReadIds:
-                s.inboundReadIds.length > 0
-                  ? s.inboundReadIds
-                  : loadInboundReadIds((data.user ?? s.user)?.id),
+                data.emailReadState && emailReadSyncTimer === null
+                  ? data.emailReadState.inboundReadIds
+                  : s.inboundReadIds.length > 0
+                    ? s.inboundReadIds
+                    : loadInboundReadIds((data.user ?? s.user)?.id),
               workspaceItems: data.workspaceItems ?? s.workspaceItems,
               itemComments: data.itemComments ?? s.itemComments,
               pricingItems: data.pricingItems ?? s.pricingItems,
@@ -1317,10 +1371,21 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
             customerProjects: data.customerProjects ?? [],
             inboundEmails: data.inboundEmails ?? [],
             customerEmails: data.customerEmails ?? [],
-            emailReadAtByCustomer: loadEmailReadMap(data.user?.id),
-            emailReadIds: loadEmailReadIds(data.user?.id),
-            emailUnreadIds: loadEmailUnreadIds(data.user?.id),
-            inboundReadIds: loadInboundReadIds(data.user?.id),
+            emailReadAtByCustomer: data.emailReadState
+              ? (() => {
+                  applyServerReadState(data.user?.id, data.emailReadState);
+                  return data.emailReadState.emailReadAtByCustomer;
+                })()
+              : loadEmailReadMap(data.user?.id),
+            emailReadIds: data.emailReadState
+              ? data.emailReadState.emailReadIds
+              : loadEmailReadIds(data.user?.id),
+            emailUnreadIds: data.emailReadState
+              ? data.emailReadState.emailUnreadIds
+              : loadEmailUnreadIds(data.user?.id),
+            inboundReadIds: data.emailReadState
+              ? data.emailReadState.inboundReadIds
+              : loadInboundReadIds(data.user?.id),
             workspaceItems: data.workspaceItems ?? [],
             itemComments: data.itemComments ?? [],
             pricingItems: data.pricingItems ?? [],
@@ -1392,6 +1457,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
       resetAsyncRuntimeState();
       await crmApi.logout();
       resetAsyncRuntimeState();
+      clearScheduledEmailReadSync();
       clearCachedSnapshot();
       clearMutationQueue();
       set({
@@ -2223,6 +2289,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
       saveEmailReadIds(state.user?.id, nextRead);
       saveEmailUnreadIds(state.user?.id, nextUnread);
       set({ emailReadAtByCustomer: nextMap, emailReadIds: nextRead, emailUnreadIds: nextUnread });
+      scheduleEmailReadStateSync();
     },
 
     setCustomerEmailRead: (emailId, read) => {
@@ -2237,6 +2304,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
       saveEmailReadIds(state.user?.id, nextRead);
       saveEmailUnreadIds(state.user?.id, nextUnread);
       set({ emailReadIds: nextRead, emailUnreadIds: nextUnread });
+      scheduleEmailReadStateSync();
     },
 
     setCustomerEmailsRead: (emailIds, read) => {
@@ -2253,6 +2321,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
       saveEmailReadIds(state.user?.id, nextRead);
       saveEmailUnreadIds(state.user?.id, nextUnread);
       set({ emailReadIds: nextRead, emailUnreadIds: nextUnread });
+      scheduleEmailReadStateSync();
     },
 
     setInboundEmailRead: (inboundId, read) => {
@@ -2263,6 +2332,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
         : state.inboundReadIds.filter((id) => id !== inboundId);
       saveInboundReadIds(state.user?.id, next);
       set({ inboundReadIds: next });
+      scheduleEmailReadStateSync();
     },
 
     setInboundEmailsRead: (inboundIds, read) => {
@@ -2275,6 +2345,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
         : state.inboundReadIds.filter((id) => !idSet.has(id));
       saveInboundReadIds(state.user?.id, next);
       set({ inboundReadIds: next });
+      scheduleEmailReadStateSync();
     },
 
     markInboundEmailsRead: (inboundIds) => {
@@ -2285,6 +2356,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
       if (next.length === state.inboundReadIds.length) return;
       saveInboundReadIds(state.user?.id, next);
       set({ inboundReadIds: next });
+      scheduleEmailReadStateSync();
     },
 
     saveTask: async (input) => {
