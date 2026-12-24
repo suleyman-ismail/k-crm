@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { AppShell } from './AppShell';
 import { DASHBOARD_TAB_ID, makeSectionTab } from '@/domain/workspaceTabs';
@@ -61,7 +61,13 @@ describe('AppShell mobile bottom navigation permissions', () => {
     expect(grid?.className).toContain('grid-cols-4');
     expect(screen.queryByRole('button', { name: 'Hızlı Yeni Müşteri Ekle' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Alt menü: Pano' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Alt menü: Günlük' })).toBeInTheDocument();
+    const moreBtn = screen.getByRole('button', { name: 'Alt menü: Daha' });
+    expect(moreBtn).toBeInTheDocument();
+    fireEvent.click(moreBtn);
+    expect(screen.getByRole('dialog', { name: 'Diğer sayfalar ve araçlar' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Yönetim Günlüğü' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Görevler' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Genel Mailler' })).toBeInTheDocument();
   });
 
   it('shows unread customer email badge on mobile bottom nav Müşteriler item', () => {

@@ -33,6 +33,31 @@ export interface FeatureTourStep {
 }
 
 const VERSION_TOUR_STEPS: Record<string, FeatureTourStep[]> = {
+  '1.4.9': [
+    {
+      id: 'v149-mobile-search',
+      badge: 'v1.4.9',
+      title: 'Tek satır mobil arama ve filtre',
+      description:
+        'Mobilde arama kutusu ve filtreler tek satıra toplandı; filtre simgesine basarak aşama, ülke ve etiket filtrelerini açıp kapatabilirsiniz.',
+      navigateTab: 'customers',
+    },
+    {
+      id: 'v149-mobile-cards',
+      badge: 'v1.4.9',
+      title: 'Hafifletilmiş mobil kartlar',
+      description:
+        'Müşteri listesi mobilde yalnızca firma adı, aşama, son temas süresi ve hızlı WhatsApp düğmesini gösterir; tüm detaylar karta tıklayınca açılır.',
+      navigateTab: 'customers',
+    },
+    {
+      id: 'v149-mobile-more',
+      badge: 'v1.4.9',
+      title: 'Yeni Daha menüsü',
+      description:
+        'Alt çubuk sadeleştirildi; Günlük, Görevler, Genel Mailler, Ekip Sohbeti, Yenile ve Ayarlar artık sağ alttaki "Daha" çekmecesinde.',
+    },
+  ],
   '1.4.8': [
     {
       id: 'v148-thread-reply',

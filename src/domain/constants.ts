@@ -12,7 +12,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.4.8';
+export const APP_VERSION = '1.4.9';
 export const GENERAL_CHAT_ID = '__team_general__';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
@@ -276,6 +276,16 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.4.9',
+    releasedAt: '2026-12-24',
+    title: 'K CRM v1.4.9 — Sadeleştirilmiş Mobil Arayüz & Daha Menüsü',
+    highlights: [
+      'Mobilde arama ve filtreler tek satıra indirildi; filtreler açılır/kapanır simgeye toplandı',
+      'Mobil müşteri kartları sadeleştirildi: yalnızca firma adı, aşama, son temas süresi ve hızlı WhatsApp eylemi görünür',
+      'Mobil alt menüde en sık kullanılan sekmeler + Daha menüsü bırakıldı (Günlük, Görevler, Genel Mailler, Ekip Sohbeti ve Ayarlar tek çekmecede)',
+    ],
+  },
   {
     version: '1.4.8',
     releasedAt: '2026-12-24',

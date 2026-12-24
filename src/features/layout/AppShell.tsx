@@ -3,10 +3,13 @@ import {
   Bell,
   BookOpenText,
   CalendarDays,
+  CheckSquare,
   ChevronDown,
   CloudOff,
   CloudUpload,
+  Inbox,
   LayoutDashboard,
+  Menu,
   MessageSquare,
   Moon,
   Plus,
@@ -15,6 +18,7 @@ import {
   Settings,
   Sun,
   Users,
+  X,
 } from 'lucide-react';
 import { DesktopSidebar } from '@/components/ui/DesktopSidebar/DesktopSidebar';
 import { TeamPhonePromptBanner } from '@/components/ui/TeamPhonePromptBanner/TeamPhonePromptBanner';
@@ -38,7 +42,6 @@ const MOBILE_NAV_ITEMS: Array<{
   { id: 'dashboard', label: 'Pano', icon: LayoutDashboard },
   { id: 'customers', label: 'Müşteriler', icon: Users },
   { id: 'calendar', label: 'Takvim', icon: CalendarDays },
-  { id: 'journal', label: 'Günlük', icon: BookOpenText },
 ];
 
 export function AppShell({ children }: AppShellProps) {
@@ -76,8 +79,14 @@ export function AppShell({ children }: AppShellProps) {
     emailUnreadIds,
   );
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const keyboardOpen = useMobileKeyboardOpen();
+  const isMoreTabActive =
+    activeTab === 'journal' ||
+    activeTab === 'tasks' ||
+    activeTab === 'inbox' ||
+    activeTab === 'settings';
 
   useEffect(() => {
     if (!profileMenuOpen) return;
@@ -187,7 +196,7 @@ export function AppShell({ children }: AppShellProps) {
               onClick={() => setGeneralChatOpen(true)}
               aria-label={`Genel Ekip Sohbeti (${unreadGeneralChat} okunmamış)`}
               title="Genel Ekip Sohbeti"
-              className={`relative flex h-8 w-8 items-center justify-center rounded-lg transition sm:h-9 sm:w-9 ${
+              className={`relative hidden h-8 w-8 items-center justify-center rounded-lg transition sm:flex sm:h-9 sm:w-9 ${
                 generalChatOpen
                   ? 'bg-zinc-800 text-white ring-1 ring-[#F39211]/80'
                   : 'text-zinc-300 hover:bg-zinc-800 hover:text-white'
@@ -418,15 +427,17 @@ export function AppShell({ children }: AppShellProps) {
             </div>
           )}
 
-          {MOBILE_NAV_ITEMS.slice(2).map((item) => {
+          {MOBILE_NAV_ITEMS.slice(2, 3).map((item) => {
             const Icon = item.icon;
-            const active =
-              activeTab === item.id || (item.id === 'calendar' && activeTab === 'tasks');
+            const active = activeTab === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setActiveTab(item.id)}
+                onClick={() => {
+                  setMoreMenuOpen(false);
+                  setActiveTab(item.id);
+                }}
                 aria-label={`Alt menü: ${item.label}`}
                 className={`flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-semibold transition ${
                   active
@@ -439,8 +450,173 @@ export function AppShell({ children }: AppShellProps) {
               </button>
             );
           })}
+
+          <button
+            type="button"
+            onClick={() => setMoreMenuOpen((prev) => !prev)}
+            aria-expanded={moreMenuOpen}
+            aria-label="Alt menü: Daha"
+            className={`flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-semibold transition ${
+              moreMenuOpen || isMoreTabActive
+                ? 'kcrm-orange-text'
+                : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'
+            }`}
+          >
+            <span className="relative inline-flex">
+              <Menu className="h-5 w-5" />
+              {unreadGeneralChat > 0 && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -end-1.5 -top-1 h-2.5 w-2.5 rounded-full bg-[#F39211] ring-2 ring-white dark:ring-[#16171A]"
+                />
+              )}
+            </span>
+            <span>Daha</span>
+          </button>
         </div>
       </nav>
+
+      {/* Mobile "Daha" Quick Drawer */}
+      {moreMenuOpen && (
+        <div
+          className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 backdrop-blur-[1px] lg:hidden"
+          onClick={() => setMoreMenuOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Diğer sayfalar ve araçlar"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg rounded-t-3xl border-t border-zinc-200 bg-white px-4 pt-3 pb-6 shadow-2xl pb-safe dark:border-zinc-800 dark:bg-[#16171A]"
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <span className="text-sm font-extrabold text-zinc-900 dark:text-white">
+                Daha Fazla
+              </span>
+              <button
+                type="button"
+                aria-label="Menüyü kapat"
+                onClick={() => setMoreMenuOpen(false)}
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreMenuOpen(false);
+                  setActiveTab('journal');
+                }}
+                className={`flex items-center gap-2.5 rounded-2xl border px-3 py-3 text-start text-xs font-bold transition ${
+                  activeTab === 'journal'
+                    ? 'border-[#F39211] bg-amber-50 text-[#9A5200] dark:bg-amber-950/40 dark:text-[#F39211]'
+                    : 'border-zinc-200 bg-zinc-50 text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100'
+                }`}
+              >
+                <BookOpenText className="h-4 w-4 shrink-0 text-[#F39211]" />
+                <span>Yönetim Günlüğü</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreMenuOpen(false);
+                  setActiveTab('tasks');
+                }}
+                className={`flex items-center gap-2.5 rounded-2xl border px-3 py-3 text-start text-xs font-bold transition ${
+                  activeTab === 'tasks'
+                    ? 'border-[#F39211] bg-amber-50 text-[#9A5200] dark:bg-amber-950/40 dark:text-[#F39211]'
+                    : 'border-zinc-200 bg-zinc-50 text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100'
+                }`}
+              >
+                <CheckSquare className="h-4 w-4 shrink-0 text-[#F39211]" />
+                <span>Görevler</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreMenuOpen(false);
+                  setActiveTab('inbox');
+                }}
+                className={`flex items-center gap-2.5 rounded-2xl border px-3 py-3 text-start text-xs font-bold transition ${
+                  activeTab === 'inbox'
+                    ? 'border-[#F39211] bg-amber-50 text-[#9A5200] dark:bg-amber-950/40 dark:text-[#F39211]'
+                    : 'border-zinc-200 bg-zinc-50 text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100'
+                }`}
+              >
+                <Inbox className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
+                <span>Genel Mailler</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreMenuOpen(false);
+                  setGeneralChatOpen(true);
+                }}
+                className="flex items-center justify-between gap-2 rounded-2xl border border-zinc-200 bg-zinc-50 px-3 py-3 text-start text-xs font-bold text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
+              >
+                <span className="inline-flex items-center gap-2.5">
+                  <MessageSquare className="h-4 w-4 shrink-0 text-[#F39211]" />
+                  <span>Ekip Sohbeti</span>
+                </span>
+                {unreadGeneralChat > 0 && (
+                  <span className="rounded-full bg-[#F39211] px-1.5 py-0.5 text-[10px] font-extrabold text-[#1D1D1D]">
+                    {unreadGeneralChat > 9 ? '9+' : unreadGeneralChat}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreMenuOpen(false);
+                  void hydrate(true);
+                }}
+                className="flex items-center gap-2.5 rounded-2xl border border-zinc-200 bg-zinc-50 px-3 py-3 text-start text-xs font-bold text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
+              >
+                <RefreshCw className={`h-4 w-4 shrink-0 text-[#F39211] ${syncing ? 'animate-spin' : ''}`} />
+                <span>{syncing ? 'Yenileniyor...' : 'Yenile'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  toggleDarkMode();
+                  setMoreMenuOpen(false);
+                }}
+                className="flex items-center gap-2.5 rounded-2xl border border-zinc-200 bg-zinc-50 px-3 py-3 text-start text-xs font-bold text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
+              >
+                {darkMode ? (
+                  <Sun className="h-4 w-4 shrink-0 text-[#F39211]" />
+                ) : (
+                  <Moon className="h-4 w-4 shrink-0 text-zinc-500 dark:text-zinc-300" />
+                )}
+                <span>{darkMode ? 'Açık Tema' : 'Koyu Tema'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreMenuOpen(false);
+                  setActiveTab('settings');
+                }}
+                className={`col-span-2 flex items-center gap-2.5 rounded-2xl border px-3 py-3 text-start text-xs font-bold transition ${
+                  activeTab === 'settings'
+                    ? 'border-[#F39211] bg-amber-50 text-[#9A5200] dark:bg-amber-950/40 dark:text-[#F39211]'
+                    : 'border-zinc-200 bg-zinc-50 text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100'
+                }`}
+              >
+                <Settings className="h-4 w-4 shrink-0 text-[#F39211]" />
+                <span>Ayarlar &amp; Ekip Yönetimi</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

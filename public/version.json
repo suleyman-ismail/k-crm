@@ -1,10 +1,10 @@
 {
-  "version": "1.4.8",
+  "version": "1.4.9",
   "releasedAt": "2026-12-24",
-  "title": "K CRM v1.4.8 — E-posta Zinciri, Cihaz Eşitliği ve Cmd+F Hızlı Arama",
+  "title": "K CRM v1.4.9 — Sadeleştirilmiş Mobil Arayüz & Daha Menüsü",
   "highlights": [
-    "Müşteri e-postalarında \"Yanıtla\" dendiğinde gönderilen yanıt artık Gmail'de aynı yazışma zincirinde kalır",
-    "Okundu ve okunmadı durumu Google Sheets üzerinden senkronlanır; telefon ve bilgisayarda birebir aynı görünür",
-    "Hızlı arama kısayolu Cmd+F / Ctrl+F olarak güncellendi"
+    "Mobilde arama ve filtreler tek satıra indirildi; filtreler açılır/kapanır simgeye toplandı",
+    "Mobil müşteri kartları sadeleştirildi: yalnızca firma adı, aşama, son temas süresi ve hızlı WhatsApp eylemi görünür",
+    "Mobil alt menüde en sık kullanılan sekmeler + Daha menüsü bırakıldı (Günlük, Görevler, Genel Mailler, Ekip Sohbeti ve Ayarlar tek çekmecede)"
   ]
 }
