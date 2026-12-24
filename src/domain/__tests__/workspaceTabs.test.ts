@@ -81,9 +81,9 @@ describe('workspaceTabs domain helpers', () => {
     expect(tryCloseDash.tabs).toHaveLength(4);
     expect(tryCloseDash.activeTabId).toBe('customer:cus_2');
 
-    // Closing active cus_2 falls back to previous tab (cus_1)
+    // Closing active cus_2 (opened right after section:customers) falls back to section:customers
     const afterCloseC2 = closeWorkspaceTabInList(tabs, 'customer:cus_2', 'customer:cus_2');
-    expect(afterCloseC2.activeTabId).toBe('customer:cus_1');
+    expect(afterCloseC2.activeTabId).toBe('section:customers');
     expect(afterCloseC2.tabs.some((t) => t.id === 'customer:cus_2')).toBe(false);
 
     // Close all customer tabs focuses section:customers when open
@@ -177,5 +177,42 @@ describe('workspaceTabs domain helpers', () => {
     expect(remapCustomerTabId(deduped.tabs, DASHBOARD_TAB_ID, 'cus_other', 'cus_other').changed).toBe(
       false,
     );
+  });
+
+  it('opens new customer tabs right next to section:customers when that tab is open', () => {
+    let tabs = createDefaultWorkspaceState().tabs;
+    tabs = upsertSectionWorkspaceTab(tabs, 'customers').tabs;
+    tabs = upsertSectionWorkspaceTab(tabs, 'calendar').tabs;
+    tabs = upsertSectionWorkspaceTab(tabs, 'settings').tabs;
+
+    const first = upsertCustomerWorkspaceTab(tabs, 'cus_a', 'notes');
+    expect(first.tabs.map((t) => t.id)).toEqual([
+      DASHBOARD_TAB_ID,
+      'section:customers',
+      'customer:cus_a',
+      'section:calendar',
+      'section:settings',
+    ]);
+
+    const second = upsertCustomerWorkspaceTab(first.tabs, 'cus_b', 'pricing');
+    expect(second.tabs.map((t) => t.id)).toEqual([
+      DASHBOARD_TAB_ID,
+      'section:customers',
+      'customer:cus_b',
+      'customer:cus_a',
+      'section:calendar',
+      'section:settings',
+    ]);
+
+    // Overflowing MAX_OPEN_WORKSPACE_TABS keeps section:customers and evicts oldest customer (cus_a)
+    let overflow = upsertSectionWorkspaceTab(createDefaultWorkspaceState().tabs, 'customers').tabs;
+    for (let i = 1; i <= MAX_OPEN_WORKSPACE_TABS + 1; i += 1) {
+      overflow = upsertCustomerWorkspaceTab(overflow, `ov_${i}`).tabs;
+    }
+    expect(overflow).toHaveLength(MAX_OPEN_WORKSPACE_TABS);
+    expect(overflow[0].id).toBe(DASHBOARD_TAB_ID);
+    expect(overflow[1].id).toBe('section:customers');
+    expect(overflow[2].id).toBe(`customer:ov_${MAX_OPEN_WORKSPACE_TABS + 1}`);
+    expect(overflow.some((t) => t.id === 'customer:ov_1')).toBe(false);
   });
 });
