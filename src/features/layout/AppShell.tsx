@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
+  Archive,
   Bell,
   BookOpenText,
   CalendarDays,
@@ -17,6 +18,7 @@ import {
   Search,
   Settings,
   Sun,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
@@ -92,6 +94,8 @@ export function AppShell({ children }: AppShellProps) {
     activeTab === 'journal' ||
     activeTab === 'tasks' ||
     activeTab === 'inbox' ||
+    activeTab === 'archive' ||
+    activeTab === 'trash' ||
     activeTab === 'settings';
 
   useEffect(() => {
@@ -625,6 +629,38 @@ export function AppShell({ children }: AppShellProps) {
                   <Moon className="h-4 w-4 shrink-0 text-zinc-500 dark:text-zinc-300" />
                 )}
                 <span>{darkMode ? 'Açık Tema' : 'Koyu Tema'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreMenuOpen(false);
+                  setActiveTab('archive');
+                }}
+                className={`flex items-center gap-2.5 rounded-2xl border px-3 py-3 text-start text-xs font-bold transition ${
+                  activeTab === 'archive'
+                    ? 'border-[#F39211] bg-amber-50 text-[#9A5200] dark:bg-amber-950/40 dark:text-[#F39211]'
+                    : 'border-zinc-200 bg-zinc-50 text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100'
+                }`}
+              >
+                <Archive className="h-4 w-4 shrink-0 text-[#F39211]" />
+                <span>Arşiv</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreMenuOpen(false);
+                  setActiveTab('trash');
+                }}
+                className={`flex items-center gap-2.5 rounded-2xl border px-3 py-3 text-start text-xs font-bold transition ${
+                  activeTab === 'trash'
+                    ? 'border-[#F39211] bg-amber-50 text-[#9A5200] dark:bg-amber-950/40 dark:text-[#F39211]'
+                    : 'border-zinc-200 bg-zinc-50 text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100'
+                }`}
+              >
+                <Trash2 className="h-4 w-4 shrink-0 text-rose-500" />
+                <span>Silinenler</span>
               </button>
 
               <button

@@ -12,7 +12,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.4.9';
+export const APP_VERSION = '1.5.0';
 export const GENERAL_CHAT_ID = '__team_general__';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
@@ -276,6 +276,16 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.5.0',
+    releasedAt: '2026-12-24',
+    title: 'K CRM v1.5.0 — Tek Çatı Arşiv ve Silinenler (Çöp Kutusu)',
+    highlights: [
+      'Sol menüye Yönetim Günlüğü altına Arşiv ve Silinenler bölümleri eklendi',
+      'Süresi dolan, üretim dışı, pasif ve kaybedilen tüm talepler neden rozetiyle tek çatı altında Arşiv\'e toplandı',
+      'Silinen müşteriler artık önce Silinenler\'e (Çöp Kutusu) düşer; tüm düzenleyebilen kullanıcılar tek tıkla geri yükleyebilir veya kalıcı silebilir',
+    ],
+  },
   {
     version: '1.4.9',
     releasedAt: '2026-12-24',

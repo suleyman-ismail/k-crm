@@ -8,6 +8,8 @@ export type ActiveSectionId =
   | 'tasks'
   | 'calendar'
   | 'journal'
+  | 'archive'
+  | 'trash'
   | 'settings';
 
 export type WorkspaceSectionId =
@@ -16,6 +18,8 @@ export type WorkspaceSectionId =
   | 'inbox'
   | 'calendar'
   | 'journal'
+  | 'archive'
+  | 'trash'
   | 'settings';
 
 export type WorkspaceTab =
@@ -48,6 +52,8 @@ const workspaceSectionIdSchema = z.enum([
   'inbox',
   'calendar',
   'journal',
+  'archive',
+  'trash',
   'settings',
 ]);
 

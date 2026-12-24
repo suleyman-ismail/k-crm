@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type TouchEvent } from 'react';
 import {
+  Archive,
   Inbox,
   Kanban,
   List,
@@ -17,6 +18,7 @@ import {
   UserRound,
   Wrench,
 } from 'lucide-react';
+import { ArchiveCustomerModal } from '@/components/ui/ArchiveCustomerModal/ArchiveCustomerModal';
 import { CustomersDataTable } from '@/components/ui/CustomersDataTable/CustomersDataTable';
 import {
   CustomerTagChips,
@@ -31,7 +33,13 @@ import {
   STAGE_DEFINITIONS,
   getCustomerCardColorMeta,
 } from '@/domain/constants';
-import { getReopenStageForPassive, isLostStage, isPassiveStage } from '@/domain/stages';
+import {
+  getReopenStageForPassive,
+  isActiveListCustomer,
+  isArchivedCustomer,
+  isLostStage,
+  isPassiveStage,
+} from '@/domain/stages';
 import { getUnreadInboundEmailSummary } from '@/domain/customerEmails';
 import {
   countPendingInboundEmails,
@@ -71,7 +79,14 @@ function formatCompactLastContact(iso: string): string {
 }
 
 export function CustomersListView() {
-  const customers = useCrmStore((s) => s.customers);
+  const allCustomers = useCrmStore((s) => s.customers);
+  const customers = useMemo(() => allCustomers.filter(isActiveListCustomer), [allCustomers]);
+  const archivedCount = useMemo(
+    () => allCustomers.filter(isArchivedCustomer).length,
+    [allCustomers],
+  );
+  const setActiveTab = useCrmStore((s) => s.setActiveTab);
+  const archiveCustomer = useCrmStore((s) => s.archiveCustomer);
   const customerTags = useCrmStore((s) => s.customerTags);
   const users = useCrmStore((s) => s.users);
   const currentUser = useCrmStore((s) => s.user);
@@ -94,7 +109,8 @@ export function CustomersListView() {
   const saveTask = useCrmStore((s) => s.saveTask);
 
   const [viewMode, setViewMode] = useState<CustomersViewMode>(readInitialViewMode);
-  const [statusTab, setStatusTab] = useState<StatusTab>('active');
+  const [statusTab] = useState<StatusTab>('active');
+  const [archiveTarget, setArchiveTarget] = useState<Customer | null>(null);
   const [query, setQuery] = useState('');
   const [stageFilter, setStageFilter] = useState<StageFilterValue>('all');
   const [countryFilter, setCountryFilter] = useState<string>('all');
@@ -251,18 +267,13 @@ export function CustomersListView() {
     let active = 0;
     let passive = 0;
     let lost = 0;
-    for (const c of customers) {
+    for (const c of allCustomers) {
       if (isLostStage(c.stage)) lost += 1;
       else if (isPassiveStage(c.stage)) passive += 1;
-      else active += 1;
+      else if (isActiveListCustomer(c)) active += 1;
     }
-    return { active, passive, lost, all: customers.length };
-  }, [customers]);
-
-  const handleSelectStatusTab = (next: StatusTab) => {
-    setStatusTab(next);
-    setStageFilter('all');
-  };
+    return { active, passive, lost, all: allCustomers.length };
+  }, [allCustomers]);
 
   const countries = useMemo(() => {
     const set = new Set(customers.map((c) => c.country).filter(Boolean));
@@ -447,52 +458,28 @@ export function CustomersListView() {
         </div>
       </div>
 
-      {/* Segmented Status Tabs (List mode) */}
+      {/* Active list summary + quick jump to unified Arşiv */}
       {viewMode === 'list' && (
-        <div
-          role="tablist"
-          aria-label="Müşteri kategorisi"
-          className="kcrm-no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5"
-        >
-          {(
-            [
-              { id: 'active', label: 'Aktif', count: statusCounts.active },
-              { id: 'passive', label: 'Pasif', count: statusCounts.passive },
-              { id: 'lost', label: 'Kaybedilen', count: statusCounts.lost },
-              { id: 'all', label: 'Tümü', count: statusCounts.all },
-            ] as Array<{ id: StatusTab; label: string; count: number }>
-          ).map((t) => {
-            const active = statusTab === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => handleSelectStatusTab(t.id)}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
-                  active
-                    ? t.id === 'passive'
-                      ? 'border-slate-700 bg-slate-700 text-white dark:border-slate-200 dark:bg-slate-200 dark:text-slate-900'
-                      : t.id === 'lost'
-                        ? 'border-rose-600 bg-rose-600 text-white'
-                        : 'border-[#1D1D1D] bg-[#1D1D1D] text-[#F39211] dark:border-[#F39211] dark:bg-[#F39211] dark:text-[#1D1D1D]'
-                    : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800'
-                }`}
-              >
-                <span>{t.label}</span>
-                <span
-                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold leading-none ${
-                    active
-                      ? 'bg-white/20 text-current dark:bg-black/15'
-                      : 'bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200'
-                  }`}
-                >
-                  {t.count}
-                </span>
-              </button>
-            );
-          })}
+        <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+          <div className="inline-flex items-center gap-2 text-xs font-bold text-zinc-700 dark:text-zinc-300">
+            <span>Aktif Müşteriler</span>
+            <span className="rounded-full bg-[#1D1D1D] px-2 py-0.5 text-[10px] font-extrabold text-[#F39211] dark:bg-[#F39211] dark:text-[#1D1D1D]">
+              {statusCounts.active}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActiveTab('archive')}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-bold text-zinc-700 transition hover:border-[#F39211] hover:text-[#9A5200] dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:border-[#F39211] dark:hover:text-[#F39211]"
+          >
+            <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Arşiv</span>
+            {archivedCount > 0 && (
+              <span className="rounded-full bg-zinc-100 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
+                {archivedCount}
+              </span>
+            )}
+          </button>
         </div>
       )}
 
@@ -632,13 +619,13 @@ export function CustomersListView() {
               'Farklı bir arama veya filtre deneyebilirsiniz.'
             )}
           </p>
-          {(viewMode === 'list' || viewMode === 'table') && customers.length > 0 && statusTab !== 'all' && (
+          {(viewMode === 'list' || viewMode === 'table') && archivedCount > 0 && (
             <button
               type="button"
-              onClick={() => handleSelectStatusTab('all')}
+              onClick={() => setActiveTab('archive')}
               className="mt-3 rounded-xl border border-zinc-300 bg-zinc-50 px-3.5 py-1.5 text-xs font-bold text-zinc-800 hover:border-[#F39211] dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
             >
-              Tüm müşterileri göster ({customers.length})
+              Arşiv&apos;i aç ({archivedCount})
             </button>
           )}
         </div>
@@ -962,6 +949,19 @@ export function CustomersListView() {
                                 <Palette className="h-3.5 w-3.5 text-[#F39211]" />
                                 <span>Etiketler &amp; Kart Rengi</span>
                               </button>
+
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  setRowMenuId(null);
+                                  setArchiveTarget(c);
+                                }}
+                                className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-start text-xs font-semibold text-zinc-800 transition hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-zinc-800"
+                              >
+                                <Archive className="h-3.5 w-3.5 text-[#F39211]" />
+                                <span>Arşive Taşı</span>
+                              </button>
                             </>
                           )}
 
@@ -1004,6 +1004,16 @@ export function CustomersListView() {
           onCreateTag={createCustomerTag}
           onDeleteTag={deleteCustomerTag}
           onClose={() => setTagMenuTarget(null)}
+        />
+      )}
+
+      {archiveTarget && (
+        <ArchiveCustomerModal
+          open
+          companyName={archiveTarget.companyName}
+          initialNote={archiveTarget.rejectionReason}
+          onClose={() => setArchiveTarget(null)}
+          onConfirm={(reason, note) => archiveCustomer(archiveTarget.id, reason, note)}
         />
       )}
 

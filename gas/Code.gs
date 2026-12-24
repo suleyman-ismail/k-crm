@@ -70,6 +70,10 @@ const ACTION_AFFECTED_DOMAINS = {
   updateCustomerStage: ['customers', 'activityLogs', 'notifications'],
   updateCustomerTags: ['customers'],
   updateCustomerCardStyle: ['customers'],
+  archiveCustomer: ['customers', 'activityLogs'],
+  unarchiveCustomer: ['customers', 'activityLogs'],
+  trashCustomer: ['customers', 'activityLogs'],
+  restoreCustomer: ['customers', 'activityLogs'],
   saveCustomerTagCatalog: ['customerTags', 'customers'],
   deleteCustomer: [
     'customers',
@@ -186,7 +190,7 @@ const SHEET_SCHEMAS = {
   users: ['id', 'username', 'passwordHash', 'salt', 'fullName', 'email', 'role', 'canViewCosts', 'active', 'createdAt', 'phone'],
   sessions: ['tokenHash', 'userId', 'expiresAt', 'deviceLabel', 'createdAt'],
   push_subscriptions: ['id', 'userId', 'endpoint', 'p256dh', 'auth', 'updatedAt'],
-  customers: ['id', 'companyName', 'contactName', 'phone', 'email', 'country', 'city', 'address', 'productGroup', 'stage', 'rejectionReason', 'includesInstallation', 'assignedTo', 'driveFolderId', 'driveFolderUrl', 'createdBy', 'createdAt', 'updatedAt', 'tagsJson', 'cardColor', 'pinned', 'pinnedAt'],
+  customers: ['id', 'companyName', 'contactName', 'phone', 'email', 'country', 'city', 'address', 'productGroup', 'stage', 'rejectionReason', 'includesInstallation', 'assignedTo', 'driveFolderId', 'driveFolderUrl', 'createdBy', 'createdAt', 'updatedAt', 'tagsJson', 'cardColor', 'pinned', 'pinnedAt', 'archivedReason', 'archivedAt', 'deletedAt', 'deletedBy'],
   quote_templates: ['id', 'name', 'productGroup', 'modelName', 'language', 'headerTitle', 'introText', 'technicalSpecs', 'paymentTerms', 'deliveryTerms', 'validityDays', 'footerNote', 'letterheadDataUrl', 'letterheadFileName', 'letterheadDriveFileId', 'letterheadUrl', 'createdBy', 'createdAt', 'updatedAt'],
   customer_projects: ['id', 'customerId', 'projectName', 'productGroup', 'modelName', 'country', 'city', 'deliveryAddress', 'stage', 'estimatedValueEur', 'includesInstallation', 'notes', 'createdBy', 'createdAt', 'updatedAt'],
   inbound_emails: ['id', 'gmailMessageId', 'threadId', 'fromName', 'fromEmail', 'toEmail', 'subject', 'snippet', 'attachmentsJson', 'status', 'matchedCustomerId', 'receivedAt', 'processedAt', 'isSpam'],
@@ -588,6 +592,14 @@ function dispatchMutation_(ss, actor, action, payload, token) {
       return handleUpdateCustomerTags_(ss, actor, payload);
     case 'updateCustomerCardStyle':
       return handleUpdateCustomerCardStyle_(ss, actor, payload);
+    case 'archiveCustomer':
+      return handleArchiveCustomer_(ss, actor, payload);
+    case 'unarchiveCustomer':
+      return handleUnarchiveCustomer_(ss, actor, payload);
+    case 'trashCustomer':
+      return handleTrashCustomer_(ss, actor, payload);
+    case 'restoreCustomer':
+      return handleRestoreCustomer_(ss, actor, payload);
     case 'saveCustomerTagCatalog':
       return handleSaveCustomerTagCatalog_(ss, actor, payload);
     case 'deleteCustomer':
@@ -1034,6 +1046,10 @@ function handleBootstrap_(ss, actor, payload) {
         cardColor: sanitizeCustomerCardColor_(c.cardColor),
         pinned: toBool_(c.pinned),
         pinnedAt: String(c.pinnedAt || ''),
+        archivedReason: String(c.archivedReason || ''),
+        archivedAt: String(c.archivedAt || ''),
+        deletedAt: String(c.deletedAt || ''),
+        deletedBy: String(c.deletedBy || ''),
       });
     });
   }
@@ -1806,8 +1822,81 @@ function handleUpdateCustomerStage_(ss, actor, payload) {
   return { id: id, stage: stage, rejectionReason: reason, updatedAt: now };
 }
 
+function handleArchiveCustomer_(ss, actor, payload) {
+  requireWrite_(actor);
+  const id = String((payload && payload.id) || '').trim();
+  if (!id) throw new Error('Müşteri kimliği eksik.');
+  const rawReason = String((payload && payload.reason) || 'other').trim();
+  const reason = ['expired', 'out_of_scope', 'other'].indexOf(rawReason) !== -1 ? rawReason : 'other';
+  const note = String((payload && payload.note) || '').trim().slice(0, 500);
+  const now = new Date().toISOString();
+  const updates = {
+    archivedReason: reason,
+    archivedAt: now,
+    pinned: false,
+    pinnedAt: '',
+    updatedAt: now,
+  };
+  if (note) updates.rejectionReason = note;
+  updateRowById_(ss, 'customers', id, updates);
+  const reasonLabel = reason === 'expired' ? 'Süresi Doldu' : reason === 'out_of_scope' ? 'Üretim Dışı' : 'Diğer';
+  logActivity_(ss, id, actor.id, 'Arşive Taşındı', actor.fullName + ' kaydı arşive taşıdı (' + reasonLabel + (note ? ' — ' + note : '') + ')');
+  return Object.assign({ id: id }, updates);
+}
+
+function handleUnarchiveCustomer_(ss, actor, payload) {
+  requireWrite_(actor);
+  const id = String((payload && payload.id) || '').trim();
+  if (!id) throw new Error('Müşteri kimliği eksik.');
+  const existing = readTable_(ss, 'customers').find(function (c) { return c.id === id; });
+  const now = new Date().toISOString();
+  const updates = {
+    archivedReason: '',
+    archivedAt: '',
+    updatedAt: now,
+  };
+  if (existing && (existing.stage === 'passive' || existing.stage === 'lost_customer' || existing.stage === 'lost_quote' || existing.stage === 'rejected')) {
+    updates.stage = existing.stage === 'lost_quote' ? 'quote_preparing' : 'new_lead';
+  }
+  updateRowById_(ss, 'customers', id, updates);
+  logActivity_(ss, id, actor.id, 'Arşivden Çıkarıldı', actor.fullName + ' kaydı tekrar aktife aldı');
+  return Object.assign({ id: id }, updates);
+}
+
+function handleTrashCustomer_(ss, actor, payload) {
+  requireWrite_(actor);
+  const id = String((payload && payload.id) || '').trim();
+  if (!id) throw new Error('Müşteri kimliği eksik.');
+  const now = new Date().toISOString();
+  const updates = {
+    deletedAt: now,
+    deletedBy: actor.id,
+    pinned: false,
+    pinnedAt: '',
+    updatedAt: now,
+  };
+  updateRowById_(ss, 'customers', id, updates);
+  logActivity_(ss, id, actor.id, 'Silinenlere Taşındı', actor.fullName + ' kaydı Silinenler\'e taşıdı');
+  return Object.assign({ id: id }, updates);
+}
+
+function handleRestoreCustomer_(ss, actor, payload) {
+  requireWrite_(actor);
+  const id = String((payload && payload.id) || '').trim();
+  if (!id) throw new Error('Müşteri kimliği eksik.');
+  const now = new Date().toISOString();
+  const updates = {
+    deletedAt: '',
+    deletedBy: '',
+    updatedAt: now,
+  };
+  updateRowById_(ss, 'customers', id, updates);
+  logActivity_(ss, id, actor.id, 'Geri Yüklendi', actor.fullName + ' kaydı Silinenler\'den geri yükledi');
+  return Object.assign({ id: id }, updates);
+}
+
 function handleDeleteCustomer_(ss, actor, payload) {
-  requireAdmin_(actor);
+  requireWrite_(actor);
   const customerId = String(payload.id || '').trim();
   if (!customerId) {
     throw new Error('Silinecek müşteri kimliği eksik.');

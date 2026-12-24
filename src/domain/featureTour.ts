@@ -21,6 +21,8 @@ export type TourTargetTab =
   | 'tasks'
   | 'calendar'
   | 'journal'
+  | 'archive'
+  | 'trash'
   | 'settings';
 
 export interface FeatureTourStep {
@@ -33,6 +35,32 @@ export interface FeatureTourStep {
 }
 
 const VERSION_TOUR_STEPS: Record<string, FeatureTourStep[]> = {
+  '1.5.0': [
+    {
+      id: 'v150-clean-customers',
+      badge: 'v1.5.0',
+      title: 'Daha temiz Müşteriler ekranı',
+      description:
+        'Ana Müşteriler listesinde artık yalnızca aktif talepler görünür. Pasif, kaybedilen, süresi dolan ve üretim dışı kayıtlar tek çatı altında Arşiv\'e taşındı.',
+      navigateTab: 'customers',
+    },
+    {
+      id: 'v150-archive',
+      badge: 'v1.5.0',
+      title: 'Sol menüde tek çatı Arşiv',
+      description:
+        'Yönetim Günlüğü altındaki Arşiv\'de her kaydın neden orada olduğu rozetle görünür (Süresi Doldu, Üretim Dışı, Pasif, Kaybedilen, Diğer) ve tek tıkla aktifleştirilebilir.',
+      navigateTab: 'archive',
+    },
+    {
+      id: 'v150-trash',
+      badge: 'v1.5.0',
+      title: 'Silinenler (Çöp Kutusu)',
+      description:
+        'Silinen müşteriler hemen kaybolmak yerine Silinenler\'e düşer. Düzenleme yetkisi olan tüm kullanıcılar buradan geri yükleyebilir veya kalıcı silebilir.',
+      navigateTab: 'trash',
+    },
+  ],
   '1.4.9': [
     {
       id: 'v149-mobile-search',

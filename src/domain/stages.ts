@@ -1,5 +1,10 @@
 import { STAGE_DEFINITIONS, type StageDefinition } from '@/domain/constants';
-import type { Customer, CustomerStage, LostCustomerStage } from '@/types/crm';
+import type {
+  Customer,
+  CustomerArchiveReason,
+  CustomerStage,
+  LostCustomerStage,
+} from '@/types/crm';
 
 export const LOST_STAGE_IDS: ReadonlyArray<CustomerStage> = [
   'lost_customer',
@@ -39,6 +44,107 @@ export const PASSIVE_REASON_PRESETS: string[] = [
   'Şimdilik fiyat araştırıyor',
   'Henüz yanıt alınamadı',
 ];
+
+export const ARCHIVE_REASON_OPTIONS: Array<{
+  id: CustomerArchiveReason;
+  label: string;
+  description: string;
+  badgeClass: string;
+}> = [
+  {
+    id: 'expired',
+    label: 'Süresi Doldu',
+    description: 'Talebin veya teklifin geçerlilik süresi sona erdi.',
+    badgeClass: 'bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200',
+  },
+  {
+    id: 'out_of_scope',
+    label: 'Üretim Dışı',
+    description: 'Üretim/ürün kapsamımız dışında kalan talep.',
+    badgeClass: 'bg-violet-100 text-violet-900 dark:bg-violet-950/60 dark:text-violet-200',
+  },
+  {
+    id: 'other',
+    label: 'Diğer',
+    description: 'Ana ekranda tutulması gerekmeyen diğer kayıtlar.',
+    badgeClass: 'bg-zinc-200 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200',
+  },
+];
+
+export type ArchiveCategory = 'passive' | 'lost' | CustomerArchiveReason;
+
+export function isDeletedCustomer(c: Pick<Customer, 'deletedAt'>): boolean {
+  return Boolean(c.deletedAt && String(c.deletedAt).trim());
+}
+
+export function isArchivedCustomer(
+  c: Pick<Customer, 'deletedAt' | 'archivedAt' | 'archivedReason' | 'stage'>,
+): boolean {
+  if (isDeletedCustomer(c)) return false;
+  return (
+    Boolean(c.archivedAt && String(c.archivedAt).trim()) ||
+    Boolean(c.archivedReason && String(c.archivedReason).trim()) ||
+    isPassiveStage(c.stage) ||
+    isLostStage(c.stage)
+  );
+}
+
+export function isActiveListCustomer(
+  c: Pick<Customer, 'deletedAt' | 'archivedAt' | 'archivedReason' | 'stage'>,
+): boolean {
+  return !isDeletedCustomer(c) && !isArchivedCustomer(c);
+}
+
+export function getArchiveCategory(
+  c: Pick<Customer, 'archivedReason' | 'stage'>,
+): ArchiveCategory {
+  if (c.archivedReason === 'expired') return 'expired';
+  if (c.archivedReason === 'out_of_scope') return 'out_of_scope';
+  if (c.archivedReason === 'other') return 'other';
+  if (isPassiveStage(c.stage)) return 'passive';
+  if (isLostStage(c.stage)) return 'lost';
+  return 'other';
+}
+
+export function getArchiveReasonMeta(
+  c: Pick<Customer, 'archivedReason' | 'stage' | 'rejectionReason'>,
+): {
+  category: ArchiveCategory;
+  label: string;
+  badgeClass: string;
+  detail: string;
+} {
+  const category = getArchiveCategory(c);
+  if (category === 'expired' || category === 'out_of_scope' || category === 'other') {
+    const opt = ARCHIVE_REASON_OPTIONS.find((o) => o.id === category) ?? ARCHIVE_REASON_OPTIONS[2];
+    return {
+      category,
+      label: opt.label,
+      badgeClass: opt.badgeClass,
+      detail: (c.rejectionReason || '').trim(),
+    };
+  }
+  if (category === 'passive') {
+    return {
+      category: 'passive',
+      label: 'Pasif',
+      badgeClass: 'bg-sky-100 text-sky-900 dark:bg-sky-950/60 dark:text-sky-200',
+      detail: (c.rejectionReason || '').trim(),
+    };
+  }
+  const lostLabel =
+    c.stage === 'lost_quote'
+      ? 'Kaybedilen Teklif'
+      : c.stage === 'lost_customer'
+        ? 'Kaybedilen Müşteri'
+        : 'Kaybedildi';
+  return {
+    category: 'lost',
+    label: lostLabel,
+    badgeClass: 'bg-rose-100 text-rose-900 dark:bg-rose-950/60 dark:text-rose-200',
+    detail: (c.rejectionReason || '').trim(),
+  };
+}
 
 export function isPassiveStage(stage: CustomerStage): boolean {
   return stage === 'passive';

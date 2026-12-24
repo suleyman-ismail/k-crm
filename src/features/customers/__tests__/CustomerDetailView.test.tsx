@@ -220,7 +220,7 @@ describe('CustomerDetailView tab strip overflow', () => {
   it('renders single prominent fixed bottom-right Müşteri Sohbeti trigger and high-contrast dark delete button', () => {
     render(<CustomerDetailView customer={SAMPLE_CUSTOMER} mode="page" />);
 
-    const deleteBtn = screen.getByRole('button', { name: 'Müşteriyi sil' });
+    const deleteBtn = screen.getByRole('button', { name: "Müşteriyi Silinenler'e taşı" });
     expect(deleteBtn.className).toContain('dark:text-rose-400');
 
     const chatButtons = screen.getAllByRole('button', {

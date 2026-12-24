@@ -1,10 +1,10 @@
 {
-  "version": "1.4.9",
+  "version": "1.5.0",
   "releasedAt": "2026-12-24",
-  "title": "K CRM v1.4.9 — Sadeleştirilmiş Mobil Arayüz & Daha Menüsü",
+  "title": "K CRM v1.5.0 — Tek Çatı Arşiv ve Silinenler (Çöp Kutusu)",
   "highlights": [
-    "Mobilde arama ve filtreler tek satıra indirildi; filtreler açılır/kapanır simgeye toplandı",
-    "Mobil müşteri kartları sadeleştirildi: yalnızca firma adı, aşama, son temas süresi ve hızlı WhatsApp eylemi görünür",
-    "Mobil alt menüde en sık kullanılan sekmeler + Daha menüsü bırakıldı (Günlük, Görevler, Genel Mailler, Ekip Sohbeti ve Ayarlar tek çekmecede)"
+    "Sol menüye Yönetim Günlüğü altına Arşiv ve Silinenler bölümleri eklendi",
+    "Süresi dolan, üretim dışı, pasif ve kaybedilen tüm talepler neden rozetiyle tek çatı altında Arşiv'e toplandı",
+    "Silinen müşteriler artık önce Silinenler'e (Çöp Kutusu) düşer; tüm düzenleyebilen kullanıcılar tek tıkla geri yükleyebilir veya kalıcı silebilir"
   ]
 }

@@ -21,6 +21,7 @@ import { ToastStack } from '@/components/ui/ToastStack/ToastStack';
 import { WhatsNewModal } from '@/components/ui/WhatsNewModal/WhatsNewModal';
 import { getConfiguredApiUrl } from '@/data/apiClient';
 import { triggerHaptic } from '@/domain/haptics';
+import { ArchiveView } from '@/features/archive/ArchiveView';
 import { LoginScreen } from '@/features/auth/LoginScreen';
 import { CalendarView } from '@/features/calendar/CalendarView';
 import { CustomerDetailView } from '@/features/customers/CustomerDetailView';
@@ -31,6 +32,7 @@ import { DashboardView } from '@/features/dashboard/DashboardView';
 import { JournalView } from '@/features/journal/JournalView';
 import { AppShell } from '@/features/layout/AppShell';
 import { AdminSettingsView } from '@/features/settings/AdminSettingsView';
+import { TrashView } from '@/features/trash/TrashView';
 import { PushControlsContext } from '@/hooks/PushControlsContext';
 import { useAppBackNavigation } from '@/hooks/useAppBackNavigation';
 import { usePwaUpdates } from '@/hooks/usePwaUpdates';
@@ -398,6 +400,10 @@ export function App() {
               <CalendarView initialSection="calendar" />
             ) : activeTab === 'journal' ? (
               <JournalView />
+            ) : activeTab === 'archive' ? (
+              <ArchiveView />
+            ) : activeTab === 'trash' ? (
+              <TrashView />
             ) : (
               <AdminSettingsView
                 pushState={pwa.pushState}

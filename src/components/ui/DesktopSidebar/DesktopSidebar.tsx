@@ -1,4 +1,5 @@
 import {
+  Archive,
   Bell,
   BookOpenText,
   CalendarDays,
@@ -15,12 +16,14 @@ import {
   Search,
   Settings,
   Sun,
+  Trash2,
   Users,
 } from 'lucide-react';
 import { GENERAL_CHAT_ID } from '@/domain/constants';
 import { countTotalUnreadCustomerEmails } from '@/domain/customerEmails';
 import { countUnreadPendingInboundEmails } from '@/domain/inboundEmail';
 import { canWrite, getUnreadCustomerChatCount } from '@/domain/permissions';
+import { isArchivedCustomer, isDeletedCustomer } from '@/domain/stages';
 import type { WorkspaceSectionId } from '@/domain/workspaceTabs';
 import { useCrmStore } from '@/store/useCrmStore';
 
@@ -34,6 +37,8 @@ const PRIMARY_NAV_ITEMS: Array<{
   { id: 'inbox', label: 'Genel Mailler', icon: Inbox },
   { id: 'calendar', label: 'Takvim & Görevler', icon: CalendarDays },
   { id: 'journal', label: 'Yönetim Günlüğü', icon: BookOpenText },
+  { id: 'archive', label: 'Arşiv', icon: Archive },
+  { id: 'trash', label: 'Silinenler', icon: Trash2 },
 ];
 
 export function DesktopSidebar() {
@@ -70,8 +75,11 @@ export function DesktopSidebar() {
   const unreadGeneralChat = getUnreadCustomerChatCount(customerMessages, GENERAL_CHAT_ID, user?.id);
   const myOpenTasks = tasks.filter((t) => !t.completed && t.assignedTo === user?.id).length;
   const unreadInboxCount = countUnreadPendingInboundEmails(inboundEmails, inboundReadIds);
+  const archivedCount = customers.filter((c) => isArchivedCustomer(c)).length;
+  const trashCount = customers.filter((c) => isDeletedCustomer(c)).length;
+  const activeCustomersForMail = customers.filter((c) => !isDeletedCustomer(c));
   const unreadCustomerEmailsCount = countTotalUnreadCustomerEmails(
-    customers,
+    activeCustomersForMail,
     customerEmails,
     emailReadAtByCustomer,
     emailReadIds,
@@ -170,7 +178,11 @@ export function DesktopSidebar() {
                 ? unreadCustomerEmailsCount
                 : item.id === 'calendar'
                   ? myOpenTasks
-                  : 0;
+                  : item.id === 'archive'
+                    ? archivedCount
+                    : item.id === 'trash'
+                      ? trashCount
+                      : 0;
           const isUnreadMailItem =
             (item.id === 'inbox' || item.id === 'customers') && badgeCount > 0;
           const badgeClass = isUnreadMailItem

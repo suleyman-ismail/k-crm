@@ -35,6 +35,7 @@ import {
   computeLossAnalytics,
   getActivePipelineStages,
   isActivePipelineStage,
+  isDeletedCustomer,
   isLostStage,
   isPassiveStage,
   isWonStage,
@@ -52,7 +53,8 @@ import { useCrmStore } from '@/store/useCrmStore';
 export function DashboardView() {
   const user = useCrmStore((s) => s.user);
   const users = useCrmStore((s) => s.users);
-  const customers = useCrmStore((s) => s.customers);
+  const allCustomers = useCrmStore((s) => s.customers);
+  const customers = allCustomers.filter((c) => !isDeletedCustomer(c));
   const customerTags = useCrmStore((s) => s.customerTags);
   const workspaceItems = useCrmStore((s) => s.workspaceItems);
   const customerMessages = useCrmStore((s) => s.customerMessages);

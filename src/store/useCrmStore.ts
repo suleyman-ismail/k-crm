@@ -13,6 +13,7 @@ import type {
   CustomerMessage,
   CustomerProject,
   CustomerStage,
+  CustomerArchiveReason,
   CustomerTag,
   CustomerTagColor,
   CustomerTask,
@@ -273,6 +274,10 @@ interface CrmStoreState {
   toggleCustomerPin: (id: string, pinned?: boolean) => Promise<void>;
   createCustomerTag: (label: string, color: CustomerTagColor) => Promise<CustomerTag | null>;
   deleteCustomerTag: (tagId: string) => Promise<void>;
+  archiveCustomer: (id: string, reason: CustomerArchiveReason, note?: string) => Promise<void>;
+  unarchiveCustomer: (id: string) => Promise<void>;
+  trashCustomer: (id: string) => Promise<void>;
+  restoreCustomer: (id: string) => Promise<void>;
   deleteCustomer: (id: string) => Promise<void>;
 
   saveWorkspaceItem: (
@@ -1888,6 +1893,141 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
         enqueueRemoteMutation('saveCustomerTagCatalog', { tags: nextCatalog });
       } else {
         await crmApi.saveCustomerTagCatalog(nextCatalog);
+        await get().hydrate(true);
+      }
+    },
+
+    archiveCustomer: async (id, reason, note) => {
+      const now = new Date().toISOString();
+      const cleanNote = (note ?? '').trim();
+      set((s) => ({
+        customers: s.customers.map((c) =>
+          c.id === id
+            ? {
+                ...c,
+                archivedReason: reason,
+                archivedAt: now,
+                pinned: false,
+                pinnedAt: '',
+                rejectionReason: cleanNote || c.rejectionReason,
+                updatedAt: now,
+              }
+            : c,
+        ),
+      }));
+      const label =
+        reason === 'expired' ? 'Süresi Doldu' : reason === 'out_of_scope' ? 'Üretim Dışı' : 'Diğer';
+      get().pushToast('info', `Müşteri Arşiv'e taşındı (${label}).`);
+
+      if (getConfiguredApiUrl()) {
+        enqueueRemoteMutation('archiveCustomer', { id, reason, note: cleanNote });
+      } else {
+        await crmApi.archiveCustomer(id, reason, cleanNote);
+        await get().hydrate(true);
+      }
+    },
+
+    unarchiveCustomer: async (id) => {
+      const now = new Date().toISOString();
+      set((s) => ({
+        customers: s.customers.map((c) => {
+          if (c.id !== id) return c;
+          const nextStage =
+            c.stage === 'passive' ||
+            c.stage === 'lost_customer' ||
+            c.stage === 'lost_quote' ||
+            c.stage === 'rejected'
+              ? c.stage === 'lost_quote'
+                ? 'quote_preparing'
+                : 'new_lead'
+              : c.stage;
+          return {
+            ...c,
+            stage: nextStage,
+            archivedReason: '',
+            archivedAt: '',
+            updatedAt: now,
+          };
+        }),
+      }));
+      get().pushToast('success', 'Müşteri arşivden çıkarılıp aktife alındı.');
+
+      if (getConfiguredApiUrl()) {
+        enqueueRemoteMutation('unarchiveCustomer', { id });
+      } else {
+        await crmApi.unarchiveCustomer(id);
+        await get().hydrate(true);
+      }
+    },
+
+    trashCustomer: async (id) => {
+      const now = new Date().toISOString();
+      const actorId = get().user?.id ?? '';
+      set((s) => {
+        const nextTabs = closeWorkspaceTabInList(
+          s.workspaceTabs,
+          s.activeWorkspaceTabId,
+          `customer:${id}`,
+        );
+        const tabRemoved = nextTabs.tabs.length !== s.workspaceTabs.length;
+        if (tabRemoved) {
+          savePersistedWorkspaceState(s.user?.id, nextTabs.tabs, nextTabs.activeTabId);
+        }
+        const synced =
+          tabRemoved && s.selectedCustomerId === id && s.customerViewMode === 'page'
+            ? syncFromWorkspaceTab(nextTabs.tabs, nextTabs.activeTabId, s.activeTab)
+            : {
+                workspaceTabs: nextTabs.tabs,
+                activeWorkspaceTabId: nextTabs.activeTabId,
+                selectedCustomerId: s.selectedCustomerId === id ? null : s.selectedCustomerId,
+                customerViewMode: s.selectedCustomerId === id ? ('modal' as const) : s.customerViewMode,
+              };
+        return {
+          ...synced,
+          customers: s.customers.map((c) =>
+            c.id === id
+              ? {
+                  ...c,
+                  deletedAt: now,
+                  deletedBy: actorId,
+                  pinned: false,
+                  pinnedAt: '',
+                  updatedAt: now,
+                }
+              : c,
+          ),
+        };
+      });
+      get().pushToast('info', "Müşteri Silinenler'e taşındı.");
+
+      if (getConfiguredApiUrl()) {
+        enqueueRemoteMutation('trashCustomer', { id });
+      } else {
+        await crmApi.trashCustomer(id);
+        await get().hydrate(true);
+      }
+    },
+
+    restoreCustomer: async (id) => {
+      const now = new Date().toISOString();
+      set((s) => ({
+        customers: s.customers.map((c) =>
+          c.id === id
+            ? {
+                ...c,
+                deletedAt: '',
+                deletedBy: '',
+                updatedAt: now,
+              }
+            : c,
+        ),
+      }));
+      get().pushToast('success', "Müşteri Silinenler'den geri yüklendi.");
+
+      if (getConfiguredApiUrl()) {
+        enqueueRemoteMutation('restoreCustomer', { id });
+      } else {
+        await crmApi.restoreCustomer(id);
         await get().hydrate(true);
       }
     },

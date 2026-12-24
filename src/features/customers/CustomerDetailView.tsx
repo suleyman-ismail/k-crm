@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  Archive,
   ArrowLeft,
   Calculator,
   ChevronDown,
@@ -17,9 +18,11 @@ import {
   MessageCircle,
   Phone,
   Pin,
+  RotateCcw,
   StickyNote,
   Trash2,
 } from 'lucide-react';
+import { ArchiveCustomerModal } from '@/components/ui/ArchiveCustomerModal/ArchiveCustomerModal';
 import { ConfirmModal } from '@/components/ui/ConfirmModal/ConfirmModal';
 import {
   CustomerEmailModal,
@@ -40,9 +43,13 @@ import {
   getUnreadInboundEmailSummary,
   type SequencedCustomerEmail,
 } from '@/domain/customerEmails';
-import { buildFollowUpDueDate } from '@/domain/stages';
+import {
+  buildFollowUpDueDate,
+  isArchivedCustomer,
+  isDeletedCustomer,
+} from '@/domain/stages';
 import { buildWhatsAppUrl } from '@/domain/pricing';
-import { canManageUsers, canWrite } from '@/domain/permissions';
+import { canWrite } from '@/domain/permissions';
 import { useCrmStore } from '@/store/useCrmStore';
 import type { Customer, CustomerDetailTab, CustomerStage, LostCustomerStage } from '@/types/crm';
 import { NewCustomerModal } from './NewCustomerModal';
@@ -70,7 +77,9 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
   const createCustomerTag = useCrmStore((s) => s.createCustomerTag);
   const deleteCustomerTag = useCrmStore((s) => s.deleteCustomerTag);
   const customerTags = useCrmStore((s) => s.customerTags);
-  const deleteCustomer = useCrmStore((s) => s.deleteCustomer);
+  const archiveCustomer = useCrmStore((s) => s.archiveCustomer);
+  const unarchiveCustomer = useCrmStore((s) => s.unarchiveCustomer);
+  const trashCustomer = useCrmStore((s) => s.trashCustomer);
   const saveTask = useCrmStore((s) => s.saveTask);
   const workspaceItems = useCrmStore((s) => s.workspaceItems);
   const customerEmails = useCrmStore((s) => s.customerEmails);
@@ -89,6 +98,7 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
   );
   const [lossModalOpen, setLossModalOpen] = useState(false);
   const [passiveModalOpen, setPassiveModalOpen] = useState(false);
+  const [archiveModalOpen, setArchiveModalOpen] = useState(false);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [showFollowUpPrompt, setShowFollowUpPrompt] = useState(false);
@@ -195,7 +205,8 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
   };
 
   const writable = canWrite(user);
-  const isAdmin = canManageUsers(user);
+  const archived = isArchivedCustomer(customer);
+  const deleted = isDeletedCustomer(customer);
 
   const notesCount = workspaceItems.filter(
     (w) => w.customerId === customer.id && w.bucket === 'note',
@@ -272,7 +283,7 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
   const handleConfirmDelete = async () => {
     setDeleting(true);
     try {
-      await deleteCustomer(customer.id);
+      await trashCustomer(customer.id);
       setDeleteModalOpen(false);
     } finally {
       setDeleting(false);
@@ -339,11 +350,33 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
           Düzenle
         </button>
       )}
-      {isAdmin && (
+      {writable && !deleted && (
+        archived ? (
+          <button
+            type="button"
+            onClick={() => void unarchiveCustomer(customer.id)}
+            className="inline-flex items-center gap-1 rounded-xl border border-[#F39211] bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-[#9A5200] hover:bg-amber-100 dark:bg-amber-950/40 dark:text-[#F39211]"
+          >
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Aktifleştir</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setArchiveModalOpen(true)}
+            className="inline-flex items-center gap-1 rounded-xl border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
+          >
+            <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Arşive Taşı</span>
+          </button>
+        )
+      )}
+      {writable && !deleted && (
         <button
           type="button"
           onClick={() => setDeleteModalOpen(true)}
-          aria-label="Müşteriyi sil"
+          aria-label="Müşteriyi Silinenler'e taşı"
+          title="Silinenler'e taşı"
           className="ms-auto flex h-8 w-8 items-center justify-center rounded-xl border border-rose-200 bg-white text-rose-600 transition hover:bg-rose-50 dark:border-rose-800/80 dark:bg-zinc-900 dark:text-rose-400 dark:hover:bg-rose-950/60 sm:ms-1"
         >
           <Trash2 className="h-3.5 w-3.5" />
@@ -766,11 +799,19 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
         onConfirm={handleLossConfirm}
       />
 
+      <ArchiveCustomerModal
+        open={archiveModalOpen}
+        companyName={customer.companyName}
+        initialNote={customer.rejectionReason}
+        onClose={() => setArchiveModalOpen(false)}
+        onConfirm={(reason, note) => archiveCustomer(customer.id, reason, note)}
+      />
+
       <ConfirmModal
         open={deleteModalOpen}
-        title="Müşteri Kaydını Sil"
-        description={`${customer.companyName} kaydını silmek istediğinize emin misiniz? Bu işlem geri alınamaz.`}
-        confirmLabel="Evet, Müşteriyi Sil"
+        title="Silinenler'e Taşı"
+        description={`${customer.companyName} kaydını Silinenler (Çöp Kutusu) bölümüne taşımak istediğinize emin misiniz? İstediğinizde geri yükleyebilirsiniz.`}
+        confirmLabel="Silinenler'e Taşı"
         cancelLabel="Vazgeç"
         tone="danger"
         busy={deleting}

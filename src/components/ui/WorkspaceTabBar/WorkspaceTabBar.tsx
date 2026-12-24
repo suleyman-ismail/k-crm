@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  Archive,
   BookOpenText,
   Building2,
   CalendarDays,
@@ -9,6 +10,7 @@ import {
   LayoutDashboard,
   MoreHorizontal,
   Settings,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
@@ -30,6 +32,8 @@ const SECTION_META: Record<
   inbox: { label: 'Genel Mailler', icon: Inbox },
   calendar: { label: 'Takvim & Görevler', icon: CalendarDays },
   journal: { label: 'Yönetim Günlüğü', icon: BookOpenText },
+  archive: { label: 'Arşiv', icon: Archive },
+  trash: { label: 'Silinenler', icon: Trash2 },
   settings: { label: 'Ayarlar', icon: Settings },
 };
 

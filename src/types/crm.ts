@@ -103,6 +103,8 @@ export interface UserProfile {
   createdAt: string;
 }
 
+export type CustomerArchiveReason = 'expired' | 'out_of_scope' | 'other';
+
 export interface Customer {
   id: string;
   companyName: string;
@@ -120,6 +122,10 @@ export interface Customer {
   cardColor?: CustomerCardColor;
   pinned?: boolean;
   pinnedAt?: string;
+  archivedReason?: CustomerArchiveReason | '';
+  archivedAt?: string;
+  deletedAt?: string;
+  deletedBy?: string;
   assignedTo: string;
   driveFolderId: string;
   driveFolderUrl: string;

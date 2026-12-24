@@ -246,7 +246,7 @@ describe('PinnedCustomerSquareGrid & CustomersListView pinned/colored cards', ()
     expect(screen.queryByRole('button', { name: /İlk Müşteriyi Ekle/i })).not.toBeInTheDocument();
   });
 
-  it('separates passive and lost customers out of Aktif tab and reactivates passive customers in one click', () => {
+  it('keeps passive and lost customers out of CustomersListView and shows unified Arşiv count', () => {
     const passiveCustomer: Customer = {
       ...REGULAR_CUSTOMER,
       id: 'cus_passive',
@@ -263,26 +263,21 @@ describe('PinnedCustomerSquareGrid & CustomersListView pinned/colored cards', ()
       rejectionReason: 'Fiyat yüksek',
       pinned: false,
     };
-    const updateCustomerStage = vi.fn().mockResolvedValue(undefined);
+    const setActiveTab = vi.fn();
     useCrmStore.setState({
       customers: [PINNED_CUSTOMER, REGULAR_CUSTOMER, passiveCustomer, lostCustomer],
-      updateCustomerStage,
+      setActiveTab,
     });
 
     render(<CustomersListView />);
 
-    expect(screen.getByRole('tab', { name: /Aktif.*2/i })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('Aktif Müşteriler')).toBeInTheDocument();
     expect(screen.queryByText('Izmir Wait Ltd')).not.toBeInTheDocument();
     expect(screen.queryByText('Ankara Lost Ltd')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('tab', { name: /Pasif.*1/i }));
-    expect(screen.getByText('Izmir Wait Ltd')).toBeInTheDocument();
-    expect(screen.getByText(/Arsa bekleniyor/i)).toBeInTheDocument();
-    expect(screen.queryByText('Balkan Modular EOOD')).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Aktifleştir' }));
-    expect(updateCustomerStage).toHaveBeenCalledWith('cus_passive', 'new_lead', '', {
-      suggestFollowUpToast: true,
-    });
+    const archiveBtn = screen.getByRole('button', { name: /Arşiv.*2/i });
+    expect(archiveBtn).toBeInTheDocument();
+    fireEvent.click(archiveBtn);
+    expect(setActiveTab).toHaveBeenCalledWith('archive');
   });
 });

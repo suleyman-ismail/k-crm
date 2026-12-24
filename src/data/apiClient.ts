@@ -10,6 +10,7 @@ import type {
   CustomerMessage,
   CustomerProject,
   CustomerStage,
+  CustomerArchiveReason,
   CustomerTag,
   CustomerTask,
   DeltaBootstrapResponse,
@@ -832,6 +833,99 @@ export const crmApi = {
     });
     writeLocalDb(db);
     return tags;
+  },
+
+  async archiveCustomer(id: string, reason: CustomerArchiveReason, note?: string): Promise<void> {
+    if (getConfiguredApiUrl()) {
+      await postGas('archiveCustomer', { id, reason, note: note ?? '' });
+      return;
+    }
+    const db = readLocalDb();
+    const now = new Date().toISOString();
+    const cleanNote = (note ?? '').trim();
+    db.customers = db.customers.map((c) =>
+      c.id === id
+        ? {
+            ...c,
+            archivedReason: reason,
+            archivedAt: now,
+            pinned: false,
+            pinnedAt: '',
+            rejectionReason: cleanNote || c.rejectionReason,
+            updatedAt: now,
+          }
+        : c,
+    );
+    writeLocalDb(db);
+  },
+
+  async unarchiveCustomer(id: string): Promise<void> {
+    if (getConfiguredApiUrl()) {
+      await postGas('unarchiveCustomer', { id });
+      return;
+    }
+    const db = readLocalDb();
+    const now = new Date().toISOString();
+    db.customers = db.customers.map((c) => {
+      if (c.id !== id) return c;
+      const nextStage =
+        c.stage === 'passive' || c.stage === 'lost_customer' || c.stage === 'lost_quote' || c.stage === 'rejected'
+          ? c.stage === 'lost_quote'
+            ? 'quote_preparing'
+            : 'new_lead'
+          : c.stage;
+      return {
+        ...c,
+        stage: nextStage,
+        archivedReason: '',
+        archivedAt: '',
+        updatedAt: now,
+      };
+    });
+    writeLocalDb(db);
+  },
+
+  async trashCustomer(id: string): Promise<void> {
+    if (getConfiguredApiUrl()) {
+      await postGas('trashCustomer', { id });
+      return;
+    }
+    const db = readLocalDb();
+    const actor = getLocalActor(db);
+    const now = new Date().toISOString();
+    db.customers = db.customers.map((c) =>
+      c.id === id
+        ? {
+            ...c,
+            deletedAt: now,
+            deletedBy: actor.id,
+            pinned: false,
+            pinnedAt: '',
+            updatedAt: now,
+          }
+        : c,
+    );
+    writeLocalDb(db);
+  },
+
+  async restoreCustomer(id: string): Promise<void> {
+    if (getConfiguredApiUrl()) {
+      await postGas('restoreCustomer', { id });
+      return;
+    }
+    const db = readLocalDb();
+    const now = new Date().toISOString();
+    db.customers = db.customers.map((c) =>
+      c.id === id
+        ? {
+            ...c,
+            deletedAt: '',
+            deletedBy: '',
+            updatedAt: now,
+          }
+        : c,
+    );
+    writeLocalDb(db);
   },
 
   async deleteCustomer(id: string): Promise<void> {
