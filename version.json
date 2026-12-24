@@ -1,11 +1,11 @@
 {
-  "version": "1.4.5",
+  "version": "1.4.6",
   "releasedAt": "2026-12-24",
-  "title": "K CRM v1.4.5 — Pasif Müşteri Durumu ve Takip Hatırlatmaları",
+  "title": "K CRM v1.4.6 — Çoklu E-posta Seçimi, Silme ve Belirgin Okundu Ayrımı",
   "highlights": [
-    "Kaybedilmemiş ama beklemedeki potansiyel müşteriler için yeni \"Pasif\" durumu eklendi",
-    "Müşteri listesinde Aktif / Pasif / Kaybedilen / Tümü sekmeleri ve Panoda (Kanban) ayrı \"Pasif\" sütunu açıldı",
-    "Pasife alırken isteğe bağlı bekleme nedeni, not ve otomatik takip görevi oluşturan hatırlatma tarihi seçilebilir",
-    "Pasif müşteriler listeden veya kart içinden tek tıkla tekrar \"Aktif\" duruma alınabilir"
+    "Genel Mailler ve Müşteri E-posta Kutusu'na Gmail tarzı onay kutuları ve \"Tümünü Seç\" çubuğu eklendi",
+    "Seçili e-postalar tek tıkla okundu/okunmadı işaretlenebilir veya onaylı toplu/tekil olarak kalıcı silinebilir",
+    "Silinen Gmail iletilerinin bir sonraki senkronizasyonda geri gelmesini önleyen arka uç kaydı eklendi",
+    "Okunmamış mailler parlak beyaz zemin ve kalın başlıkla, okunmuş mailler sönük gri zemin ve normal yazıyla net ayrıldı"
   ]
 }
