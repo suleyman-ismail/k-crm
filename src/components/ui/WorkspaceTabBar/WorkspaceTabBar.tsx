@@ -124,6 +124,7 @@ export function WorkspaceTabBar() {
 
   return (
     <nav
+      data-tour="workspace-tabs"
       aria-label="Açık çalışma alanı sekmeleri"
       className="sticky top-0 z-20 hidden h-12 shrink-0 items-center gap-1 border-b border-zinc-300/80 bg-zinc-200/90 px-2 backdrop-blur dark:border-[#2E3038] dark:bg-[#1E2026]/95 lg:flex"
     >

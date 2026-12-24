@@ -2,6 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MotionConfig } from 'framer-motion';
 import { CustomerQuickModal } from '@/components/ui/CustomerQuickModal/CustomerQuickModal';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary/ErrorBoundary';
+import { FeatureTour } from '@/components/ui/FeatureTour/FeatureTour';
+import {
+  FEATURE_TOUR_STEPS,
+  hasSeenFeatureTour,
+  markFeatureTourSeen,
+} from '@/domain/featureTour';
 import {
   InboundEmailInboxModal,
   InboundEmailInboxPage,
@@ -54,8 +60,21 @@ export function App() {
   const hydrate = useCrmStore((s) => s.hydrate);
 
   const [excelImportOpen, setExcelImportOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
 
   const pwa = usePwaUpdates(vapidPublicKey, user?.id);
+
+  useEffect(() => {
+    const handleStartTour = () => setTourOpen(true);
+    window.addEventListener('kcrm:start-tour', handleStartTour);
+    return () => window.removeEventListener('kcrm:start-tour', handleStartTour);
+  }, []);
+
+  useEffect(() => {
+    if (!user || pwa.whatsNewRelease || hasSeenFeatureTour()) return;
+    const timer = window.setTimeout(() => setTourOpen(true), 600);
+    return () => window.clearTimeout(timer);
+  }, [user, pwa.whatsNewRelease]);
   const swDeliveredNotifIdsRef = useRef<Set<string>>(new Set());
   const seenNotifIdsRef = useRef<Set<string> | null>(null);
   const seenNotifUserRef = useRef<string | null>(null);
@@ -335,6 +354,7 @@ export function App() {
           onDismiss={pwa.dismissWhatsNew}
           onDismissBanner={pwa.dismissUpdateBanner}
           onApplyUpdate={() => void pwa.applyUpdateNow()}
+          onStartTour={() => setTourOpen(true)}
         />
 
         <AppShell>
@@ -384,6 +404,19 @@ export function App() {
         <QuickSearchModal />
         <TeamChatDrawer />
         <NotificationsDrawer />
+        <FeatureTour
+          open={tourOpen}
+          steps={FEATURE_TOUR_STEPS}
+          onClose={() => {
+            markFeatureTourSeen();
+            setTourOpen(false);
+          }}
+          onComplete={() => {
+            markFeatureTourSeen();
+            setTourOpen(false);
+          }}
+          onNavigateTab={(tab) => setActiveTab(tab)}
+        />
         <ToastStack />
       </PushControlsContext.Provider>
     </ErrorBoundary>

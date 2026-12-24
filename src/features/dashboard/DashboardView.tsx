@@ -678,17 +678,19 @@ export function DashboardView() {
       </div>
 
       {/* Interactive Recharts Pipeline & Country Analytics */}
-      <DashboardCharts
-        stageData={stageCounts.map((s) => ({
-          id: s.id,
-          label: s.shortLabel,
-          count: s.count,
-          color: s.dotColor,
-        }))}
-        countryData={topCountries.map(([country, count]) => ({ country, count }))}
-        onSelectStage={() => setActiveTab('customers')}
-        onSelectCountry={() => setActiveTab('customers')}
-      />
+      <div data-tour="dashboard-charts">
+        <DashboardCharts
+          stageData={stageCounts.map((s) => ({
+            id: s.id,
+            label: s.shortLabel,
+            count: s.count,
+            color: s.dotColor,
+          }))}
+          countryData={topCountries.map(([country, count]) => ({ country, count }))}
+          onSelectStage={() => setActiveTab('customers')}
+          onSelectCountry={() => setActiveTab('customers')}
+        />
+      </div>
 
       {/* Collapsible Secondary Analytics & Team Directory */}
       <div className="space-y-3">
