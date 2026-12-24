@@ -25,6 +25,7 @@ import { TeamPhonePromptBanner } from '@/components/ui/TeamPhonePromptBanner/Tea
 import { WorkspaceTabBar } from '@/components/ui/WorkspaceTabBar/WorkspaceTabBar';
 import { GENERAL_CHAT_ID } from '@/domain/constants';
 import { countTotalUnreadCustomerEmails } from '@/domain/customerEmails';
+import { countUnreadPendingInboundEmails } from '@/domain/inboundEmail';
 import { canWrite, getUnreadCustomerChatCount } from '@/domain/permissions';
 import { useMobileKeyboardOpen } from '@/hooks/useMobileKeyboardOpen';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
@@ -46,6 +47,7 @@ const MOBILE_NAV_ITEMS: Array<{
 
 export function AppShell({ children }: AppShellProps) {
   const activeTab = useCrmStore((s) => s.activeTab);
+  const selectedCustomerId = useCrmStore((s) => s.selectedCustomerId);
   const setActiveTab = useCrmStore((s) => s.setActiveTab);
   const setNewCustomerModalOpen = useCrmStore((s) => s.setNewCustomerModalOpen);
   const setGeneralChatOpen = useCrmStore((s) => s.setGeneralChatOpen);
@@ -66,11 +68,15 @@ export function AppShell({ children }: AppShellProps) {
   const emailReadIds = useCrmStore((s) => s.emailReadIds);
   const emailUnreadIds = useCrmStore((s) => s.emailUnreadIds);
   const customerMessages = useCrmStore((s) => s.customerMessages);
+  const inboundEmails = useCrmStore((s) => s.inboundEmails);
+  const inboundReadIds = useCrmStore((s) => s.inboundReadIds);
   const notifications = useCrmStore((s) => s.notifications);
 
   const writable = canWrite(user);
   const unreadNotifs = notifications.filter((n) => !n.read).length;
   const unreadGeneralChat = getUnreadCustomerChatCount(customerMessages, GENERAL_CHAT_ID, user?.id);
+  const unreadInboxCount = countUnreadPendingInboundEmails(inboundEmails, inboundReadIds);
+  const hasMoreUnread = unreadGeneralChat > 0 || unreadInboxCount > 0;
   const unreadCustomerEmailsCount = countTotalUnreadCustomerEmails(
     customers,
     customerEmails,
@@ -105,6 +111,19 @@ export function AppShell({ children }: AppShellProps) {
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [profileMenuOpen]);
+
+  useEffect(() => {
+    if (!moreMenuOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMoreMenuOpen(false);
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [moreMenuOpen]);
+
+  useEffect(() => {
+    setMoreMenuOpen(false);
+  }, [activeTab, selectedCustomerId]);
   const pullRefresh = usePullToRefresh({
     enabled: Boolean(user),
     isRefreshing: syncing,
@@ -455,7 +474,7 @@ export function AppShell({ children }: AppShellProps) {
             type="button"
             onClick={() => setMoreMenuOpen((prev) => !prev)}
             aria-expanded={moreMenuOpen}
-            aria-label="Alt menü: Daha"
+            aria-label={`Alt menü: Daha${unreadInboxCount > 0 ? ` (${unreadInboxCount} okunmamış e-posta)` : ''}${unreadGeneralChat > 0 ? ` (${unreadGeneralChat} okunmamış mesaj)` : ''}`}
             className={`flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-semibold transition ${
               moreMenuOpen || isMoreTabActive
                 ? 'kcrm-orange-text'
@@ -464,10 +483,12 @@ export function AppShell({ children }: AppShellProps) {
           >
             <span className="relative inline-flex">
               <Menu className="h-5 w-5" />
-              {unreadGeneralChat > 0 && (
+              {hasMoreUnread && (
                 <span
                   aria-hidden="true"
-                  className="absolute -end-1.5 -top-1 h-2.5 w-2.5 rounded-full bg-[#F39211] ring-2 ring-white dark:ring-[#16171A]"
+                  className={`absolute -end-1.5 -top-1 h-2.5 w-2.5 rounded-full ring-2 ring-white dark:ring-[#16171A] ${
+                    unreadInboxCount > 0 ? 'bg-sky-600' : 'bg-[#F39211]'
+                  }`}
                 />
               )}
             </span>
@@ -541,14 +562,22 @@ export function AppShell({ children }: AppShellProps) {
                   setMoreMenuOpen(false);
                   setActiveTab('inbox');
                 }}
-                className={`flex items-center gap-2.5 rounded-2xl border px-3 py-3 text-start text-xs font-bold transition ${
+                aria-label={`Genel Mailler${unreadInboxCount > 0 ? ` (${unreadInboxCount} okunmamış e-posta)` : ''}`}
+                className={`flex items-center justify-between gap-2 rounded-2xl border px-3 py-3 text-start text-xs font-bold transition ${
                   activeTab === 'inbox'
                     ? 'border-[#F39211] bg-amber-50 text-[#9A5200] dark:bg-amber-950/40 dark:text-[#F39211]'
                     : 'border-zinc-200 bg-zinc-50 text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100'
                 }`}
               >
-                <Inbox className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
-                <span>Genel Mailler</span>
+                <span className="inline-flex items-center gap-2.5">
+                  <Inbox className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
+                  <span>Genel Mailler</span>
+                </span>
+                {unreadInboxCount > 0 && (
+                  <span className="rounded-full bg-sky-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+                    {unreadInboxCount > 9 ? '9+' : unreadInboxCount}
+                  </span>
+                )}
               </button>
 
               <button

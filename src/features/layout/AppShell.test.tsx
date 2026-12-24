@@ -68,6 +68,50 @@ describe('AppShell mobile bottom navigation permissions', () => {
     expect(screen.getByRole('button', { name: 'Yönetim Günlüğü' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Görevler' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Genel Mailler' })).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Diğer sayfalar ve araçlar' })).not.toBeInTheDocument();
+  });
+
+  it('shows unread inbound email badge on mobile Daha button and drawer Genel Mailler row', () => {
+    useCrmStore.setState({
+      inboundEmails: [
+        {
+          id: 'inb_mob_1',
+          gmailMessageId: 'gm_inb_1',
+          threadId: 'th_inb_1',
+          fromEmail: 'lead@example.com',
+          fromName: 'Lead Co',
+          toEmail: 'export@kadnargroup.com',
+          subject: 'Container quote',
+          snippet: 'Hello',
+          attachments: [],
+          status: 'pending',
+          matchedCustomerId: '',
+          receivedAt: new Date().toISOString(),
+          processedAt: '',
+        },
+      ],
+      inboundReadIds: [],
+    });
+
+    render(
+      <AppShell>
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    const moreBtn = screen.getByRole('button', {
+      name: 'Alt menü: Daha (1 okunmamış e-posta)',
+    });
+    expect(moreBtn).toBeInTheDocument();
+    expect(moreBtn.innerHTML).toContain('bg-sky-600');
+    fireEvent.click(moreBtn);
+
+    const inboxRow = screen.getByRole('button', {
+      name: 'Genel Mailler (1 okunmamış e-posta)',
+    });
+    expect(inboxRow).toBeInTheDocument();
+    expect(inboxRow.innerHTML).toContain('bg-sky-600');
   });
 
   it('shows unread customer email badge on mobile bottom nav Müşteriler item', () => {
