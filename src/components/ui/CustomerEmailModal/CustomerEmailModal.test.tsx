@@ -169,4 +169,90 @@ describe('CustomerEmailModal', () => {
     expect((screen.getByLabelText('Konu') as HTMLInputElement).value).toBe('Özel Taslak Konusu');
     expect(crmApi.getEmailSenderInfo).toHaveBeenCalledTimes(1);
   });
+
+  it('keeps replyThreadId for matching reply and clears it on template/recipient/subject change', async () => {
+    const onClose = vi.fn();
+    const { rerender } = render(
+      <CustomerEmailModal
+        open
+        customer={mockCustomer}
+        initialDraft={{
+          to: 'hans@berlinmodular.de',
+          subject: 'Re: Container Offer',
+          body: 'Hello Hans,',
+          replyThreadId: 'thr_abc123',
+        }}
+        onClose={onClose}
+      />,
+    );
+
+    await screen.findByLabelText('Gönderici e-posta adresi');
+    fireEvent.click(screen.getByRole('button', { name: /E-postayı Gönder/i }));
+    await waitFor(() => expect(sendCustomerEmailSpy).toHaveBeenCalledTimes(1));
+    expect(sendCustomerEmailSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ replyThreadId: 'thr_abc123' }),
+    );
+
+    // Changing recipient clears replyThreadId
+    sendCustomerEmailSpy.mockClear();
+    rerender(
+      <CustomerEmailModal
+        open={false}
+        customer={mockCustomer}
+        onClose={onClose}
+      />,
+    );
+    rerender(
+      <CustomerEmailModal
+        open
+        customer={mockCustomer}
+        initialDraft={{
+          to: 'hans@berlinmodular.de',
+          subject: 'Re: Container Offer',
+          body: 'Hello Hans,',
+          replyThreadId: 'thr_abc123',
+        }}
+        onClose={onClose}
+      />,
+    );
+    await screen.findByLabelText('Gönderici e-posta adresi');
+    fireEvent.change(screen.getByLabelText('Alıcı (Kime)'), {
+      target: { value: 'other@berlinmodular.de' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /E-postayı Gönder/i }));
+    await waitFor(() => expect(sendCustomerEmailSpy).toHaveBeenCalledTimes(1));
+    expect(sendCustomerEmailSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ replyThreadId: undefined }),
+    );
+
+    // Selecting a template clears replyThreadId
+    sendCustomerEmailSpy.mockClear();
+    rerender(
+      <CustomerEmailModal
+        open={false}
+        customer={mockCustomer}
+        onClose={onClose}
+      />,
+    );
+    rerender(
+      <CustomerEmailModal
+        open
+        customer={mockCustomer}
+        initialDraft={{
+          to: 'hans@berlinmodular.de',
+          subject: 'Re: Container Offer',
+          body: 'Hello Hans,',
+          replyThreadId: 'thr_abc123',
+        }}
+        onClose={onClose}
+      />,
+    );
+    await screen.findByLabelText('Gönderici e-posta adresi');
+    fireEvent.click(screen.getByRole('button', { name: 'TR: Teklif Gönderimi' }));
+    fireEvent.click(screen.getByRole('button', { name: /E-postayı Gönder/i }));
+    await waitFor(() => expect(sendCustomerEmailSpy).toHaveBeenCalledTimes(1));
+    expect(sendCustomerEmailSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ replyThreadId: undefined }),
+    );
+  });
 });

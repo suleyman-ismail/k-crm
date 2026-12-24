@@ -550,21 +550,58 @@ function persistStateSnapshot(state: CrmStoreState): void {
 }
 
 let emailReadSyncTimer: ReturnType<typeof setTimeout> | null = null;
+let emailReadDirtyEpoch = 0;
+let emailReadSyncedEpoch = 0;
+let emailReadSyncInFlight = 0;
+let emailReadSeededUserId = '';
 
 function clearScheduledEmailReadSync(): void {
   if (emailReadSyncTimer !== null) {
     clearTimeout(emailReadSyncTimer);
     emailReadSyncTimer = null;
   }
+  emailReadDirtyEpoch = 0;
+  emailReadSyncedEpoch = 0;
+  emailReadSyncInFlight = 0;
+  emailReadSeededUserId = '';
+}
+
+function isEmailReadStatePending(): boolean {
+  return (
+    emailReadSyncTimer !== null ||
+    emailReadSyncInFlight > 0 ||
+    emailReadDirtyEpoch > emailReadSyncedEpoch
+  );
+}
+
+function hasAnyEmailReadData(state: {
+  emailReadIds: string[];
+  emailUnreadIds: string[];
+  inboundReadIds: string[];
+  emailReadAtByCustomer: Record<string, string>;
+}): boolean {
+  return (
+    state.emailReadIds.length > 0 ||
+    state.emailUnreadIds.length > 0 ||
+    state.inboundReadIds.length > 0 ||
+    Object.keys(state.emailReadAtByCustomer).length > 0
+  );
 }
 
 export const useCrmStore = create<CrmStoreState>((set, get) => {
   const scheduleEmailReadStateSync = () => {
-    clearScheduledEmailReadSync();
+    emailReadDirtyEpoch += 1;
+    const targetEpoch = emailReadDirtyEpoch;
+    const targetUserId = get().user?.id;
+    if (emailReadSyncTimer !== null) {
+      clearTimeout(emailReadSyncTimer);
+      emailReadSyncTimer = null;
+    }
     emailReadSyncTimer = setTimeout(() => {
       emailReadSyncTimer = null;
       const st = get();
-      if (!st.user) return;
+      if (!st.user || (targetUserId && st.user.id !== targetUserId)) return;
+      emailReadSyncInFlight += 1;
       void crmApi
         .saveEmailReadState({
           emailReadIds: st.emailReadIds,
@@ -572,8 +609,16 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
           inboundReadIds: st.inboundReadIds,
           emailReadAtByCustomer: st.emailReadAtByCustomer,
         })
+        .then(() => {
+          if (get().user?.id === st.user?.id && targetEpoch > emailReadSyncedEpoch) {
+            emailReadSyncedEpoch = targetEpoch;
+          }
+        })
         .catch(() => {
           // Keep local state if offline or request fails transiently
+        })
+        .finally(() => {
+          if (emailReadSyncInFlight > 0) emailReadSyncInFlight -= 1;
         });
     }, 350);
   };
@@ -1278,7 +1323,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
               inboundEmails: data.inboundEmails ?? s.inboundEmails,
               customerEmails: data.customerEmails ?? s.customerEmails,
               emailReadAtByCustomer:
-                data.emailReadState && emailReadSyncTimer === null
+                data.emailReadState && !isEmailReadStatePending()
                   ? (() => {
                       applyServerReadState((data.user ?? s.user)?.id, data.emailReadState);
                       return data.emailReadState.emailReadAtByCustomer;
@@ -1287,19 +1332,19 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
                     ? s.emailReadAtByCustomer
                     : loadEmailReadMap((data.user ?? s.user)?.id),
               emailReadIds:
-                data.emailReadState && emailReadSyncTimer === null
+                data.emailReadState && !isEmailReadStatePending()
                   ? data.emailReadState.emailReadIds
                   : s.emailReadIds.length > 0
                     ? s.emailReadIds
                     : loadEmailReadIds((data.user ?? s.user)?.id),
               emailUnreadIds:
-                data.emailReadState && emailReadSyncTimer === null
+                data.emailReadState && !isEmailReadStatePending()
                   ? data.emailReadState.emailUnreadIds
                   : s.emailUnreadIds.length > 0
                     ? s.emailUnreadIds
                     : loadEmailUnreadIds((data.user ?? s.user)?.id),
               inboundReadIds:
-                data.emailReadState && emailReadSyncTimer === null
+                data.emailReadState && !isEmailReadStatePending()
                   ? data.emailReadState.inboundReadIds
                   : s.inboundReadIds.length > 0
                     ? s.inboundReadIds
@@ -1371,21 +1416,35 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
             customerProjects: data.customerProjects ?? [],
             inboundEmails: data.inboundEmails ?? [],
             customerEmails: data.customerEmails ?? [],
-            emailReadAtByCustomer: data.emailReadState
-              ? (() => {
-                  applyServerReadState(data.user?.id, data.emailReadState);
-                  return data.emailReadState.emailReadAtByCustomer;
-                })()
-              : loadEmailReadMap(data.user?.id),
-            emailReadIds: data.emailReadState
-              ? data.emailReadState.emailReadIds
-              : loadEmailReadIds(data.user?.id),
-            emailUnreadIds: data.emailReadState
-              ? data.emailReadState.emailUnreadIds
-              : loadEmailUnreadIds(data.user?.id),
-            inboundReadIds: data.emailReadState
-              ? data.emailReadState.inboundReadIds
-              : loadInboundReadIds(data.user?.id),
+            emailReadAtByCustomer:
+              data.emailReadState && !isEmailReadStatePending()
+                ? (() => {
+                    applyServerReadState(data.user?.id, data.emailReadState);
+                    return data.emailReadState.emailReadAtByCustomer;
+                  })()
+                : !userChanged &&
+                    isEmailReadStatePending() &&
+                    Object.keys(prevState.emailReadAtByCustomer).length > 0
+                  ? prevState.emailReadAtByCustomer
+                  : loadEmailReadMap(data.user?.id),
+            emailReadIds:
+              data.emailReadState && !isEmailReadStatePending()
+                ? data.emailReadState.emailReadIds
+                : !userChanged && isEmailReadStatePending() && prevState.emailReadIds.length > 0
+                  ? prevState.emailReadIds
+                  : loadEmailReadIds(data.user?.id),
+            emailUnreadIds:
+              data.emailReadState && !isEmailReadStatePending()
+                ? data.emailReadState.emailUnreadIds
+                : !userChanged && isEmailReadStatePending() && prevState.emailUnreadIds.length > 0
+                  ? prevState.emailUnreadIds
+                  : loadEmailUnreadIds(data.user?.id),
+            inboundReadIds:
+              data.emailReadState && !isEmailReadStatePending()
+                ? data.emailReadState.inboundReadIds
+                : !userChanged && isEmailReadStatePending() && prevState.inboundReadIds.length > 0
+                  ? prevState.inboundReadIds
+                  : loadInboundReadIds(data.user?.id),
             workspaceItems: data.workspaceItems ?? [],
             itemComments: data.itemComments ?? [],
             pricingItems: data.pricingItems ?? [],
@@ -1406,7 +1465,20 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
           });
         }
 
-        persistStateSnapshot(get());
+        // Seed local read history to server once when backend has no record yet (null)
+        const currentAfterHydrate = get();
+        if (
+          data.emailReadState === null &&
+          currentAfterHydrate.user?.id &&
+          emailReadSeededUserId !== currentAfterHydrate.user.id &&
+          !isEmailReadStatePending() &&
+          hasAnyEmailReadData(currentAfterHydrate)
+        ) {
+          emailReadSeededUserId = currentAfterHydrate.user.id;
+          scheduleEmailReadStateSync();
+        }
+
+        persistStateSnapshot(currentAfterHydrate);
       } catch (err) {
         if (!getStoredToken()) {
           resetAsyncRuntimeState('Oturum süresi doldu.');
@@ -2811,12 +2883,16 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
       if (deletedSet.size > 0) {
         const state = get();
         const nextRead = state.inboundReadIds.filter((id) => !deletedSet.has(id));
+        const readChanged = nextRead.length !== state.inboundReadIds.length;
         saveInboundReadIds(state.user?.id, nextRead);
         set((s) => ({
           inboundEmails: s.inboundEmails.filter((item) => !deletedSet.has(item.id)),
           inboundReadIds: nextRead,
         }));
         persistStateSnapshot(get());
+        if (readChanged) {
+          scheduleEmailReadStateSync();
+        }
       }
       const count = res.deletedCount;
       if (count > 0) {
@@ -2834,6 +2910,9 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
         const state = get();
         const nextRead = state.emailReadIds.filter((id) => !deletedSet.has(id));
         const nextUnread = state.emailUnreadIds.filter((id) => !deletedSet.has(id));
+        const readChanged =
+          nextRead.length !== state.emailReadIds.length ||
+          nextUnread.length !== state.emailUnreadIds.length;
         saveEmailReadIds(state.user?.id, nextRead);
         saveEmailUnreadIds(state.user?.id, nextUnread);
         set((s) => ({
@@ -2843,6 +2922,9 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
           emailUnreadIds: nextUnread,
         }));
         persistStateSnapshot(get());
+        if (readChanged) {
+          scheduleEmailReadStateSync();
+        }
       }
       const count = res.deletedCount;
       if (count > 0) {

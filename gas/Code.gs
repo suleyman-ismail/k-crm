@@ -56,6 +56,7 @@ const DATA_DOMAINS = [
   'notifications',
   'activityLogs',
   'backupStatus',
+  'emailReadState',
 ];
 const ACTION_AFFECTED_DOMAINS = {
   logout: ['sessions'],
@@ -360,13 +361,21 @@ function getDomainVersions_() {
     cache.put(VERSION_CACHE_KEY, serialized, 21600);
     return state;
   }
-  let changed = false;
+  const missingDomains = [];
   DATA_DOMAINS.forEach(function (d) {
     if (typeof state.domains[d] !== 'number') {
-      state.domains[d] = state.rev;
-      changed = true;
+      missingDomains.push(d);
     }
   });
+  let changed = false;
+  if (missingDomains.length > 0) {
+    const nextRev = Number(state.rev || 1) + 1;
+    state.rev = nextRev;
+    missingDomains.forEach(function (d) {
+      state.domains[d] = nextRev;
+    });
+    changed = true;
+  }
   const serialized = JSON.stringify(state);
   if (changed) props.setProperty(VERSION_PROP_KEY, serialized);
   cache.put(VERSION_CACHE_KEY, serialized, 21600);
@@ -2340,18 +2349,62 @@ function handleSendCustomerEmail_(ss, actor, payload) {
 
   try {
     let sentViaThreadReply = false;
-    if (replyThreadId && senderInfo.gmailAvailable && typeof GmailApp !== 'undefined' && GmailApp) {
+    if (
+      replyThreadId &&
+      toList.length === 1 &&
+      senderInfo.gmailAvailable &&
+      typeof GmailApp !== 'undefined' &&
+      GmailApp
+    ) {
       try {
         const thread = GmailApp.getThreadById(replyThreadId);
-        if (thread) {
-          if (isAlias) sendOpts.from = resolvedFrom;
-          thread.reply(body, sendOpts);
-          resolvedThreadId = String(thread.getId() || replyThreadId);
-          sentViaThreadReply = true;
+        if (thread && typeof thread.getMessages === 'function') {
+          const targetRecipient = String(toList[0] || '').trim().toLowerCase();
+          const targetNormSubject = normalizeEmailSubjectForReply_(subject);
+          const ownEmailSet = {};
+          const ownAddrs = []
+            .concat(senderInfo.accountEmail ? [senderInfo.accountEmail] : [])
+            .concat(senderInfo.aliases || [])
+            .concat(senderInfo.senders || []);
+          ownAddrs.forEach(function (addr) {
+            const clean = String(addr || '').trim().toLowerCase();
+            if (clean) ownEmailSet[clean] = true;
+          });
+          const msgs = thread.getMessages() || [];
+          let matchedMsg = null;
+          for (let mi = msgs.length - 1; mi >= 0; mi--) {
+            const msg = msgs[mi];
+            if (!msg) continue;
+            if (typeof msg.isDraft === 'function' && msg.isDraft()) continue;
+            const replyToAddrs = typeof msg.getReplyTo === 'function'
+              ? extractAllEmailsFromHeader_(msg.getReplyTo())
+              : [];
+            const fromAddrs = typeof msg.getFrom === 'function'
+              ? extractAllEmailsFromHeader_(msg.getFrom())
+              : [];
+            const candidateAddrs = replyToAddrs.length > 0 ? replyToAddrs : fromAddrs;
+            if (candidateAddrs.length !== 1) continue;
+            const candidate = candidateAddrs[0];
+            if (isAutomatedOrInternalSender_(candidate, ownEmailSet)) continue;
+            if (candidate !== targetRecipient) continue;
+            const msgNormSubject = typeof msg.getSubject === 'function'
+              ? normalizeEmailSubjectForReply_(msg.getSubject())
+              : '';
+            if (msgNormSubject !== targetNormSubject) continue;
+            matchedMsg = msg;
+            break;
+          }
+          if (matchedMsg && typeof matchedMsg.reply === 'function') {
+            const replyOpts = Object.assign({}, sendOpts);
+            if (isAlias) replyOpts.from = resolvedFrom;
+            matchedMsg.reply(body, replyOpts);
+            resolvedThreadId = String(thread.getId() || replyThreadId);
+            sentViaThreadReply = true;
+          }
         }
       } catch (replyErr) {
         // Fallback to sendEmail below if thread is inaccessible or deleted in Gmail
-        resolvedThreadId = replyThreadId;
+        resolvedThreadId = '';
       }
     }
     if (!sentViaThreadReply) {
@@ -2374,9 +2427,6 @@ function handleSendCustomerEmail_(ss, actor, payload) {
         if (replyTo) mailOpts.replyTo = replyTo;
         if (attachments.length > 0) mailOpts.attachments = attachments;
         MailApp.sendEmail(mailOpts);
-      }
-      if (!resolvedThreadId && replyThreadId) {
-        resolvedThreadId = replyThreadId;
       }
     }
   } catch (err) {
@@ -2762,6 +2812,15 @@ function isOurTeamHumanSender_(email, ownEmailSet) {
 function normalizeEmailSubjectForDedup_(raw) {
   return String(raw || '')
     .replace(/[\r\n]+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+function normalizeEmailSubjectForReply_(raw) {
+  return String(raw || '')
+    .replace(/^(?:\s*(?:re|fw|fwd|ynt|ile)\s*:\s*)+/i, '')
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/\s+/g, ' ')
     .trim()
     .toLowerCase();
 }
@@ -6072,20 +6131,13 @@ function sanitizeReadAtMap_(raw) {
 
 function getUserEmailReadState_(ss, userId) {
   const safeUserId = String(userId || '').trim();
-  const empty = {
-    emailReadIds: [],
-    emailUnreadIds: [],
-    inboundReadIds: [],
-    emailReadAtByCustomer: {},
-    updatedAt: '',
-  };
-  if (!safeUserId) return empty;
+  if (!safeUserId) return null;
   const metaRows = readTable_(ss, 'app_meta');
   const key = 'emailReadState:' + safeUserId;
   const row = metaRows.find(function (r) { return r.key === key; });
-  if (!row || !row.value) return empty;
+  if (!row || !row.value) return null;
   const parsed = parseJson_(row.value, null);
-  if (!parsed || typeof parsed !== 'object') return empty;
+  if (!parsed || typeof parsed !== 'object') return null;
   return {
     emailReadIds: sanitizeReadIdList_(parsed.emailReadIds),
     emailUnreadIds: sanitizeReadIdList_(parsed.emailUnreadIds),

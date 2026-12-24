@@ -379,7 +379,7 @@ export interface BootstrapPayload {
   customerProjects?: CustomerProject[];
   inboundEmails?: InboundEmailItem[];
   customerEmails?: CustomerEmailRecord[];
-  emailReadState?: EmailReadState;
+  emailReadState?: EmailReadState | null;
   workspaceItems: WorkspaceItem[];
   itemComments: ItemComment[];
   pricingItems: PricingItem[];

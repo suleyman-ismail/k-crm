@@ -121,6 +121,23 @@ function fileToBase64(file: File): Promise<string> {
   });
 }
 
+function normalizeEmailListForCompare(raw: string): string {
+  return raw
+    .split(/[,;]+/)
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean)
+    .sort()
+    .join(',');
+}
+
+function normalizeSubjectForReply(raw: string): string {
+  return raw
+    .replace(/^(?:\s*(?:re|fw|fwd|ynt|ile)\s*:\s*)+/i, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
 export interface CustomerEmailInitialDraft {
   to?: string;
   subject?: string;
@@ -167,6 +184,7 @@ export function CustomerEmailModal({
   const [showCc, setShowCc] = useState(false);
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
+  const [replyThreadId, setReplyThreadId] = useState('');
   const [selectedDriveIds, setSelectedDriveIds] = useState<string[]>([]);
   const [localFiles, setLocalFiles] = useState<EmailLocalAttachmentInput[]>([]);
   const [saveLocalToDrive, setSaveLocalToDrive] = useState(true);
@@ -175,6 +193,8 @@ export function CustomerEmailModal({
   const [errorMsg, setErrorMsg] = useState('');
 
   const initKeyRef = useRef<string>('');
+  const baseReplyRecipientRef = useRef<string>('');
+  const baseReplySubjectRef = useRef<string>('');
   const latestCustomerRef = useRef(customer);
   const latestDriveFilesRef = useRef(driveFiles);
   const latestUserNameRef = useRef(user?.fullName || 'Kadnar Group Export Team');
@@ -201,7 +221,8 @@ export function CustomerEmailModal({
       ? currentDriveFiles.find((f) => f.id === initialAttachmentId)
       : undefined;
 
-    setTo(initialDraft?.to ?? currentCustomer.email ?? '');
+    const nextTo = initialDraft?.to ?? currentCustomer.email ?? '';
+    setTo(nextTo);
     setCc('');
     setShowCc(false);
     setSelectedDriveIds(initialFile ? [initialFile.id] : []);
@@ -215,8 +236,23 @@ export function CustomerEmailModal({
       senderFullName: latestUserNameRef.current,
       attachmentTitle: initialFile?.title || initialFile?.fileName,
     });
-    setSubject(initialDraft?.subject ?? defaultTemplate.subject);
+    const nextSubject = initialDraft?.subject ?? defaultTemplate.subject;
+    setSubject(nextSubject);
     setBody(initialDraft?.body ?? defaultTemplate.body);
+    const nextReplyThreadId = initialDraft?.replyThreadId || '';
+    const nextRecipientList = nextTo
+      .split(/[,;]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (nextReplyThreadId && nextRecipientList.length === 1) {
+      setReplyThreadId(nextReplyThreadId);
+      baseReplyRecipientRef.current = normalizeEmailListForCompare(nextTo);
+      baseReplySubjectRef.current = normalizeSubjectForReply(nextSubject);
+    } else {
+      setReplyThreadId('');
+      baseReplyRecipientRef.current = '';
+      baseReplySubjectRef.current = '';
+    }
 
     let cancelled = false;
     setLoadingSender(true);
@@ -319,6 +355,9 @@ export function CustomerEmailModal({
     });
     setSubject(built.subject);
     setBody(built.body);
+    setReplyThreadId('');
+    baseReplyRecipientRef.current = '';
+    baseReplySubjectRef.current = '';
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -342,7 +381,7 @@ export function CustomerEmailModal({
       workspaceItemIds: selectedDriveIds,
       saveLocalAttachmentsToDrive: saveLocalToDrive,
       logAsNote: false,
-      replyThreadId: initialDraft?.replyThreadId || undefined,
+      replyThreadId: replyThreadId || undefined,
     });
 
     if (!parsed.success) {
@@ -445,7 +484,22 @@ export function CustomerEmailModal({
             type="text"
             required
             value={to}
-            onChange={(e) => setTo(e.target.value)}
+            onChange={(e) => {
+              const nextVal = e.target.value;
+              setTo(nextVal);
+              if (replyThreadId) {
+                const count = nextVal
+                  .split(/[,;]+/)
+                  .map((s) => s.trim())
+                  .filter(Boolean).length;
+                if (
+                  count !== 1 ||
+                  normalizeEmailListForCompare(nextVal) !== baseReplyRecipientRef.current
+                ) {
+                  setReplyThreadId('');
+                }
+              }
+            }}
             placeholder="musteri@firma.com (birden fazla için virgül)"
             className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-[#F39211] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
           />
@@ -505,7 +559,16 @@ export function CustomerEmailModal({
               required
               maxLength={200}
               value={subject}
-              onChange={(e) => setSubject(e.target.value)}
+              onChange={(e) => {
+                const nextVal = e.target.value;
+                setSubject(nextVal);
+                if (
+                  replyThreadId &&
+                  normalizeSubjectForReply(nextVal) !== baseReplySubjectRef.current
+                ) {
+                  setReplyThreadId('');
+                }
+              }}
               placeholder="E-posta konusu"
               className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm font-semibold text-zinc-900 focus:border-[#F39211] focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
             />
