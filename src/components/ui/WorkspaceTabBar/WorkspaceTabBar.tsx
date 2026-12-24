@@ -125,7 +125,7 @@ export function WorkspaceTabBar() {
   return (
     <nav
       aria-label="Açık çalışma alanı sekmeleri"
-      className="sticky top-0 z-20 hidden h-12 shrink-0 items-center gap-1 border-b border-zinc-200 bg-white/95 px-2 backdrop-blur dark:border-[#2E3038] dark:bg-[#16171A]/95 lg:flex"
+      className="sticky top-0 z-20 hidden h-12 shrink-0 items-center gap-1 border-b border-zinc-300/80 bg-zinc-200/90 px-2 backdrop-blur dark:border-[#2E3038] dark:bg-[#1E2026]/95 lg:flex"
     >
       {overflowLeft && (
         <button
@@ -177,12 +177,12 @@ export function WorkspaceTabBar() {
                       closeWorkspaceTab(tab.id);
                     }
                   }}
-                  className={`group flex h-9 shrink-0 items-center rounded-t-xl border-b-2 transition ${
+                  className={`group flex h-9 shrink-0 items-center rounded-t-xl border transition ${
                     isActive
-                      ? 'border-[#F39211] bg-[#F5F6F8] font-bold text-zinc-950 dark:bg-[#0D0E10] dark:text-white'
+                      ? 'relative z-10 -mb-px h-[37px] border-x border-t border-zinc-300/80 border-b-white bg-white font-bold text-zinc-950 shadow-[0_-1px_4px_rgba(0,0,0,0.06)] dark:border-[#2E3038] dark:border-b-[#0D0E10] dark:bg-[#0D0E10] dark:text-white'
                       : badgeCount > 0
-                        ? 'border-transparent font-bold text-zinc-900 hover:bg-zinc-100 dark:text-white dark:hover:bg-zinc-800/70'
-                        : 'border-transparent text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/70 dark:hover:text-zinc-100'
+                        ? 'border-transparent border-r-zinc-300/60 font-bold text-zinc-900 hover:bg-zinc-300/55 dark:border-r-zinc-700/60 dark:text-white dark:hover:bg-white/10'
+                        : 'border-transparent border-r-zinc-300/60 text-zinc-600 hover:bg-zinc-300/55 hover:text-zinc-900 dark:border-r-zinc-700/60 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-zinc-100'
                   }`}
                 >
                   <button
@@ -255,10 +255,10 @@ export function WorkspaceTabBar() {
                     closeWorkspaceTab(tab.id);
                   }
                 }}
-                className={`group flex h-9 shrink-0 items-center rounded-t-xl border-b-2 transition ${
+                className={`group flex h-9 shrink-0 items-center rounded-t-xl border transition ${
                   isActive
-                    ? 'border-[#F39211] bg-[#F5F6F8] font-bold text-zinc-950 dark:bg-[#0D0E10] dark:text-white'
-                    : 'border-transparent text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/70 dark:hover:text-zinc-100'
+                    ? 'relative z-10 -mb-px h-[37px] border-x border-t border-zinc-300/80 border-b-white bg-white font-bold text-zinc-950 shadow-[0_-1px_4px_rgba(0,0,0,0.06)] dark:border-[#2E3038] dark:border-b-[#0D0E10] dark:bg-[#0D0E10] dark:text-white'
+                    : 'border-transparent border-r-zinc-300/60 text-zinc-600 hover:bg-zinc-300/55 hover:text-zinc-900 dark:border-r-zinc-700/60 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-zinc-100'
                 }`}
               >
                 <button

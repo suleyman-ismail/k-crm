@@ -12,9 +12,11 @@ import {
   Pin,
   RotateCcw,
   Search,
+  Table2,
   UserRound,
   Wrench,
 } from 'lucide-react';
+import { CustomersDataTable } from '@/components/ui/CustomersDataTable/CustomersDataTable';
 import {
   CustomerTagChips,
   CustomerTagContextMenu,
@@ -40,13 +42,15 @@ import { useCrmStore } from '@/store/useCrmStore';
 import type { Customer, CustomerStage, LostCustomerStage } from '@/types/crm';
 import { CustomersBoardView } from './CustomersBoardView';
 
-type CustomersViewMode = 'list' | 'board';
+type CustomersViewMode = 'list' | 'board' | 'table';
 type StatusTab = 'active' | 'passive' | 'lost' | 'all';
 type StageFilterValue = CustomerStage | 'all' | 'active_all' | 'lost_all';
 
 function readInitialViewMode(): CustomersViewMode {
   try {
-    return localStorage.getItem('kcrm_customers_view') === 'board' ? 'board' : 'list';
+    const saved = localStorage.getItem('kcrm_customers_view');
+    if (saved === 'board' || saved === 'table') return saved;
+    return 'list';
   } catch {
     return 'list';
   }
@@ -380,6 +384,19 @@ export function CustomersListView() {
               <Kanban className="h-3.5 w-3.5" />
               Pano
             </button>
+            <button
+              type="button"
+              aria-pressed={viewMode === 'table'}
+              onClick={() => handleSetViewMode('table')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
+                viewMode === 'table'
+                  ? 'bg-[#1D1D1D] text-white dark:bg-zinc-100 dark:text-zinc-950'
+                  : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'
+              }`}
+            >
+              <Table2 className="h-3.5 w-3.5" />
+              Tablo
+            </button>
           </div>
 
           <button
@@ -459,7 +476,7 @@ export function CustomersListView() {
       )}
 
       {/* Search & Filters */}
-      <div className="space-y-2.5 rounded-2xl border border-zinc-200 bg-white p-3 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+      <div className="space-y-2.5 kcrm-card rounded-2xl p-3 shadow-xs ">
         <div className="relative">
           <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
           <input
@@ -572,7 +589,7 @@ export function CustomersListView() {
               'Farklı bir arama veya filtre deneyebilirsiniz.'
             )}
           </p>
-          {viewMode === 'list' && customers.length > 0 && statusTab !== 'all' && (
+          {(viewMode === 'list' || viewMode === 'table') && customers.length > 0 && statusTab !== 'all' && (
             <button
               type="button"
               onClick={() => handleSelectStatusTab('all')}
@@ -582,6 +599,11 @@ export function CustomersListView() {
             </button>
           )}
         </div>
+      ) : viewMode === 'table' ? (
+        <CustomersDataTable
+          customers={filtered}
+          onOpenCustomer={(id) => openCustomer(id)}
+        />
       ) : viewMode === 'board' ? (
         <CustomersBoardView
           customers={filtered}

@@ -118,7 +118,7 @@ export function CustomerTimelinePanel({ customer, onOpenTab }: CustomerTimelineP
       aria-label={`${customer.companyName} zaman akışı`}
       className="space-y-3"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-zinc-200 bg-white px-3.5 py-2.5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+      <div className="flex flex-wrap items-center justify-between gap-2 kcrm-card rounded-2xl px-3.5 py-2.5 shadow-xs ">
         <div className="flex min-w-0 items-center gap-2">
           <Clock className="h-4 w-4 shrink-0 text-[#F39211]" />
           <h2 className="text-xs font-extrabold text-zinc-900 dark:text-white">

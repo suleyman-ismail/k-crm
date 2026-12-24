@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { MotionConfig } from 'framer-motion';
 import { CustomerQuickModal } from '@/components/ui/CustomerQuickModal/CustomerQuickModal';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary/ErrorBoundary';
 import {
@@ -324,7 +325,8 @@ export function App() {
     : null;
 
   return (
-    <ErrorBoundary>
+    <MotionConfig reducedMotion="user">
+      <ErrorBoundary>
       <PushControlsContext.Provider value={pushControls}>
         {installBanner}
         <WhatsNewModal
@@ -336,30 +338,35 @@ export function App() {
         />
 
         <AppShell>
-          {activeCustomer && customerViewMode === 'page' ? (
-            <CustomerDetailView key={activeCustomer.id} customer={activeCustomer} mode="page" />
-          ) : activeTab === 'dashboard' ? (
-            <DashboardView />
-          ) : activeTab === 'customers' ? (
-            <CustomersListView />
-          ) : activeTab === 'inbox' ? (
-            <InboundEmailInboxPage />
-          ) : activeTab === 'tasks' ? (
-            <CalendarView initialSection="tasks" />
-          ) : activeTab === 'calendar' ? (
-            <CalendarView initialSection="calendar" />
-          ) : activeTab === 'journal' ? (
-            <JournalView />
-          ) : (
-            <AdminSettingsView
-              pushState={pwa.pushState}
-              canInstallPwa={Boolean(pwa.installPrompt)}
-              onEnablePush={pwa.enablePushNotifications}
-              onSendTestPush={pwa.sendTestPushNotification}
-              onInstallPwa={pwa.triggerInstallPrompt}
-              onOpenExcelImport={() => setExcelImportOpen(true)}
-            />
-          )}
+          <div
+            key={activeCustomer && customerViewMode === 'page' ? `cust-${activeCustomer.id}` : activeTab}
+            className="kcrm-view-enter"
+          >
+            {activeCustomer && customerViewMode === 'page' ? (
+              <CustomerDetailView key={activeCustomer.id} customer={activeCustomer} mode="page" />
+            ) : activeTab === 'dashboard' ? (
+              <DashboardView />
+            ) : activeTab === 'customers' ? (
+              <CustomersListView />
+            ) : activeTab === 'inbox' ? (
+              <InboundEmailInboxPage />
+            ) : activeTab === 'tasks' ? (
+              <CalendarView initialSection="tasks" />
+            ) : activeTab === 'calendar' ? (
+              <CalendarView initialSection="calendar" />
+            ) : activeTab === 'journal' ? (
+              <JournalView />
+            ) : (
+              <AdminSettingsView
+                pushState={pwa.pushState}
+                canInstallPwa={Boolean(pwa.installPrompt)}
+                onEnablePush={pwa.enablePushNotifications}
+                onSendTestPush={pwa.sendTestPushNotification}
+                onInstallPwa={pwa.triggerInstallPrompt}
+                onOpenExcelImport={() => setExcelImportOpen(true)}
+              />
+            )}
+          </div>
         </AppShell>
 
         <CustomerQuickModal
@@ -380,6 +387,7 @@ export function App() {
         <ToastStack />
       </PushControlsContext.Provider>
     </ErrorBoundary>
+    </MotionConfig>
   );
 }
 export default App;

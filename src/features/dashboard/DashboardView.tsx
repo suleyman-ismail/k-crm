@@ -23,6 +23,7 @@ import {
   CustomerTagChips,
   CustomerTagContextMenu,
 } from '@/components/ui/CustomerTagPicker/CustomerTagPicker';
+import { DashboardCharts } from '@/components/ui/DashboardCharts/DashboardCharts';
 import { PinnedCustomerSquareGrid } from '@/components/ui/PinnedCustomerSquareGrid/PinnedCustomerSquareGrid';
 import {
   CALENDAR_TYPE_META,
@@ -275,28 +276,32 @@ export function DashboardView() {
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="kcrm-card rounded-2xl p-4">
           <div className="flex items-center justify-between text-xs font-semibold text-zinc-500 dark:text-zinc-400">
             <span>Aktif Süreçler</span>
-            <Users className="h-4 w-4 text-[#F39211]" />
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#F39211]/15 text-[#F39211]">
+              <Users className="h-4 w-4" />
+            </span>
           </div>
-          <p className="mt-2 text-2xl font-extrabold text-zinc-900 dark:text-white">
+          <p className="mt-2.5 text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
             {activeDeals.length}
           </p>
-          <p className="mt-0.5 text-[11px] text-zinc-500">
+          <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
             Toplam {customers.length} firma{passiveCount > 0 ? ` · ${passiveCount} pasif` : ''}
           </p>
         </div>
 
-        <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="kcrm-card rounded-2xl p-4">
           <div className="flex items-center justify-between text-xs font-semibold text-zinc-500 dark:text-zinc-400">
             <span>Onaylı Hacim</span>
-            <TrendingUp className="h-4 w-4 text-emerald-600" />
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
+              <TrendingUp className="h-4 w-4" />
+            </span>
           </div>
-          <p className="mt-2 text-xl font-extrabold text-zinc-900 dark:text-white sm:text-2xl">
+          <p className="mt-2.5 text-xl font-extrabold tracking-tight text-zinc-900 dark:text-white sm:text-2xl">
             {formatMoney(wonSummary.totalSellEur, 'EUR')}
           </p>
-          <p className="mt-0.5 text-[11px] text-zinc-500">
+          <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
             {allowCosts && wonSummary.marginPercent !== null
               ? `Ort. Net Marj: %${wonSummary.marginPercent}`
               : `${wonCustomerIds.size} onaylı proje`}
@@ -306,13 +311,15 @@ export function DashboardView() {
         <button
           type="button"
           onClick={() => setActiveTab('tasks')}
-          className="rounded-2xl border border-zinc-200 bg-white p-4 text-start shadow-xs transition hover:border-[#F39211] dark:border-zinc-800 dark:bg-zinc-900"
+          className="kcrm-card-interactive rounded-2xl p-4 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F39211]/70"
         >
           <div className="flex items-center justify-between text-xs font-semibold text-zinc-500 dark:text-zinc-400">
             <span>Açık Görevler</span>
-            <CheckCircle2 className="h-4 w-4 text-sky-600" />
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-sky-500/12 text-sky-600 dark:text-sky-400">
+              <CheckCircle2 className="h-4 w-4" />
+            </span>
           </div>
-          <p className="mt-2 text-2xl font-extrabold text-zinc-900 dark:text-white">
+          <p className="mt-2.5 text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
             {openTasks.length}
           </p>
           <p className="mt-0.5 text-[11px] font-semibold kcrm-orange-text">
@@ -320,15 +327,17 @@ export function DashboardView() {
           </p>
         </button>
 
-        <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="kcrm-card rounded-2xl p-4">
           <div className="flex items-center justify-between text-xs font-semibold text-zinc-500 dark:text-zinc-400">
             <span>Yönetim Kararları</span>
-            <BookOpenText className="h-4 w-4 text-violet-600" />
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-violet-500/12 text-violet-600 dark:text-violet-400">
+              <BookOpenText className="h-4 w-4" />
+            </span>
           </div>
-          <p className="mt-2 text-2xl font-extrabold text-zinc-900 dark:text-white">
+          <p className="mt-2.5 text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
             {openDecisions.length}
           </p>
-          <p className="mt-0.5 text-[11px] text-zinc-500">
+          <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
             {managementJournal.length} günlük kaydı
           </p>
         </div>
@@ -520,7 +529,7 @@ export function DashboardView() {
 
       {/* Upcoming Calendar + Recent Customers (Daily Focus) */}
       <div className="grid gap-4 lg:grid-cols-2">
-        <div className="min-w-0 rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 sm:p-5">
+        <div className="min-w-0 kcrm-card rounded-2xl p-4 shadow-xs  sm:p-5">
           <div className="mb-3 flex items-center justify-between gap-2">
             <h2 className="inline-flex min-w-0 items-center gap-1.5 text-sm font-bold text-zinc-900 dark:text-white">
               <CalendarClock className="h-4 w-4 shrink-0 text-[#F39211]" />
@@ -565,7 +574,7 @@ export function DashboardView() {
           )}
         </div>
 
-        <div className="min-w-0 rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 sm:p-5">
+        <div className="min-w-0 kcrm-card rounded-2xl p-4 shadow-xs  sm:p-5">
           <div className="mb-3 flex items-center justify-between gap-2">
             <h2 className="text-sm font-bold text-zinc-900 dark:text-white">
               Son Eklenen Müşteriler
@@ -668,13 +677,26 @@ export function DashboardView() {
         </div>
       </div>
 
+      {/* Interactive Recharts Pipeline & Country Analytics */}
+      <DashboardCharts
+        stageData={stageCounts.map((s) => ({
+          id: s.id,
+          label: s.shortLabel,
+          count: s.count,
+          color: s.dotColor,
+        }))}
+        countryData={topCountries.map(([country, count]) => ({ country, count }))}
+        onSelectStage={() => setActiveTab('customers')}
+        onSelectCountry={() => setActiveTab('customers')}
+      />
+
       {/* Collapsible Secondary Analytics & Team Directory */}
       <div className="space-y-3">
         <button
           type="button"
           aria-expanded={analyticsExpanded}
           onClick={toggleAnalytics}
-          className="flex w-full items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-white px-4 py-3 text-start shadow-xs transition hover:border-[#F39211] dark:border-zinc-800 dark:bg-zinc-900"
+          className="flex w-full items-center justify-between gap-3 kcrm-card-interactive rounded-2xl px-4 py-3 text-start  "
         >
           <span className="flex min-w-0 items-center gap-2.5">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-zinc-100 text-[#F39211] dark:bg-zinc-800">
@@ -701,7 +723,7 @@ export function DashboardView() {
           <div className="space-y-4">
             {/* Pipeline Funnel + Country Distribution */}
             <div className="grid gap-4 lg:grid-cols-3">
-              <div className="min-w-0 rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 sm:p-5 lg:col-span-2">
+              <div className="min-w-0 kcrm-card rounded-2xl p-4 shadow-xs  sm:p-5 lg:col-span-2">
                 <div className="mb-3.5 flex items-center justify-between gap-2 sm:mb-4">
                   <h2 className="min-w-0 text-sm font-bold text-zinc-900 dark:text-white">
                     Satış &amp; Üretim Süreci Dağılımı
@@ -777,7 +799,7 @@ export function DashboardView() {
                 </div>
               </div>
 
-              <div className="min-w-0 rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="min-w-0 kcrm-card rounded-2xl p-5 shadow-xs ">
                 <div className="mb-4 flex items-center justify-between">
                   <h2 className="inline-flex items-center gap-1.5 text-sm font-bold text-zinc-900 dark:text-white">
                     <Globe2 className="h-4 w-4 text-[#F39211]" />
@@ -814,7 +836,7 @@ export function DashboardView() {
               return (
                 <section
                   aria-label="Ekip hızlı WhatsApp iletişimi"
-                  className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 sm:p-5"
+                  className="kcrm-card rounded-2xl p-4 shadow-xs  sm:p-5"
                 >
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">

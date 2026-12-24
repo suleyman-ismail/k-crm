@@ -201,7 +201,7 @@ export function CustomerMailboxPanel({
       className="space-y-3"
     >
       {/* Customer Mailbox Header Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+      <div className="flex flex-wrap items-center justify-between gap-3 kcrm-card rounded-2xl p-4 shadow-xs ">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <Mail className="h-4 w-4 shrink-0 text-[#F39211]" />
@@ -384,7 +384,7 @@ export function CustomerMailboxPanel({
           Seçili filtre veya aramayla eşleşen e-posta bulunamadı.
         </div>
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-xs divide-y divide-zinc-200/80 dark:border-zinc-800 dark:bg-zinc-900 dark:divide-zinc-800">
+        <div className="overflow-hidden kcrm-card rounded-2xl shadow-xs divide-y divide-zinc-200/80  dark:divide-zinc-800">
           {visibleEmails.map((email) => {
             const isInbound = email.direction === 'inbound';
             const isUnread = isInboundEmailUnread(

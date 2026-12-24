@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { CalendarClock, PauseCircle, X } from 'lucide-react';
+import { Button } from '@/components/ui/Button/Button';
+import { Input } from '@/components/ui/Input/Input';
 import { Modal } from '@/components/ui/Modal/Modal';
 import { PASSIVE_REASON_PRESETS, buildFollowUpDueDate } from '@/domain/stages';
 
@@ -156,7 +158,7 @@ export function PassiveCustomerModal({
           </div>
 
           <div className="flex items-center gap-2">
-            <input
+            <Input
               id="passive-reminder-due"
               type="datetime-local"
               aria-label="Hatırlatma tarihi ve saati"
@@ -165,20 +167,21 @@ export function PassiveCustomerModal({
                 setReminderDueAt(e.target.value);
                 setActiveReminderDays(null);
               }}
-              className="min-w-0 flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs font-medium text-zinc-900 focus:border-[#F39211] focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-white"
+              className="flex-1"
             />
             {reminderDueAt && (
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="icon"
                 aria-label="Hatırlatma tarihini temizle"
                 onClick={() => {
                   setReminderDueAt('');
                   setActiveReminderDays(null);
                 }}
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-zinc-300 bg-white text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
               >
                 <X className="h-4 w-4" />
-              </button>
+              </Button>
             )}
           </div>
           {reminderDueAt && (
@@ -189,21 +192,13 @@ export function PassiveCustomerModal({
         </div>
 
         <div className="flex items-center justify-end gap-2 pt-1">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
-          >
+          <Button type="button" variant="outline" onClick={onClose}>
             İptal
-          </button>
-          <button
-            type="submit"
-            disabled={submitting}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-800 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-slate-900 disabled:opacity-60 dark:bg-[#F39211] dark:text-[#1D1D1D] dark:hover:bg-[#e5850c]"
-          >
+          </Button>
+          <Button type="submit" variant="dark" disabled={submitting}>
             <PauseCircle className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Pasif Olarak Kaydet</span>
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>

@@ -616,7 +616,7 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
                 )}
               </div>
             ) : (
-              <div className="divide-y divide-zinc-200/80 overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-xs dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="divide-y divide-zinc-200/80 overflow-hidden kcrm-card rounded-2xl shadow-xs dark:divide-zinc-800 ">
                 {activeSectionItems.map((item) => {
                   const isSupplier = classifyInboundEmail(item) === 'supplier';
                   const isRead = inboundReadIds.includes(item.id);
@@ -1145,7 +1145,7 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
                 Henüz otomatik eşleşen veya arşivlenen e-posta kaydı yok.
               </div>
             ) : (
-              <div className="divide-y divide-zinc-200/80 overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-xs dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="divide-y divide-zinc-200/80 overflow-hidden kcrm-card rounded-2xl shadow-xs dark:divide-zinc-800 ">
                 {historyItems.map((item) => {
                   const matchedCustomer = item.matchedCustomerId
                     ? customers.find((c) => c.id === item.matchedCustomerId)

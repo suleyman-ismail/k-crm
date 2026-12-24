@@ -345,7 +345,7 @@ export function JournalView() {
         )
       ) : (
         /* Tutanak Geçmişi Vertical Milestone Timeline */
-        <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="kcrm-card rounded-2xl p-5 shadow-xs ">
           <h2 className="text-base font-extrabold text-zinc-900 dark:text-white">
             Kadnar Group — Tutanak Geçmişi
           </h2>
