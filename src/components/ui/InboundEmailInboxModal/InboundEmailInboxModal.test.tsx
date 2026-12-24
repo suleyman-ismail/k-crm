@@ -664,4 +664,69 @@ describe('InboundEmailInboxModal', () => {
     expect(screen.queryByText('First archived body text.')).not.toBeInTheDocument();
     expect(screen.getByText('Second archived body text.')).toBeInTheDocument();
   });
+
+  it('supports Gmail-style multi-select, bulk read/unread toggle, and confirmed delete', async () => {
+    const deleteInboundEmails = vi.fn().mockResolvedValue(2);
+    useCrmStore.setState({
+      deleteInboundEmails,
+      inboundReadIds: [],
+      inboundEmails: [
+        {
+          id: 'inb_m1',
+          gmailMessageId: 'gm_m1',
+          threadId: 'th_m1',
+          fromName: 'Lead One',
+          fromEmail: 'one@example.com',
+          toEmail: 'export@kadnargroup.com',
+          subject: 'First Inquiry Subject',
+          snippet: 'First inquiry body.',
+          attachments: [],
+          status: 'pending',
+          matchedCustomerId: '',
+          receivedAt: '2026-12-23T12:00:00.000Z',
+          processedAt: '2026-12-23T12:00:05.000Z',
+        },
+        {
+          id: 'inb_m2',
+          gmailMessageId: 'gm_m2',
+          threadId: 'th_m2',
+          fromName: 'Lead Two',
+          fromEmail: 'two@example.com',
+          toEmail: 'export@kadnargroup.com',
+          subject: 'Second Inquiry Subject',
+          snippet: 'Second inquiry body.',
+          attachments: [],
+          status: 'pending',
+          matchedCustomerId: '',
+          receivedAt: '2026-12-23T11:00:00.000Z',
+          processedAt: '2026-12-23T11:00:05.000Z',
+        },
+      ],
+    });
+
+    render(<InboundEmailInboxModal />);
+
+    expect(screen.getByTestId('inbound-email-row-inb_m1')).toHaveAttribute('data-read', 'false');
+    expect(screen.getByTestId('inbound-email-row-inb_m2')).toHaveAttribute('data-read', 'false');
+
+    // Select all via bulk toolbar checkbox
+    fireEvent.click(screen.getByLabelText('Bu sekmedeki tüm e-postaları seç'));
+    expect(screen.getByText('2 seçildi')).toBeInTheDocument();
+
+    // Mark selected read, then unread
+    fireEvent.click(screen.getByLabelText('Seçili e-postaları okundu olarak işaretle'));
+    expect(screen.getByTestId('inbound-email-row-inb_m1')).toHaveAttribute('data-read', 'true');
+    expect(screen.getByTestId('inbound-email-row-inb_m2')).toHaveAttribute('data-read', 'true');
+
+    fireEvent.click(screen.getByLabelText('Seçili e-postaları okunmadı olarak işaretle'));
+    expect(screen.getByTestId('inbound-email-row-inb_m1')).toHaveAttribute('data-read', 'false');
+
+    // Bulk delete with confirmation
+    fireEvent.click(screen.getByLabelText('Seçili e-postaları sil'));
+    expect(screen.getByText('2 e-posta silinsin mi?')).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('Seçili e-postaları kalıcı olarak silmeyi onayla'));
+    await waitFor(() => {
+      expect(deleteInboundEmails).toHaveBeenCalledWith(['inb_m1', 'inb_m2']);
+    });
+  });
 });

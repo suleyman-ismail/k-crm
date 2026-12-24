@@ -7,6 +7,7 @@ import {
   ChevronUp,
   ExternalLink,
   FolderOpen,
+  Loader2,
   Mail,
   MailOpen,
   MessageSquarePlus,
@@ -18,6 +19,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Trash2,
+  X,
 } from 'lucide-react';
 import {
   filterAndSortCustomerEmails,
@@ -61,6 +63,8 @@ export function CustomerMailboxPanel({
   const emailUnreadIds = useCrmStore((s) => s.emailUnreadIds);
   const markCustomerEmailsRead = useCrmStore((s) => s.markCustomerEmailsRead);
   const setCustomerEmailRead = useCrmStore((s) => s.setCustomerEmailRead);
+  const setCustomerEmailsRead = useCrmStore((s) => s.setCustomerEmailsRead);
+  const deleteCustomerEmails = useCrmStore((s) => s.deleteCustomerEmails);
   const workspaceItems = useCrmStore((s) => s.workspaceItems);
   const itemComments = useCrmStore((s) => s.itemComments);
   const addItemComment = useCrmStore((s) => s.addItemComment);
@@ -78,6 +82,9 @@ export function CustomerMailboxPanel({
   const [expandedEmailId, setExpandedEmailId] = useState<string | null>(null);
   const [bubbleEmailId, setBubbleEmailId] = useState<string | null>(null);
   const [commentText, setCommentText] = useState('');
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [confirmDeleteIds, setConfirmDeleteIds] = useState<string[] | null>(null);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   useEffect(() => {
     setFilter('all');
@@ -86,6 +93,8 @@ export function CustomerMailboxPanel({
     setExpandedEmailId(null);
     setBubbleEmailId(null);
     setCommentText('');
+    setSelectedIds([]);
+    setConfirmDeleteIds(null);
   }, [customer.id]);
 
   // Strictly isolated to this customer profile; assigns permanent #1..#N sequence numbers
@@ -104,6 +113,63 @@ export function CustomerMailboxPanel({
     () => filterAndSortCustomerEmails(sequenced, { filter, order, query }),
     [sequenced, filter, order, query],
   );
+
+  const visibleEmailIdSet = useMemo(
+    () => new Set(visibleEmails.map((em) => em.id)),
+    [visibleEmails],
+  );
+  const visibleSelectedIds = useMemo(
+    () => selectedIds.filter((id) => visibleEmailIdSet.has(id)),
+    [selectedIds, visibleEmailIdSet],
+  );
+  const visibleSelectedSet = useMemo(() => new Set(visibleSelectedIds), [visibleSelectedIds]);
+  const selectedInboundIds = useMemo(
+    () =>
+      visibleEmails
+        .filter((em) => em.direction === 'inbound' && visibleSelectedSet.has(em.id))
+        .map((em) => em.id),
+    [visibleEmails, visibleSelectedSet],
+  );
+  const allVisibleSelected =
+    visibleEmails.length > 0 && visibleSelectedIds.length === visibleEmails.length;
+  const someVisibleSelected = visibleSelectedIds.length > 0 && !allVisibleSelected;
+
+  const toggleSelectEmail = (id: string) => {
+    setConfirmDeleteIds(null);
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
+  };
+
+  const toggleSelectAllVisible = () => {
+    setConfirmDeleteIds(null);
+    if (allVisibleSelected) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(visibleEmails.map((em) => em.id));
+    }
+  };
+
+  const clearSelection = () => {
+    setSelectedIds([]);
+    setConfirmDeleteIds(null);
+  };
+
+  const handleConfirmDelete = async (idsToDelete: string[]) => {
+    if (!writable || bulkDeleting || idsToDelete.length === 0) return;
+    setBulkDeleting(true);
+    try {
+      await deleteCustomerEmails(idsToDelete);
+      const deletedSet = new Set(idsToDelete);
+      setSelectedIds((prev) => prev.filter((id) => !deletedSet.has(id)));
+      setExpandedEmailId((prev) => (prev && deletedSet.has(prev) ? null : prev));
+      setConfirmDeleteIds(null);
+    } catch (err) {
+      pushToast('error', err instanceof Error ? err.message : 'E-postalar silinemedi.');
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
 
   const customerFilesById = useMemo(() => {
     const map = new Map<string, WorkspaceItem>();
@@ -384,7 +450,111 @@ export function CustomerMailboxPanel({
           Seçili filtre veya aramayla eşleşen e-posta bulunamadı.
         </div>
       ) : (
-        <div className="overflow-hidden kcrm-card rounded-2xl shadow-xs divide-y divide-zinc-200/80  dark:divide-zinc-800">
+        <div className="space-y-2.5">
+          {/* Gmail-style Selection & Bulk Action Bar */}
+          <div
+            data-testid="mailbox-bulk-bar"
+            className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs transition ${
+              visibleSelectedIds.length > 0
+                ? 'border-[#F39211]/60 bg-amber-50/80 dark:border-[#F39211]/40 dark:bg-amber-950/25'
+                : 'border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900/60'
+            }`}
+          >
+            <div className="flex flex-wrap items-center gap-2.5">
+              <label className="inline-flex cursor-pointer items-center gap-2 select-none">
+                <input
+                  type="checkbox"
+                  checked={allVisibleSelected}
+                  ref={(el) => {
+                    if (el) el.indeterminate = someVisibleSelected;
+                  }}
+                  onChange={toggleSelectAllVisible}
+                  aria-label="Görünür tüm müşteri e-postalarını seç"
+                  className="h-4 w-4 rounded border-zinc-300 accent-[#F39211] focus-visible:outline-2 focus-visible:outline-[#F39211] dark:border-zinc-600"
+                />
+                <span className="font-bold text-zinc-700 dark:text-zinc-200">
+                  {visibleSelectedIds.length > 0
+                    ? `${visibleSelectedIds.length} seçildi`
+                    : 'Tümünü Seç'}
+                </span>
+              </label>
+
+              {selectedInboundIds.length > 0 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setCustomerEmailsRead(selectedInboundIds, true)}
+                    aria-label="Seçili gelen e-postaları okundu olarak işaretle"
+                    className="inline-flex items-center gap-1 rounded-lg border border-zinc-300 bg-white px-2 py-1 text-[11px] font-bold text-zinc-800 hover:border-sky-400 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                  >
+                    <MailOpen className="h-3.5 w-3.5 text-sky-600" aria-hidden="true" />
+                    <span>Okundu</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCustomerEmailsRead(selectedInboundIds, false)}
+                    aria-label="Seçili gelen e-postaları okunmadı olarak işaretle"
+                    className="inline-flex items-center gap-1 rounded-lg border border-zinc-300 bg-white px-2 py-1 text-[11px] font-bold text-zinc-800 hover:border-sky-400 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                  >
+                    <Mail className="h-3.5 w-3.5 text-sky-600" aria-hidden="true" />
+                    <span>Okunmadı</span>
+                  </button>
+                </>
+              )}
+
+              {visibleSelectedIds.length > 0 && writable && (
+                confirmDeleteIds && confirmDeleteIds.length === visibleSelectedIds.length ? (
+                  <div className="inline-flex flex-wrap items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-2 py-1 dark:border-rose-800 dark:bg-rose-950/60">
+                    <span className="text-[11px] font-bold text-rose-800 dark:text-rose-200">
+                      {visibleSelectedIds.length} e-posta silinsin mi?
+                    </span>
+                    <button
+                      type="button"
+                      disabled={bulkDeleting}
+                      onClick={() => void handleConfirmDelete(visibleSelectedIds)}
+                      aria-label="Seçili müşteri e-postalarını silmeyi onayla"
+                      className="inline-flex items-center gap-1 rounded-md bg-rose-600 px-2 py-0.5 text-[11px] font-bold text-white hover:bg-rose-700 disabled:opacity-60"
+                    >
+                      {bulkDeleting && <Loader2 className="h-3 w-3 animate-spin" />}
+                      <span>Evet, Sil</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={bulkDeleting}
+                      onClick={() => setConfirmDeleteIds(null)}
+                      className="rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-200/70 dark:text-zinc-300"
+                    >
+                      Vazgeç
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteIds(visibleSelectedIds)}
+                    aria-label="Seçili müşteri e-postalarını sil"
+                    className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-200"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Sil</span>
+                  </button>
+                )
+              )}
+            </div>
+
+            {visibleSelectedIds.length > 0 && (
+              <button
+                type="button"
+                onClick={clearSelection}
+                aria-label="Seçimi temizle"
+                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-zinc-600 hover:bg-zinc-200/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Seçimi Temizle</span>
+              </button>
+            )}
+          </div>
+
+          <div className="overflow-hidden kcrm-card rounded-2xl shadow-xs divide-y divide-zinc-200/80  dark:divide-zinc-800">
           {visibleEmails.map((email) => {
             const isInbound = email.direction === 'inbound';
             const isUnread = isInboundEmailUnread(
@@ -395,6 +565,7 @@ export function CustomerMailboxPanel({
             );
             const bodyText = (email.bodyText || '').trim();
             const isOpen = expandedEmailId === email.id;
+            const isSelected = visibleSelectedSet.has(email.id);
             const sentByName = email.sentByUserId ? usersById.get(email.sentByUserId) : undefined;
             const attachments = email.attachments ?? [];
             const emailComments = (emailCommentsMap.get(email.id) ?? []).slice().sort((a, b) =>
@@ -409,28 +580,41 @@ export function CustomerMailboxPanel({
               <article
                 key={email.id}
                 data-testid={`customer-email-card-${email.sequenceNumber}`}
+                data-read={isUnread ? 'false' : 'true'}
                 className={`border-s-4 transition ${
-                  isInbound
-                    ? 'border-s-sky-500 dark:border-s-sky-400'
-                    : 'border-s-slate-400 dark:border-s-slate-500'
-                } ${
                   isUnread
-                    ? 'bg-sky-50/60 dark:bg-sky-950/20'
-                    : isOpen
-                      ? 'bg-zinc-50/40 dark:bg-zinc-950/30'
-                      : ''
+                    ? 'border-s-sky-500 dark:border-s-sky-400'
+                    : isInbound
+                      ? 'border-s-transparent'
+                      : 'border-s-slate-300 dark:border-s-slate-700'
+                } ${
+                  isSelected
+                    ? 'bg-amber-50/75 dark:bg-amber-950/25'
+                    : isUnread
+                      ? 'bg-white dark:bg-zinc-900'
+                      : 'bg-zinc-100/75 dark:bg-zinc-950/70'
                 }`}
               >
-                {/* Compact single-line header row (tap/click to expand full email) */}
-                <button
-                  type="button"
-                  aria-expanded={isOpen}
-                  aria-controls={panelId}
-                  onClick={() => toggleExpanded(email.id, isOpen, isUnread)}
-                  className="flex w-full items-center gap-1.5 px-3 py-2.5 text-start transition hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-[#F39211] sm:gap-2.5 sm:px-4 dark:hover:bg-zinc-800/60"
-                >
+                {/* Compact single-line header row (checkbox separate from expand button) */}
+                <div className="flex items-center">
+                  <div className="flex shrink-0 items-center ps-2.5 sm:ps-3">
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      onChange={() => toggleSelectEmail(email.id)}
+                      aria-label={`#${email.sequenceNumber} numaralı e-postayı seç`}
+                      className="h-4 w-4 cursor-pointer rounded border-zinc-300 accent-[#F39211] focus-visible:outline-2 focus-visible:outline-[#F39211] dark:border-zinc-600"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    aria-controls={isOpen ? panelId : undefined}
+                    onClick={() => toggleExpanded(email.id, isOpen, isUnread)}
+                    className="flex min-w-0 flex-1 items-center gap-1.5 px-2.5 py-2.5 text-start transition hover:bg-zinc-200/40 focus-visible:outline-2 focus-visible:outline-[#F39211] sm:gap-2.5 sm:px-3 dark:hover:bg-zinc-800/60"
+                  >
                   <span
-                    className="inline-flex shrink-0 items-center rounded-md bg-zinc-100 px-1.5 py-0.5 text-[11px] font-extrabold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                    className="inline-flex shrink-0 items-center rounded-md bg-zinc-200/80 px-1.5 py-0.5 text-[11px] font-extrabold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
                   >
                     #{email.sequenceNumber}
                   </span>
@@ -440,7 +624,7 @@ export function CustomerMailboxPanel({
                     className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md ${
                       isInbound
                         ? 'bg-sky-100 text-sky-800 dark:bg-sky-950/80 dark:text-sky-200'
-                        : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200'
+                        : 'bg-slate-200/80 text-slate-700 dark:bg-slate-800 dark:text-slate-200'
                     }`}
                   >
                     {isInbound ? (
@@ -471,8 +655,10 @@ export function CustomerMailboxPanel({
                       </span>
                     )}
                     <span
-                      className={`min-w-0 truncate text-xs sm:text-[13px] dark:text-white ${
-                        isUnread ? 'font-extrabold text-zinc-950' : 'font-bold text-zinc-900'
+                      className={`min-w-0 truncate text-xs sm:text-[13px] ${
+                        isUnread
+                          ? 'font-extrabold text-zinc-950 dark:text-white'
+                          : 'font-normal text-zinc-600 dark:text-zinc-400'
                       }`}
                     >
                       {email.subject || '(Konusuz E-posta)'}
@@ -527,7 +713,11 @@ export function CustomerMailboxPanel({
 
                   <time
                     dateTime={email.occurredAt}
-                    className="shrink-0 whitespace-nowrap text-[10px] font-medium text-zinc-500 sm:text-[11px] dark:text-zinc-300"
+                    className={`shrink-0 whitespace-nowrap text-[10px] sm:text-[11px] ${
+                      isUnread
+                        ? 'font-bold text-zinc-900 dark:text-zinc-100'
+                        : 'font-normal text-zinc-500 dark:text-zinc-500'
+                    }`}
                   >
                     {formatEmailDateTime(email.occurredAt)}
                   </time>
@@ -539,7 +729,8 @@ export function CustomerMailboxPanel({
                       <ChevronDown className="h-4 w-4" aria-hidden="true" />
                     )}
                   </span>
-                </button>
+                  </button>
+                </div>
 
                 {/* Full Email Details (visible only when expanded) */}
                 {isOpen && (
@@ -643,6 +834,42 @@ export function CustomerMailboxPanel({
                             <Reply className="h-3.5 w-3.5 text-zinc-600 dark:text-zinc-300" />
                             <span>Yanıtla</span>
                           </button>
+                        )}
+                        {writable && (
+                          confirmDeleteIds && confirmDeleteIds.length === 1 && confirmDeleteIds[0] === email.id ? (
+                            <div className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-2 py-1 dark:border-rose-800 dark:bg-rose-950/60">
+                              <span className="text-[11px] font-bold text-rose-800 dark:text-rose-200">
+                                Silinsin mi?
+                              </span>
+                              <button
+                                type="button"
+                                disabled={bulkDeleting}
+                                onClick={() => void handleConfirmDelete([email.id])}
+                                className="rounded-md bg-rose-600 px-2 py-0.5 text-[11px] font-bold text-white hover:bg-rose-700 disabled:opacity-60"
+                              >
+                                Sil
+                              </button>
+                              <button
+                                type="button"
+                                disabled={bulkDeleting}
+                                onClick={() => setConfirmDeleteIds(null)}
+                                className="rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-200/70 dark:text-zinc-300"
+                              >
+                                Vazgeç
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={bulkDeleting}
+                              onClick={() => setConfirmDeleteIds([email.id])}
+                              aria-label={`#${email.sequenceNumber} numaralı e-postayı sil`}
+                              className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-white px-2.5 py-1 text-xs font-bold text-rose-600 transition hover:bg-rose-50 dark:border-rose-900 dark:bg-zinc-800 dark:text-rose-400 dark:hover:bg-rose-950/50"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Sil</span>
+                            </button>
+                          )
                         )}
                       </div>
                     </div>
@@ -750,6 +977,7 @@ export function CustomerMailboxPanel({
               </article>
             );
           })}
+          </div>
         </div>
       )}
 

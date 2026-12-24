@@ -118,6 +118,8 @@ const ACTION_AFFECTED_DOMAINS = {
   approveInboundEmail: ['inboundEmails', 'customerEmails', 'customers', 'workspaceItems', 'activityLogs', 'notifications'],
   linkInboundEmail: ['inboundEmails', 'customerEmails', 'customers', 'workspaceItems', 'activityLogs'],
   dismissInboundEmail: ['inboundEmails'],
+  deleteInboundEmails: ['inboundEmails'],
+  deleteCustomerEmails: ['customerEmails'],
   markEmailNotSpam: ['inboundEmails', 'customerEmails'],
   webhookCreateLead: ['customers', 'workspaceItems', 'activityLogs', 'notifications'],
 };
@@ -622,6 +624,10 @@ function dispatchMutation_(ss, actor, action, payload, token) {
       return handleLinkInboundEmail_(ss, actor, payload);
     case 'dismissInboundEmail':
       return handleDismissInboundEmail_(ss, actor, payload);
+    case 'deleteInboundEmails':
+      return handleDeleteInboundEmails_(ss, actor, payload);
+    case 'deleteCustomerEmails':
+      return handleDeleteCustomerEmails_(ss, actor, payload);
     case 'markEmailNotSpam':
       return handleMarkEmailNotSpam_(ss, actor, payload);
     case 'markCustomerMessagesRead':
@@ -3284,7 +3290,7 @@ function syncInboundEmailsInternal_(ss, opts) {
     nowIso,
   );
 
-  const processedSet = {};
+  const processedSet = getDeletedGmailIdsMap_();
   for (let ii = 0; ii < existingInbound.length; ii++) {
     const gid = String(existingInbound[ii].gmailMessageId || '').trim();
     if (gid) processedSet[gid] = true;
@@ -4147,6 +4153,118 @@ function handleDismissInboundEmail_(ss, actor, payload) {
       Object.assign({}, row, { status: 'dismissed', processedAt: nowIso }),
     ),
   };
+}
+
+function getDeletedGmailIdsList_() {
+  try {
+    const raw = PropertiesService.getScriptProperties().getProperty('KCRM_DELETED_GMAIL_IDS');
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(function (v) { return typeof v === 'string' && v.trim().length > 0; });
+  } catch (e) {
+    return [];
+  }
+}
+
+function getDeletedGmailIdsMap_() {
+  const map = {};
+  const list = getDeletedGmailIdsList_();
+  for (let i = 0; i < list.length; i++) {
+    map[list[i]] = true;
+  }
+  return map;
+}
+
+function recordDeletedGmailIds_(gmailIds) {
+  const incoming = [];
+  for (let i = 0; i < gmailIds.length; i++) {
+    const clean = String(gmailIds[i] || '').trim();
+    if (clean) incoming.push(clean);
+  }
+  if (incoming.length === 0) return;
+  try {
+    const current = getDeletedGmailIdsList_();
+    const seen = {};
+    const merged = [];
+    const pushUnique = function (val) {
+      if (!val || seen[val]) return;
+      seen[val] = true;
+      merged.push(val);
+    };
+    for (let j = 0; j < current.length; j++) pushUnique(current[j]);
+    for (let k = 0; k < incoming.length; k++) pushUnique(incoming[k]);
+    // Cap at 350 IDs (~6.6 KB) to stay safely under ScriptProperties 9 KB/value limit
+    const capped = merged.length > 350 ? merged.slice(merged.length - 350) : merged;
+    PropertiesService.getScriptProperties().setProperty(
+      'KCRM_DELETED_GMAIL_IDS',
+      JSON.stringify(capped),
+    );
+  } catch (e) {}
+}
+
+function normalizeEmailDeleteIds_(payload) {
+  const raw = payload && Array.isArray(payload.ids) ? payload.ids : [];
+  const seen = {};
+  const out = [];
+  for (let i = 0; i < raw.length; i++) {
+    const id = String(raw[i] || '').trim();
+    if (!id || seen[id]) continue;
+    seen[id] = true;
+    out.push(id);
+    if (out.length >= 200) break;
+  }
+  return out;
+}
+
+function handleDeleteInboundEmails_(ss, actor, payload) {
+  requireWrite_(actor);
+  const ids = normalizeEmailDeleteIds_(payload);
+  if (ids.length === 0) throw new Error('Silinecek e-posta seçilmedi.');
+  const idSet = {};
+  for (let i = 0; i < ids.length; i++) idSet[ids[i]] = true;
+
+  const rows = readTable_(ss, 'inbound_emails');
+  const deletedIds = [];
+  const gmailIds = [];
+  for (let r = 0; r < rows.length; r++) {
+    const row = rows[r];
+    const rowId = String(row.id || '');
+    if (!idSet[rowId]) continue;
+    deletedIds.push(rowId);
+    const gid = String(row.gmailMessageId || '').trim();
+    if (gid) gmailIds.push(gid);
+  }
+  recordDeletedGmailIds_(gmailIds);
+  for (let d = 0; d < deletedIds.length; d++) {
+    deleteRowByField_(ss, 'inbound_emails', 'id', deletedIds[d]);
+  }
+  return { deletedIds: deletedIds, deletedCount: deletedIds.length };
+}
+
+function handleDeleteCustomerEmails_(ss, actor, payload) {
+  requireWrite_(actor);
+  const ids = normalizeEmailDeleteIds_(payload);
+  if (ids.length === 0) throw new Error('Silinecek e-posta seçilmedi.');
+  const idSet = {};
+  for (let i = 0; i < ids.length; i++) idSet[ids[i]] = true;
+
+  const rows = readTable_(ss, 'customer_emails');
+  const deletedIds = [];
+  const gmailIds = [];
+  for (let r = 0; r < rows.length; r++) {
+    const row = rows[r];
+    const rowId = String(row.id || '');
+    if (!idSet[rowId]) continue;
+    deletedIds.push(rowId);
+    const gid = String(row.gmailMessageId || '').trim();
+    if (gid) gmailIds.push(gid);
+  }
+  recordDeletedGmailIds_(gmailIds);
+  for (let d = 0; d < deletedIds.length; d++) {
+    deleteRowByField_(ss, 'customer_emails', 'id', deletedIds[d]);
+  }
+  return { deletedIds: deletedIds, deletedCount: deletedIds.length };
 }
 
 function handleMarkEmailNotSpam_(ss, actor, payload) {

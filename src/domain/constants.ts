@@ -12,7 +12,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.4.5';
+export const APP_VERSION = '1.4.6';
 export const GENERAL_CHAT_ID = '__team_general__';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
@@ -276,6 +276,17 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.4.6',
+    releasedAt: '2026-12-24',
+    title: 'K CRM v1.4.6 — Çoklu E-posta Seçimi, Silme ve Belirgin Okundu Ayrımı',
+    highlights: [
+      'Genel Mailler ve Müşteri E-posta Kutusu\'na Gmail tarzı onay kutuları ve "Tümünü Seç" çubuğu eklendi',
+      'Seçili e-postalar tek tıkla okundu/okunmadı işaretlenebilir veya onaylı toplu/tekil olarak kalıcı silinebilir',
+      'Silinen Gmail iletilerinin bir sonraki senkronizasyonda geri gelmesini önleyen arka uç kaydı eklendi',
+      'Okunmamış mailler parlak beyaz zemin ve kalın başlıkla, okunmuş mailler sönük gri zemin ve normal yazıyla net ayrıldı',
+    ],
+  },
   {
     version: '1.4.5',
     releasedAt: '2026-12-24',

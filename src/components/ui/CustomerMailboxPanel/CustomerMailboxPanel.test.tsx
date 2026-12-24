@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buildEmailReplyDraft,
@@ -230,7 +230,7 @@ describe('CustomerMailboxPanel', () => {
     const outCards = screen.getAllByTestId(/customer-email-card-/);
     expect(outCards).toHaveLength(1);
     expect(outCards[0]).toHaveAttribute('data-testid', 'customer-email-card-2');
-    expect(outCards[0].className).toContain('border-s-slate-400');
+    expect(outCards[0].className).toContain('border-s-slate-300');
     expect(outCards[0].className).not.toContain('border-s-[#F39211]');
 
     // Expand #2 by clicking its title row to reveal body, attachments & Reply
@@ -315,8 +315,9 @@ describe('CustomerMailboxPanel', () => {
 
     // Expand #3 and open its comment bubble modal
     const rowBtn = screen.getByRole('button', { name: /#3.*Re: Plovdiv Steel Hangar Inquiry/i });
-    expect(rowBtn).toHaveAttribute('aria-controls', 'email-panel-eml_3');
+    expect(rowBtn).not.toHaveAttribute('aria-controls');
     fireEvent.click(rowBtn);
+    expect(rowBtn).toHaveAttribute('aria-controls', 'email-panel-eml_3');
 
     fireEvent.click(screen.getByLabelText('#3 numaralı e-posta için yorum baloncukları (2)'));
     expect(screen.getAllByText('Teklif maili').length).toBeGreaterThanOrEqual(2);
@@ -432,5 +433,41 @@ describe('CustomerMailboxPanel', () => {
     expect(
       screen.queryByText('Dear Miroslav, please find our initial offer attached.'),
     ).not.toBeInTheDocument();
+  });
+
+  it('supports Gmail-style multi-select, bulk read/unread toggle, and confirmed delete', async () => {
+    const deleteCustomerEmails = vi.fn().mockResolvedValue(2);
+    useCrmStore.setState({
+      emailReadAtByCustomer: {},
+      emailReadIds: ['eml_1'],
+      emailUnreadIds: ['eml_3'],
+      deleteCustomerEmails,
+    });
+
+    render(<CustomerMailboxPanel customer={customerA} />);
+
+    // Read vs unread distinction
+    expect(screen.getByTestId('customer-email-card-3')).toHaveAttribute('data-read', 'false');
+    expect(screen.getByTestId('customer-email-card-1')).toHaveAttribute('data-read', 'true');
+
+    // Select #3 and #1 without expanding either
+    fireEvent.click(screen.getByLabelText('#3 numaralı e-postayı seç'));
+    fireEvent.click(screen.getByLabelText('#1 numaralı e-postayı seç'));
+    expect(screen.getByText('2 seçildi')).toBeInTheDocument();
+    expect(
+      screen.queryByText('Thank you, can we revise the roof slope to 25 degrees?'),
+    ).not.toBeInTheDocument();
+
+    // Mark selected inbound emails as read
+    fireEvent.click(screen.getByLabelText('Seçili gelen e-postaları okundu olarak işaretle'));
+    expect(screen.getByTestId('customer-email-card-3')).toHaveAttribute('data-read', 'true');
+
+    // Delete with confirmation
+    fireEvent.click(screen.getByLabelText('Seçili müşteri e-postalarını sil'));
+    expect(screen.getByText('2 e-posta silinsin mi?')).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('Seçili müşteri e-postalarını silmeyi onayla'));
+    await waitFor(() => {
+      expect(deleteCustomerEmails).toHaveBeenCalledWith(['eml_3', 'eml_1']);
+    });
   });
 });

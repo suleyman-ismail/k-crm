@@ -1997,6 +1997,56 @@ export const crmApi = {
     return { inboundEmail: updated };
   },
 
+  async deleteInboundEmails(
+    ids: string[],
+  ): Promise<{ deletedIds: string[]; deletedCount: number }> {
+    const cleanIds = Array.from(new Set(ids.map((v) => v.trim()).filter(Boolean)));
+    if (cleanIds.length === 0) {
+      return { deletedIds: [], deletedCount: 0 };
+    }
+    if (getConfiguredApiUrl()) {
+      return postGas<{ deletedIds: string[]; deletedCount: number }>('deleteInboundEmails', {
+        ids: cleanIds,
+      });
+    }
+    const db = readLocalDb();
+    const actor = getLocalActor(db);
+    if (actor.role === 'VIEWER') {
+      throw new Error('İzleyici rolü e-posta silemez.');
+    }
+    const idSet = new Set(cleanIds);
+    const prev = db.inboundEmails ?? [];
+    const deletedIds = prev.filter((item) => idSet.has(item.id)).map((item) => item.id);
+    db.inboundEmails = prev.filter((item) => !idSet.has(item.id));
+    writeLocalDb(db);
+    return { deletedIds, deletedCount: deletedIds.length };
+  },
+
+  async deleteCustomerEmails(
+    ids: string[],
+  ): Promise<{ deletedIds: string[]; deletedCount: number }> {
+    const cleanIds = Array.from(new Set(ids.map((v) => v.trim()).filter(Boolean)));
+    if (cleanIds.length === 0) {
+      return { deletedIds: [], deletedCount: 0 };
+    }
+    if (getConfiguredApiUrl()) {
+      return postGas<{ deletedIds: string[]; deletedCount: number }>('deleteCustomerEmails', {
+        ids: cleanIds,
+      });
+    }
+    const db = readLocalDb();
+    const actor = getLocalActor(db);
+    if (actor.role === 'VIEWER') {
+      throw new Error('İzleyici rolü e-posta silemez.');
+    }
+    const idSet = new Set(cleanIds);
+    const prev = db.customerEmails ?? [];
+    const deletedIds = prev.filter((em) => idSet.has(em.id)).map((em) => em.id);
+    db.customerEmails = prev.filter((em) => !idSet.has(em.id));
+    writeLocalDb(db);
+    return { deletedIds, deletedCount: deletedIds.length };
+  },
+
   async markEmailNotSpam(
     kind: 'candidate' | 'email',
     id: string,

@@ -311,7 +311,9 @@ interface CrmStoreState {
   markCustomerMessagesRead: (customerId: string) => Promise<void>;
   markCustomerEmailsRead: (customerId: string) => void;
   setCustomerEmailRead: (emailId: string, read: boolean) => void;
+  setCustomerEmailsRead: (emailIds: string[], read: boolean) => void;
   setInboundEmailRead: (inboundId: string, read: boolean) => void;
+  setInboundEmailsRead: (inboundIds: string[], read: boolean) => void;
   markInboundEmailsRead: (inboundIds: string[]) => void;
 
   saveTask: (
@@ -390,6 +392,8 @@ interface CrmStoreState {
   approveInboundEmail: (input: ApproveInboundEmailInput) => Promise<InboundEmailResolutionResult>;
   linkInboundEmail: (id: string, customerId: string) => Promise<InboundEmailResolutionResult>;
   dismissInboundEmail: (id: string) => Promise<void>;
+  deleteInboundEmails: (ids: string[]) => Promise<number>;
+  deleteCustomerEmails: (ids: string[]) => Promise<number>;
   markEmailNotSpam: (kind: 'candidate' | 'email', id: string) => Promise<void>;
 }
 
@@ -2235,12 +2239,40 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
       set({ emailReadIds: nextRead, emailUnreadIds: nextUnread });
     },
 
+    setCustomerEmailsRead: (emailIds, read) => {
+      const validIds = Array.from(new Set(emailIds.filter((id) => Boolean(id))));
+      if (validIds.length === 0) return;
+      const idSet = new Set(validIds);
+      const state = get();
+      const nextRead = read
+        ? Array.from(new Set([...state.emailReadIds, ...validIds]))
+        : state.emailReadIds.filter((id) => !idSet.has(id));
+      const nextUnread = read
+        ? state.emailUnreadIds.filter((id) => !idSet.has(id))
+        : Array.from(new Set([...state.emailUnreadIds, ...validIds]));
+      saveEmailReadIds(state.user?.id, nextRead);
+      saveEmailUnreadIds(state.user?.id, nextUnread);
+      set({ emailReadIds: nextRead, emailUnreadIds: nextUnread });
+    },
+
     setInboundEmailRead: (inboundId, read) => {
       if (!inboundId) return;
       const state = get();
       const next = read
         ? Array.from(new Set([...state.inboundReadIds, inboundId]))
         : state.inboundReadIds.filter((id) => id !== inboundId);
+      saveInboundReadIds(state.user?.id, next);
+      set({ inboundReadIds: next });
+    },
+
+    setInboundEmailsRead: (inboundIds, read) => {
+      const validIds = Array.from(new Set(inboundIds.filter((id) => Boolean(id))));
+      if (validIds.length === 0) return;
+      const idSet = new Set(validIds);
+      const state = get();
+      const next = read
+        ? Array.from(new Set([...state.inboundReadIds, ...validIds]))
+        : state.inboundReadIds.filter((id) => !idSet.has(id));
       saveInboundReadIds(state.user?.id, next);
       set({ inboundReadIds: next });
     },
@@ -2697,6 +2729,53 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
       }));
       persistStateSnapshot(get());
       get().pushToast('info', 'Aday e-posta arşivlendi.');
+    },
+
+    deleteInboundEmails: async (ids) => {
+      const cleanIds = Array.from(new Set(ids.filter((id) => Boolean(id))));
+      if (cleanIds.length === 0) return 0;
+      const res = await crmApi.deleteInboundEmails(cleanIds);
+      const deletedSet = new Set(res.deletedIds);
+      if (deletedSet.size > 0) {
+        const state = get();
+        const nextRead = state.inboundReadIds.filter((id) => !deletedSet.has(id));
+        saveInboundReadIds(state.user?.id, nextRead);
+        set((s) => ({
+          inboundEmails: s.inboundEmails.filter((item) => !deletedSet.has(item.id)),
+          inboundReadIds: nextRead,
+        }));
+        persistStateSnapshot(get());
+      }
+      const count = res.deletedCount;
+      if (count > 0) {
+        get().pushToast('info', count === 1 ? 'E-posta silindi.' : `${count} e-posta silindi.`);
+      }
+      return count;
+    },
+
+    deleteCustomerEmails: async (ids) => {
+      const cleanIds = Array.from(new Set(ids.filter((id) => Boolean(id))));
+      if (cleanIds.length === 0) return 0;
+      const res = await crmApi.deleteCustomerEmails(cleanIds);
+      const deletedSet = new Set(res.deletedIds);
+      if (deletedSet.size > 0) {
+        const state = get();
+        const nextRead = state.emailReadIds.filter((id) => !deletedSet.has(id));
+        const nextUnread = state.emailUnreadIds.filter((id) => !deletedSet.has(id));
+        saveEmailReadIds(state.user?.id, nextRead);
+        saveEmailUnreadIds(state.user?.id, nextUnread);
+        set((s) => ({
+          customerEmails: s.customerEmails.filter((em) => !deletedSet.has(em.id)),
+          emailReadIds: nextRead,
+          emailUnreadIds: nextUnread,
+        }));
+        persistStateSnapshot(get());
+      }
+      const count = res.deletedCount;
+      if (count > 0) {
+        get().pushToast('info', count === 1 ? 'E-posta silindi.' : `${count} e-posta silindi.`);
+      }
+      return count;
     },
 
     markEmailNotSpam: async (kind, id) => {

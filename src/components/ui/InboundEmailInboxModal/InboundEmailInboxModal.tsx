@@ -16,7 +16,9 @@ import {
   Search,
   ShieldAlert,
   ShieldCheck,
+  Trash2,
   UserPlus,
+  X,
 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal/Modal';
 import { PRODUCT_GROUP_LABELS } from '@/domain/constants';
@@ -70,10 +72,12 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
   const rematchInboundEmails = useCrmStore((s) => s.rematchInboundEmails);
   const inboundReadIds = useCrmStore((s) => s.inboundReadIds);
   const setInboundEmailRead = useCrmStore((s) => s.setInboundEmailRead);
+  const setInboundEmailsRead = useCrmStore((s) => s.setInboundEmailsRead);
   const markInboundEmailsRead = useCrmStore((s) => s.markInboundEmailsRead);
   const approveInboundEmail = useCrmStore((s) => s.approveInboundEmail);
   const linkInboundEmail = useCrmStore((s) => s.linkInboundEmail);
   const dismissInboundEmail = useCrmStore((s) => s.dismissInboundEmail);
+  const deleteInboundEmails = useCrmStore((s) => s.deleteInboundEmails);
   const markEmailNotSpam = useCrmStore((s) => s.markEmailNotSpam);
   const openCustomer = useCrmStore((s) => s.openCustomer);
   const pushToast = useCrmStore((s) => s.pushToast);
@@ -104,6 +108,9 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
 
   const [busyId, setBusyId] = useState<string | null>(null);
   const [formError, setFormError] = useState('');
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [confirmDeleteIds, setConfirmDeleteIds] = useState<string[] | null>(null);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   const pendingItems = useMemo(
     () =>
@@ -181,6 +188,60 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
     setExpandedItemId(null);
     setActiveAction(null);
     setFormError('');
+    setSelectedIds([]);
+    setConfirmDeleteIds(null);
+  };
+
+  const currentTabItems = section === 'history' ? historyItems : activeSectionItems;
+  const currentTabItemIdSet = useMemo(
+    () => new Set(currentTabItems.map((i) => i.id)),
+    [currentTabItems],
+  );
+  const visibleSelectedIds = useMemo(
+    () => selectedIds.filter((id) => currentTabItemIdSet.has(id)),
+    [selectedIds, currentTabItemIdSet],
+  );
+  const visibleSelectedSet = useMemo(() => new Set(visibleSelectedIds), [visibleSelectedIds]);
+  const allCurrentSelected =
+    currentTabItems.length > 0 && visibleSelectedIds.length === currentTabItems.length;
+  const someCurrentSelected = visibleSelectedIds.length > 0 && !allCurrentSelected;
+
+  const toggleSelectItem = (id: string) => {
+    setConfirmDeleteIds(null);
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
+  };
+
+  const toggleSelectAllCurrent = () => {
+    setConfirmDeleteIds(null);
+    if (allCurrentSelected) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(currentTabItems.map((i) => i.id));
+    }
+  };
+
+  const clearSelection = () => {
+    setSelectedIds([]);
+    setConfirmDeleteIds(null);
+  };
+
+  const handleConfirmDelete = async (idsToDelete: string[]) => {
+    if (!writable || bulkDeleting || idsToDelete.length === 0) return;
+    setBulkDeleting(true);
+    try {
+      await deleteInboundEmails(idsToDelete);
+      const deletedSet = new Set(idsToDelete);
+      setSelectedIds((prev) => prev.filter((id) => !deletedSet.has(id)));
+      setExpandedItemId((prev) => (prev && deletedSet.has(prev) ? null : prev));
+      setActiveAction((prev) => (prev && deletedSet.has(prev.id) ? null : prev));
+      setConfirmDeleteIds(null);
+    } catch (err) {
+      pushToast('error', err instanceof Error ? err.message : 'E-postalar silinemedi.');
+    } finally {
+      setBulkDeleting(false);
+    }
   };
 
   const toggleRowExpanded = (
@@ -238,6 +299,8 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
     setExpandedItemId(null);
     setActiveAction(null);
     setFormError('');
+    setSelectedIds([]);
+    setConfirmDeleteIds(null);
     setOpen(false);
   };
 
@@ -572,6 +635,111 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
           )}
         </div>
 
+        {/* Gmail-style Selection & Bulk Action Bar */}
+        {currentTabItems.length > 0 && (writable || section !== 'history') && (
+          <div
+            data-testid="inbound-bulk-bar"
+            className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs transition ${
+              visibleSelectedIds.length > 0
+                ? 'border-[#F39211]/60 bg-amber-50/80 dark:border-[#F39211]/40 dark:bg-amber-950/25'
+                : 'border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900/60'
+            }`}
+          >
+            <div className="flex flex-wrap items-center gap-2.5">
+              <label className="inline-flex cursor-pointer items-center gap-2 select-none">
+                <input
+                  type="checkbox"
+                  checked={allCurrentSelected}
+                  ref={(el) => {
+                    if (el) el.indeterminate = someCurrentSelected;
+                  }}
+                  onChange={toggleSelectAllCurrent}
+                  aria-label="Bu sekmedeki tüm e-postaları seç"
+                  className="h-4 w-4 rounded border-zinc-300 accent-[#F39211] focus-visible:outline-2 focus-visible:outline-[#F39211] dark:border-zinc-600"
+                />
+                <span className="font-bold text-zinc-700 dark:text-zinc-200">
+                  {visibleSelectedIds.length > 0
+                    ? `${visibleSelectedIds.length} seçildi`
+                    : 'Tümünü Seç'}
+                </span>
+              </label>
+
+              {visibleSelectedIds.length > 0 && section !== 'history' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setInboundEmailsRead(visibleSelectedIds, true)}
+                    aria-label="Seçili e-postaları okundu olarak işaretle"
+                    className="inline-flex items-center gap-1 rounded-lg border border-zinc-300 bg-white px-2 py-1 text-[11px] font-bold text-zinc-800 hover:border-sky-400 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                  >
+                    <MailOpen className="h-3.5 w-3.5 text-sky-600" aria-hidden="true" />
+                    <span>Okundu</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setInboundEmailsRead(visibleSelectedIds, false)}
+                    aria-label="Seçili e-postaları okunmadı olarak işaretle"
+                    className="inline-flex items-center gap-1 rounded-lg border border-zinc-300 bg-white px-2 py-1 text-[11px] font-bold text-zinc-800 hover:border-sky-400 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                  >
+                    <Mail className="h-3.5 w-3.5 text-sky-600" aria-hidden="true" />
+                    <span>Okunmadı</span>
+                  </button>
+                </>
+              )}
+
+              {visibleSelectedIds.length > 0 && writable && (
+                confirmDeleteIds && confirmDeleteIds.length === visibleSelectedIds.length ? (
+                  <div className="inline-flex flex-wrap items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-2 py-1 dark:border-rose-800 dark:bg-rose-950/60">
+                    <span className="text-[11px] font-bold text-rose-800 dark:text-rose-200">
+                      {visibleSelectedIds.length} e-posta silinsin mi?
+                    </span>
+                    <button
+                      type="button"
+                      disabled={bulkDeleting}
+                      onClick={() => void handleConfirmDelete(visibleSelectedIds)}
+                      aria-label="Seçili e-postaları kalıcı olarak silmeyi onayla"
+                      className="inline-flex items-center gap-1 rounded-md bg-rose-600 px-2 py-0.5 text-[11px] font-bold text-white hover:bg-rose-700 disabled:opacity-60"
+                    >
+                      {bulkDeleting && <Loader2 className="h-3 w-3 animate-spin" />}
+                      <span>Evet, Sil</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={bulkDeleting}
+                      onClick={() => setConfirmDeleteIds(null)}
+                      className="rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-200/70 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                    >
+                      Vazgeç
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteIds(visibleSelectedIds)}
+                    aria-label="Seçili e-postaları sil"
+                    className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-200"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Sil</span>
+                  </button>
+                )
+              )}
+            </div>
+
+            {visibleSelectedIds.length > 0 && (
+              <button
+                type="button"
+                onClick={clearSelection}
+                aria-label="E-posta seçimini temizle"
+                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-zinc-600 hover:bg-zinc-200/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Seçimi Temizle</span>
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Pending, Supplier & Spam Candidates Section */}
         {(section === 'pending' || section === 'supplier' || section === 'spam') && (
           <div id={panelId} role="tabpanel" aria-labelledby={tabId(section)}>
@@ -633,36 +801,46 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
 
                   const stripeClass = item.isSpam
                     ? isRead
-                      ? 'border-s-rose-300/70 dark:border-s-rose-900/70'
+                      ? 'border-s-rose-200 dark:border-s-rose-950'
                       : 'border-s-rose-500 dark:border-s-rose-400'
                     : isRead
-                      ? 'border-s-zinc-300 dark:border-s-zinc-700'
+                      ? 'border-s-transparent'
                       : isSupplier
                         ? 'border-s-amber-500 dark:border-s-amber-400'
                         : 'border-s-sky-500 dark:border-s-sky-400';
 
-                  const bgClass = !isRead
-                    ? item.isSpam
-                      ? 'bg-rose-50/50 dark:bg-rose-950/20'
-                      : 'bg-sky-50/60 dark:bg-sky-950/20'
-                    : isOpen
-                      ? 'bg-zinc-50/40 dark:bg-zinc-950/30'
-                      : '';
+                  const isSelected = visibleSelectedSet.has(item.id);
+                  const bgClass = isSelected
+                    ? 'bg-amber-50/75 dark:bg-amber-950/25'
+                    : !isRead
+                      ? 'bg-white dark:bg-zinc-900'
+                      : 'bg-zinc-100/75 dark:bg-zinc-950/70';
 
                   return (
                     <article
                       key={item.id}
                       data-testid={`inbound-email-row-${item.id}`}
+                      data-read={isRead ? 'true' : 'false'}
                       className={`border-s-4 transition ${stripeClass} ${bgClass}`}
                     >
-                      {/* Compact single-line header row (click/tap to expand full mail) */}
-                      <button
-                        type="button"
-                        aria-expanded={isOpen}
-                        aria-controls={itemPanelId}
-                        onClick={() => toggleRowExpanded(item.id, isOpen, isRead, true)}
-                        className="flex w-full items-center gap-1.5 px-3 py-2.5 text-start transition hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-[#F39211] sm:gap-2.5 sm:px-4 dark:hover:bg-zinc-800/60"
-                      >
+                      {/* Compact single-line header row (checkbox separate from expand button) */}
+                      <div className="flex items-center">
+                        <div className="flex shrink-0 items-center ps-2.5 sm:ps-3">
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={() => toggleSelectItem(item.id)}
+                            aria-label={`${item.subject || item.fromEmail} e-postasını seç`}
+                            className="h-4 w-4 cursor-pointer rounded border-zinc-300 accent-[#F39211] focus-visible:outline-2 focus-visible:outline-[#F39211] dark:border-zinc-600"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          aria-expanded={isOpen}
+                          aria-controls={isOpen ? itemPanelId : undefined}
+                          onClick={() => toggleRowExpanded(item.id, isOpen, isRead, true)}
+                          className="flex min-w-0 flex-1 items-center gap-1.5 px-2.5 py-2.5 text-start transition hover:bg-zinc-200/40 focus-visible:outline-2 focus-visible:outline-[#F39211] sm:gap-2.5 sm:px-3 dark:hover:bg-zinc-800/60"
+                        >
                         <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
                           {!isRead && (
                             <span
@@ -699,7 +877,7 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
                             className={`min-w-0 truncate text-xs sm:text-[13px] ${
                               !isRead
                                 ? 'font-extrabold text-zinc-950 dark:text-white'
-                                : 'font-semibold text-zinc-700 dark:text-zinc-300'
+                                : 'font-normal text-zinc-600 dark:text-zinc-400'
                             }`}
                           >
                             {item.subject || '(Konusuz E-posta)'}
@@ -718,7 +896,11 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
 
                         <time
                           dateTime={item.receivedAt}
-                          className="shrink-0 whitespace-nowrap text-[10px] font-medium text-zinc-500 sm:text-[11px] dark:text-zinc-400"
+                          className={`shrink-0 whitespace-nowrap text-[10px] sm:text-[11px] ${
+                            !isRead
+                              ? 'font-bold text-zinc-900 dark:text-zinc-100'
+                              : 'font-normal text-zinc-500 dark:text-zinc-500'
+                          }`}
                         >
                           {formatEmailDateTime(item.receivedAt)}
                         </time>
@@ -730,7 +912,8 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
                             <ChevronDown className="h-4 w-4" aria-hidden="true" />
                           )}
                         </span>
-                      </button>
+                        </button>
+                      </div>
 
                       {/* Expanded Full Email Panel */}
                       {isOpen && (
@@ -901,16 +1084,52 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
                                 </button>
                               )}
 
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => void handleDismiss(item)}
-                                aria-label={`${item.fromEmail} aday e-postasını arşivle`}
-                                className="ms-auto inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-60 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
-                              >
-                                <Archive className="h-3.5 w-3.5" />
-                                <span>Yoksay</span>
-                              </button>
+                              <div className="ms-auto flex flex-wrap items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => void handleDismiss(item)}
+                                  aria-label={`${item.fromEmail} aday e-postasını arşivle`}
+                                  className="inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-60 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                                >
+                                  <Archive className="h-3.5 w-3.5" />
+                                  <span>Yoksay</span>
+                                </button>
+                                {confirmDeleteIds && confirmDeleteIds.length === 1 && confirmDeleteIds[0] === item.id ? (
+                                  <div className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-2 py-1 dark:border-rose-800 dark:bg-rose-950/60">
+                                    <span className="text-[11px] font-bold text-rose-800 dark:text-rose-200">
+                                      Silinsin mi?
+                                    </span>
+                                    <button
+                                      type="button"
+                                      disabled={bulkDeleting}
+                                      onClick={() => void handleConfirmDelete([item.id])}
+                                      className="rounded-md bg-rose-600 px-2 py-0.5 text-[11px] font-bold text-white hover:bg-rose-700 disabled:opacity-60"
+                                    >
+                                      Sil
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={bulkDeleting}
+                                      onClick={() => setConfirmDeleteIds(null)}
+                                      className="rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-200/70 dark:text-zinc-300"
+                                    >
+                                      Vazgeç
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={isBusy || bulkDeleting}
+                                    onClick={() => setConfirmDeleteIds([item.id])}
+                                    aria-label={`${item.fromEmail} e-postasını sil`}
+                                    className="inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-60 dark:text-rose-400 dark:hover:bg-rose-950/50"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                    <span>Sil</span>
+                                  </button>
+                                )}
+                              </div>
                             </div>
                           )}
 
@@ -1151,21 +1370,39 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
                     ? customers.find((c) => c.id === item.matchedCustomerId)
                     : undefined;
                   const isOpen = expandedItemId === item.id;
+                  const isSelected = visibleSelectedSet.has(item.id);
                   const histPanelId = `${mode}-inbound-item-${item.id}`;
 
                   return (
                     <article
                       key={item.id}
                       data-testid={`inbound-history-row-${item.id}`}
-                      className={`transition ${isOpen ? 'bg-zinc-50/40 dark:bg-zinc-950/30' : ''}`}
+                      className={`transition ${
+                        isSelected
+                          ? 'bg-amber-50/75 dark:bg-amber-950/25'
+                          : isOpen
+                            ? 'bg-zinc-50/60 dark:bg-zinc-950/40'
+                            : 'bg-zinc-100/60 dark:bg-zinc-950/55'
+                      }`}
                     >
-                      <div className="flex items-center gap-1.5 pe-2 sm:gap-2 sm:pe-3">
+                      <div className={`flex items-center gap-1.5 sm:gap-2 ${matchedCustomer ? 'pe-2 sm:pe-3' : ''}`}>
+                        {writable && (
+                          <div className="flex shrink-0 items-center ps-2.5 sm:ps-3">
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={() => toggleSelectItem(item.id)}
+                              aria-label={`${item.subject || item.fromEmail} e-postasını seç`}
+                              className="h-4 w-4 cursor-pointer rounded border-zinc-300 accent-[#F39211] focus-visible:outline-2 focus-visible:outline-[#F39211] dark:border-zinc-600"
+                            />
+                          </div>
+                        )}
                         <button
                           type="button"
                           aria-expanded={isOpen}
-                          aria-controls={histPanelId}
+                          aria-controls={isOpen ? histPanelId : undefined}
                           onClick={() => toggleRowExpanded(item.id, isOpen, true, false)}
-                          className="flex min-w-0 flex-1 items-center gap-1.5 px-3 py-2.5 text-start transition hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-[#F39211] sm:gap-2.5 sm:px-4 dark:hover:bg-zinc-800/60"
+                          className="flex min-w-0 flex-1 items-center gap-1.5 px-2.5 py-2.5 text-start transition hover:bg-zinc-200/40 focus-visible:outline-2 focus-visible:outline-[#F39211] sm:gap-2.5 sm:px-3 dark:hover:bg-zinc-800/60"
                         >
                           <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
                             <span className="shrink-0">{statusBadge(item.status)}</span>
@@ -1275,22 +1512,60 @@ function InboundEmailInboxShell({ mode }: { mode: 'modal' | 'page' }) {
                             </div>
                           )}
 
-                          {matchedCustomer && (
-                            <div className="flex justify-end pt-1">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (mode === 'modal') {
-                                    setOpen(false);
-                                  }
-                                  openCustomer(matchedCustomer.id, false, 'emails');
-                                }}
-                                aria-label={`${matchedCustomer.companyName} müşteri kartını aç`}
-                                className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs font-semibold text-zinc-800 hover:border-[#F39211] dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
-                              >
-                                <span>{matchedCustomer.companyName} — Müşteri Kartını Aç</span>
-                                <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[#F39211]" />
-                              </button>
+                          {(matchedCustomer || writable) && (
+                            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                              {writable && (
+                                confirmDeleteIds && confirmDeleteIds.length === 1 && confirmDeleteIds[0] === item.id ? (
+                                  <div className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-2 py-1 dark:border-rose-800 dark:bg-rose-950/60">
+                                    <span className="text-[11px] font-bold text-rose-800 dark:text-rose-200">
+                                      Silinsin mi?
+                                    </span>
+                                    <button
+                                      type="button"
+                                      disabled={bulkDeleting}
+                                      onClick={() => void handleConfirmDelete([item.id])}
+                                      className="rounded-md bg-rose-600 px-2 py-0.5 text-[11px] font-bold text-white hover:bg-rose-700 disabled:opacity-60"
+                                    >
+                                      Sil
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={bulkDeleting}
+                                      onClick={() => setConfirmDeleteIds(null)}
+                                      className="rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-200/70 dark:text-zinc-300"
+                                    >
+                                      Vazgeç
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={bulkDeleting}
+                                    onClick={() => setConfirmDeleteIds([item.id])}
+                                    aria-label={`${item.fromEmail} e-postasını sil`}
+                                    className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-60 dark:text-rose-400 dark:hover:bg-rose-950/50"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                    <span>Sil</span>
+                                  </button>
+                                )
+                              )}
+                              {matchedCustomer && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (mode === 'modal') {
+                                      setOpen(false);
+                                    }
+                                    openCustomer(matchedCustomer.id, false, 'emails');
+                                  }}
+                                  aria-label={`${matchedCustomer.companyName} müşteri kartını aç`}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs font-semibold text-zinc-800 hover:border-[#F39211] dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                                >
+                                  <span>{matchedCustomer.companyName} — Müşteri Kartını Aç</span>
+                                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[#F39211]" />
+                                </button>
+                              )}
                             </div>
                           )}
                         </div>
