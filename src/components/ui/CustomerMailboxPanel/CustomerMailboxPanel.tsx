@@ -732,6 +732,32 @@ export function CustomerMailboxPanel({
                     )}
                   </span>
                   </button>
+                  {isInbound && !isOpen && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setCustomerEmailRead(email.id, isUnread);
+                      }}
+                      title={isUnread ? 'Okundu işaretle' : 'Okunmadı işaretle'}
+                      aria-label={
+                        isUnread
+                          ? `#${email.sequenceNumber} numaralı e-postayı okundu olarak işaretle`
+                          : `#${email.sequenceNumber} numaralı e-postayı okunmadı olarak işaretle`
+                      }
+                      className={`mr-1.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition focus-visible:outline-2 focus-visible:outline-[#F39211] ${
+                        isUnread
+                          ? 'border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-300'
+                          : 'border-transparent text-zinc-400 hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700 dark:text-zinc-500 dark:hover:border-sky-800 dark:hover:bg-sky-950/60 dark:hover:text-sky-300'
+                      }`}
+                    >
+                      {isUnread ? (
+                        <MailOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                      ) : (
+                        <Mail className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                    </button>
+                  )}
                 </div>
 
                 {/* Full Email Details (visible only when expanded) */}

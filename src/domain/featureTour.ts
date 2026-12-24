@@ -33,9 +33,9 @@ const VERSION_TOUR_STEPS: Record<string, FeatureTourStep[]> = {
     {
       id: 'v147-inbox-multiselect',
       badge: 'E-posta',
-      title: 'Çoklu seçim, onaylı silme ve net okundu ayrımı',
+      title: 'Tek tıkla Okunmadı, çoklu seçim ve onaylı silme',
       description:
-        'Genel Mailler ve Müşteri E-posta Kutusu\'nda onay kutuları ile birden fazla mail seçebilir, tek tıkla okundu/okunmadı işaretleyebilir veya onaylı olarak kalıcı silebilirsiniz.',
+        'Kapalı e-posta satırlarının sağındaki simgeyle maili açmadan tek tıkla okundu/okunmadı işaretleyebilirsiniz. Onay kutularıyla toplu seçim ve onaylı kalıcı silme de hazır.',
       targetSelector: '[data-tour="inbox-toolbar"]',
       navigateTab: 'inbox',
     },

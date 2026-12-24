@@ -1,10 +1,10 @@
 {
   "version": "1.4.7",
   "releasedAt": "2026-12-24",
-  "title": "K CRM v1.4.7 — Sürüme Özel Yenilik Tanıtım Turu",
+  "title": "K CRM v1.4.7 — Sürüme Özel Tanıtım Turu & Tek Tıkla Okunmadı",
   "highlights": [
     "Tanıtım turu artık her güncellemede aynı sabit adımları tekrarlamak yerine o sürümün yeni özelliklerini gösterir",
     "Yeni sürümlerde özel vurgu adımı tanımlanmamışsa tur otomatik olarak o sürümün yenilik maddelerinden oluşturulur",
-    "Turu Başlat düğmesi açık olan sürümün kendi turunu açar ve görüldü kaydı sürüm bazlı tutulur"
+    "Genel Mailler ve Müşteri E-posta Kutusu'nda kapalı satırların sağına tek tıkla Okundu / Okunmadı düğmesi eklendi"
   ]
 }
