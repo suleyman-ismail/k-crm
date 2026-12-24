@@ -365,7 +365,12 @@ export function App() {
         <WhatsNewModal
           release={pwa.whatsNewRelease}
           updateReady={pwa.updateReady}
-          onDismiss={pwa.dismissWhatsNew}
+          onDismiss={() => {
+            if (!pwa.updateReady) {
+              markFeatureTourSeen(APP_VERSION);
+            }
+            pwa.dismissWhatsNew();
+          }}
           onDismissBanner={pwa.dismissUpdateBanner}
           onApplyUpdate={() => void pwa.applyUpdateNow()}
           onStartTour={(version) => {

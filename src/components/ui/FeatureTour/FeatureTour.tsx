@@ -46,7 +46,7 @@ export function FeatureTour({
     } else {
       setRect(null);
     }
-  }, [open]);
+  }, [open, steps]);
 
   const measureTarget = useCallback(() => {
     if (!open || !currentStep?.targetSelector) {

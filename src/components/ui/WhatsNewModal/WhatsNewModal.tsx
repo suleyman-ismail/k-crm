@@ -1,4 +1,6 @@
 import { Check, RefreshCw, Sparkles, X } from 'lucide-react';
+import { APP_VERSION } from '@/domain/constants';
+import { compareVersions } from '@/hooks/usePwaUpdates';
 import type { ChangelogRelease } from '@/types/crm';
 import { Modal } from '@/components/ui/Modal/Modal';
 
@@ -90,7 +92,7 @@ export function WhatsNewModal({
             </ul>
 
             <div className="flex flex-wrap justify-end gap-2 pt-2">
-              {onStartTour && (
+              {onStartTour && !updateReady && compareVersions(release.version, APP_VERSION) <= 0 && (
                 <button
                   type="button"
                   onClick={() => {

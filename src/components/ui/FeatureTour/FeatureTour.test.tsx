@@ -84,12 +84,44 @@ describe('FeatureTour', () => {
     expect(v144.some((s) => s.description.includes('aynı anda yalnızca bir e-posta'))).toBe(true);
   });
 
-  it('tracks seen state per version independently', () => {
+  it('tracks seen state monotonically and never records a future version', () => {
     expect(hasSeenFeatureTour('1.4.7')).toBe(false);
     markFeatureTourSeen('1.4.6');
     expect(hasSeenFeatureTour('1.4.6')).toBe(true);
     expect(hasSeenFeatureTour('1.4.7')).toBe(false);
+
     markFeatureTourSeen('1.4.7');
     expect(hasSeenFeatureTour('1.4.7')).toBe(true);
+
+    // Replaying an older version must not downgrade seen version
+    markFeatureTourSeen('1.4.5');
+    expect(hasSeenFeatureTour('1.4.7')).toBe(true);
+
+    // Recording a remote future version must be ignored
+    markFeatureTourSeen('9.9.9');
+    expect(hasSeenFeatureTour('9.9.9')).toBe(false);
+  });
+
+  it('resets stepIndex when steps change while open', () => {
+    const otherSteps: FeatureTourStep[] = [
+      { id: 'n1', badge: 'v2', title: 'Yeni Adım 1', description: 'Yeni açıklama' },
+    ];
+    const { rerender } = render(
+      <MotionConfig reducedMotion="user">
+        <FeatureTour open steps={sampleSteps} onClose={vi.fn()} onComplete={vi.fn()} />
+      </MotionConfig>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /İleri/i }));
+    expect(screen.getByText('İkinci Adım')).toBeInTheDocument();
+
+    rerender(
+      <MotionConfig reducedMotion="user">
+        <FeatureTour open steps={otherSteps} onClose={vi.fn()} onComplete={vi.fn()} />
+      </MotionConfig>,
+    );
+
+    expect(screen.getByText('Yeni Adım 1')).toBeInTheDocument();
+    expect(screen.getByText('1 / 1')).toBeInTheDocument();
   });
 });

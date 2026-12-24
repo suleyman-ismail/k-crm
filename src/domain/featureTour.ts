@@ -1,5 +1,16 @@
 import { APP_VERSION, CHANGELOG_RELEASES } from '@/domain/constants';
 
+function compareTourVersions(a: string, b: string): number {
+  const pa = a.split('.').map((n) => Number.parseInt(n, 10) || 0);
+  const pb = b.split('.').map((n) => Number.parseInt(n, 10) || 0);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    const diff = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (diff !== 0) return diff > 0 ? 1 : -1;
+  }
+  return 0;
+}
+
 export const FEATURE_TOUR_VERSION = APP_VERSION;
 export const FEATURE_TOUR_STORAGE_KEY = 'kcrm_feature_tour_seen_version';
 
@@ -159,7 +170,9 @@ export function hasSeenFeatureTour(
   version: string = APP_VERSION,
 ): boolean {
   try {
-    return localStorage.getItem(FEATURE_TOUR_STORAGE_KEY) === version;
+    const seen = localStorage.getItem(FEATURE_TOUR_STORAGE_KEY);
+    if (!seen) return false;
+    return compareTourVersions(seen, version) >= 0;
   } catch {
     return true;
   }
@@ -167,6 +180,9 @@ export function hasSeenFeatureTour(
 
 export function markFeatureTourSeen(version: string = APP_VERSION): void {
   try {
+    if (compareTourVersions(version, APP_VERSION) > 0) return;
+    const seen = localStorage.getItem(FEATURE_TOUR_STORAGE_KEY);
+    if (seen && compareTourVersions(seen, version) >= 0) return;
     localStorage.setItem(FEATURE_TOUR_STORAGE_KEY, version);
   } catch {
     // Ignore storage errors
