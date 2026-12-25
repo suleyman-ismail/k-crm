@@ -77,14 +77,14 @@ describe('CustomerQuickModal', () => {
     );
 
     expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Zaman Akışı' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Notlar' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'E-postalar' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Dosyalar' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Özet' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Yazışmalar' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Dosya/Teklif' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Görevler' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Diğer müşteri sekmeleri' }));
-    expect(screen.getByRole('menuitem', { name: 'Projeler' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Notlar' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Teklifler' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Projeler' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Fiyat & PDF' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Lojistik' })).toBeInTheDocument();
     expect(screen.queryByText('Müşteri Listesine Dön')).not.toBeInTheDocument();

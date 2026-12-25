@@ -291,22 +291,25 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
   };
 
   const PRIMARY_TABS: Array<{ id: CustomerDetailTab; label: string; icon: typeof StickyNote; badge?: number }> = [
-    { id: 'timeline', label: 'Zaman Akışı', icon: Clock },
-    { id: 'notes', label: 'Notlar', icon: StickyNote, badge: notesCount },
-    { id: 'emails', label: 'E-postalar', icon: Mail, badge: emailsCount },
-    { id: 'client_files', label: 'Dosyalar', icon: FileDown, badge: clientFilesCount },
+    { id: 'timeline', label: 'Özet', icon: Clock },
+    { id: 'emails', label: 'Yazışmalar', icon: Mail, badge: emailsCount },
+    { id: 'client_files', label: 'Dosya/Teklif', icon: FileDown, badge: clientFilesCount + ourDocsCount },
     { id: 'tasks', label: 'Görevler', icon: CheckSquare, badge: openTasksCount },
   ];
 
   const SECONDARY_TABS: Array<{ id: CustomerDetailTab; label: string; icon: typeof StickyNote; badge?: number }> = [
-    { id: 'projects', label: 'Projeler', icon: FolderKanban, badge: projectsCount },
+    { id: 'notes', label: 'Notlar', icon: StickyNote, badge: notesCount },
     { id: 'our_docs', label: 'Teklifler', icon: FileText, badge: ourDocsCount },
+    { id: 'projects', label: 'Projeler', icon: FolderKanban, badge: projectsCount },
     { id: 'pricing', label: 'Fiyat & PDF', icon: Calculator },
     { id: 'logistics', label: 'Lojistik', icon: Container },
   ];
 
   const activeSecondaryTab = SECONDARY_TABS.find((t) => t.id === tab) ?? null;
-  const secondaryBadgeTotal = SECONDARY_TABS.reduce((sum, t) => sum + (t.badge ?? 0), 0);
+  const secondaryBadgeTotal = SECONDARY_TABS.filter((t) => t.id !== 'our_docs').reduce(
+    (sum, t) => sum + (t.badge ?? 0),
+    0,
+  );
 
   const isModal = mode === 'modal';
   const cardColorMeta = getCustomerCardColorMeta(customer.cardColor);
@@ -738,11 +741,18 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
           />
         )}
         {tab === 'client_files' && (
-          <WorkspaceBoard
-            customer={customer}
-            bucket="client_file"
-            onEmailWorkspaceItem={writable ? (itemId) => openEmailComposer(itemId) : undefined}
-          />
+          <div className="space-y-4">
+            <WorkspaceBoard
+              customer={customer}
+              bucket="client_file"
+              onEmailWorkspaceItem={writable ? (itemId) => openEmailComposer(itemId) : undefined}
+            />
+            <WorkspaceBoard
+              customer={customer}
+              bucket="our_doc"
+              onEmailWorkspaceItem={writable ? (itemId) => openEmailComposer(itemId) : undefined}
+            />
+          </div>
         )}
         {tab === 'our_docs' && (
           <WorkspaceBoard

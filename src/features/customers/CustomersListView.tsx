@@ -10,6 +10,7 @@ import {
   MessageSquare,
   MoreHorizontal,
   Palette,
+  Phone,
   Pin,
   RotateCcw,
   Search,
@@ -29,7 +30,6 @@ import { PassiveCustomerModal } from '@/components/ui/PassiveCustomerModal/Passi
 import { PinnedCustomerSquareGrid } from '@/components/ui/PinnedCustomerSquareGrid/PinnedCustomerSquareGrid';
 import { QuickStageMenu } from '@/components/ui/QuickStageMenu/QuickStageMenu';
 import {
-  PRODUCT_GROUP_LABELS,
   STAGE_DEFINITIONS,
   getCustomerCardColorMeta,
 } from '@/domain/constants';
@@ -76,6 +76,28 @@ function formatCompactLastContact(iso: string): string {
   const diffDay = Math.floor(diffHr / 24);
   if (diffDay < 30) return `${diffDay} gün`;
   return new Date(ms).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' });
+}
+
+function getStageStripeColor(stage: CustomerStage): string {
+  if (isLostStage(stage)) return '#E11D48';
+  if (isPassiveStage(stage)) return '#64748B';
+  switch (stage) {
+    case 'new_lead':
+      return '#0EA5E9';
+    case 'quote_preparing':
+    case 'quote_sent':
+      return '#F39211';
+    case 'accepted':
+    case 'completed':
+      return '#10B981';
+    case 'in_production':
+      return '#8B5CF6';
+    case 'delivered':
+    case 'in_installation':
+      return '#14B8A6';
+    default:
+      return '#D4D4D8';
+  }
 }
 
 export function CustomersListView() {
@@ -444,12 +466,12 @@ export function CustomersListView() {
             <Inbox className="h-4 w-4 text-sky-600 dark:text-sky-400" />
             <span className="hidden sm:inline">Genel Mailler</span>
             {unreadPendingInboundCount > 0 ? (
-              <span className="rounded-full bg-sky-600 px-1.5 py-0.2 text-[10px] font-extrabold text-white">
+              <span className="rounded-full bg-sky-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
                 {unreadPendingInboundCount}
               </span>
             ) : (
               pendingInboundCount > 0 && (
-                <span className="rounded-full bg-zinc-200 px-1.5 py-0.2 text-[10px] font-extrabold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                <span className="rounded-full bg-zinc-200 px-1.5 py-0.5 text-[10px] font-extrabold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
                   {pendingInboundCount}
                 </span>
               )
@@ -655,12 +677,26 @@ export function CustomersListView() {
           onTogglePin={(id) => void toggleCustomerPin(id)}
         />
       ) : regularCustomers.length > 0 ? (
-        <div className="space-y-2.5">
+        <div className="space-y-1.5">
           {pinnedCustomers.length > 0 && (
             <h2 className="px-0.5 text-xs font-extrabold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
               Diğer Müşteriler ({regularCustomers.length})
             </h2>
           )}
+          <div className="rounded-2xl border border-zinc-200/90 bg-white shadow-xs dark:border-[#2E3038] dark:bg-[#16171A]">
+            {/* Fixed-aligned desktop column header */}
+            <div
+              aria-hidden="true"
+              className="hidden items-center gap-3 rounded-t-2xl border-b border-zinc-200/90 bg-zinc-50/90 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:border-[#2E3038] dark:bg-zinc-900/70 dark:text-zinc-400 sm:flex"
+            >
+              <span className="min-w-0 flex-1">Firma</span>
+              <span className="hidden w-44 shrink-0 md:block">Ülke</span>
+              <span className="w-36 shrink-0">Aşama</span>
+              <span className="hidden w-24 shrink-0 lg:block">Son Temas</span>
+              <span className="w-40 shrink-0 text-end">Eylem</span>
+            </div>
+
+            <div className="divide-y divide-zinc-100 dark:divide-zinc-800/70">
           {regularCustomers.map((c, idx) => {
             const unread = getUnreadCustomerChatCount(customerMessages, c.id, currentUser?.id);
             const mailUnread = getUnreadInboundEmailSummary(
@@ -674,22 +710,24 @@ export function CustomersListView() {
             const owner = users.find((u) => u.id === c.assignedTo);
             const lost = isLostStage(c.stage);
             const passive = isPassiveStage(c.stage);
-            const completed = c.stage === 'completed';
             const colorMeta = getCustomerCardColorMeta(c.cardColor);
             const hasCustomColor = Boolean(c.cardColor && c.cardColor !== 'default');
             const locationText = [c.city, c.country].filter(Boolean).join(', ');
+            const stripeColor = hasCustomColor
+              ? colorMeta.stripeColor
+              : getStageStripeColor(c.stage);
+            const lastContactLabel = formatCompactLastContact(c.updatedAt);
+            const telHref = c.phone.trim()
+              ? `tel:${c.phone.replace(/[^\d+*#]/g, '') || c.phone.trim()}`
+              : '';
 
-            const cardToneClass = hasCustomColor
+            const rowToneClass = hasCustomColor
               ? colorMeta.surfaceClass
-              : lost
-                ? 'border-rose-200/80 bg-white hover:bg-zinc-50 dark:border-rose-900/60 dark:bg-[#16171A] dark:hover:bg-zinc-800/60'
-                : passive
-                  ? 'border-slate-300/80 bg-slate-50/70 hover:bg-slate-100/70 dark:border-slate-700/80 dark:bg-[#16171A] dark:hover:bg-slate-800/70'
-                  : completed
-                    ? 'border-emerald-200/80 bg-white hover:bg-zinc-50 dark:border-emerald-900/60 dark:bg-[#16171A] dark:hover:bg-zinc-800/60'
-                    : idx % 2 === 0
-                      ? 'border-zinc-200/95 bg-white hover:bg-zinc-50 dark:border-[#2E3038] dark:bg-[#16171A] dark:hover:bg-zinc-800/60'
-                      : 'border-zinc-200/95 bg-[#FAFAFB] hover:bg-zinc-50 dark:border-[#2E3038] dark:bg-[#1B1D22] dark:hover:bg-zinc-800/60';
+              : idx % 2 === 0
+                ? 'bg-white hover:bg-[#F39211]/[0.05] dark:bg-[#16171A] dark:hover:bg-zinc-800/60'
+                : 'bg-zinc-50/70 hover:bg-[#F39211]/[0.07] dark:bg-[#1B1D22]/85 dark:hover:bg-zinc-800/70';
+            const isFirst = idx === 0;
+            const isLast = idx === regularCustomers.length - 1;
 
             return (
               <div
@@ -700,25 +738,41 @@ export function CustomersListView() {
                 onTouchEnd={cancelLongPress}
                 onTouchCancel={cancelLongPress}
                 style={{
-                  borderInlineStartColor: hasCustomColor
-                    ? colorMeta.stripeColor
-                    : lost
-                      ? '#E11D48'
-                      : passive
-                        ? '#64748B'
-                        : undefined,
+                  borderInlineStartColor: stripeColor,
                   WebkitTouchCallout: 'none',
                 }}
-                className={`group flex select-none flex-col gap-2 rounded-xl border border-s-4 border-s-zinc-200 px-3 py-2.5 shadow-xs transition dark:border-s-zinc-700 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-4 sm:py-2.5 ${cardToneClass}`}
+                className={`group flex select-none flex-col gap-1.5 border-s-[3px] px-3 py-1.5 transition-colors sm:flex-row sm:items-center sm:gap-3 sm:px-3.5 sm:py-1.5 ${
+                  isFirst ? 'rounded-t-2xl sm:rounded-t-none' : ''
+                } ${isLast ? 'rounded-b-2xl' : ''} ${rowToneClass}`}
               >
-                {/* Row main info (clickable) */}
+                {/* Fixed column 1 & 2: Firma + Ülke */}
                 <button
                   type="button"
                   onClick={() => handleRowOpenCustomer(c.id)}
                   className="flex min-w-0 flex-1 flex-col gap-0.5 text-start focus-visible:outline-2 focus-visible:outline-[#F39211] sm:flex-row sm:items-center sm:gap-3"
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5">
+                      {mailUnread.count > 0 && (
+                        <>
+                          <span
+                            aria-hidden="true"
+                            title={
+                              mailUnread.hasSpam
+                                ? `${mailUnread.count} okunmamış e-posta (Spam dahil)`
+                                : `${mailUnread.count} okunmamış e-posta`
+                            }
+                            className={`h-2 w-2 shrink-0 rounded-full ${
+                              mailUnread.hasSpam ? 'bg-rose-500' : 'bg-sky-500'
+                            }`}
+                          />
+                          <span className="sr-only">
+                            {mailUnread.hasSpam
+                              ? `${mailUnread.count} okunmamış e-posta (Spam dahil)`
+                              : `${mailUnread.count} okunmamış e-posta`}
+                          </span>
+                        </>
+                      )}
                       {hasCustomColor && (
                         <span
                           aria-hidden="true"
@@ -726,22 +780,42 @@ export function CustomersListView() {
                           className="h-2 w-2 shrink-0 rounded-full"
                         />
                       )}
-                      <h2 className="truncate text-sm font-bold text-zinc-900 group-hover:text-[#9A5200] dark:text-white dark:group-hover:text-[#F39211]">
+                      <h2 className="truncate text-[13px] font-bold leading-tight text-zinc-900 group-hover:text-[#9A5200] dark:text-white dark:group-hover:text-[#F39211]">
                         {c.companyName}
                       </h2>
                       {c.includesInstallation && (
                         <span
                           title="Montaj Dahil"
-                          className="hidden shrink-0 items-center gap-0.5 rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200 sm:inline-flex"
+                          className="hidden shrink-0 items-center rounded bg-indigo-50 px-1 py-0.5 text-[10px] font-bold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200 sm:inline-flex"
                         >
-                          <Wrench className="h-2.5 w-2.5" />
-                          <span className="hidden lg:inline">Montaj</span>
+                          <Wrench className="h-2.5 w-2.5" aria-hidden="true" />
+                          <span className="sr-only">Montaj dahil</span>
+                        </span>
+                      )}
+                      {openTaskCount > 0 && (
+                        <span className="hidden shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900 dark:bg-amber-950/70 dark:text-amber-200 sm:inline-flex">
+                          {openTaskCount} görev
+                        </span>
+                      )}
+                      {(c.tags?.length ?? 0) > 0 && (
+                        <span className="hidden shrink-0 xl:inline-flex">
+                          <CustomerTagChips
+                            tagIds={c.tags}
+                            catalog={customerTags}
+                            maxVisible={2}
+                          />
                         </span>
                       )}
                     </div>
 
-                    <div className="hidden flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-zinc-500 dark:text-zinc-400 sm:flex">
+                    <div className="hidden items-center gap-x-1.5 text-[11px] leading-tight text-zinc-500 dark:text-zinc-400 sm:flex">
                       {c.contactName && <span className="truncate">{c.contactName}</span>}
+                      {owner && (
+                        <span className="truncate text-zinc-400 dark:text-zinc-500">
+                          {c.contactName ? '· ' : ''}
+                          {owner.fullName.split(' ')[0]}
+                        </span>
+                      )}
                       {lost && c.rejectionReason && (
                         <span className="truncate font-medium text-rose-700 dark:text-rose-300">
                           · {c.rejectionReason}
@@ -753,39 +827,28 @@ export function CustomersListView() {
                         </span>
                       )}
                     </div>
-
-                    {(c.tags?.length ?? 0) > 0 && (
-                      <div className="mt-1 hidden sm:block">
-                        <CustomerTagChips
-                          tagIds={c.tags}
-                          catalog={customerTags}
-                          maxVisible={3}
-                        />
-                      </div>
-                    )}
                   </div>
 
-                  {/* Desktop compact metadata column */}
-                  <div className="hidden w-52 shrink-0 flex-col gap-0.5 text-[11px] text-zinc-600 md:flex dark:text-zinc-400">
-                    {locationText && (
+                  {/* Fixed column 2: Ülke */}
+                  <div className="hidden w-44 shrink-0 items-center gap-1 text-[11px] text-zinc-600 md:flex dark:text-zinc-400">
+                    {locationText ? (
                       <span className="inline-flex items-center gap-1 truncate font-medium text-zinc-700 dark:text-zinc-300">
-                        <MapPin className="h-3 w-3 shrink-0 text-[#F39211]" />
-                        {locationText}
+                        <MapPin className="h-3 w-3 shrink-0 text-[#F39211]/80" aria-hidden="true" />
+                        <span className="truncate">{locationText}</span>
                       </span>
+                    ) : (
+                      <span className="text-zinc-400">—</span>
                     )}
-                    <span className="truncate text-[11px] text-zinc-500">
-                      {PRODUCT_GROUP_LABELS[c.productGroup].split('(')[0].trim()}
-                      {owner ? ` · ${owner.fullName.split(' ')[0]}` : ''}
-                    </span>
                   </div>
                 </button>
 
-                {/* Status Label (Tag) + Compact Quick Actions */}
+                {/* Fixed columns 3, 4 & 5: Aşama + Son Temas + Eylem */}
                 <div
                   data-no-longpress="true"
-                  className="flex items-center justify-between gap-2 sm:shrink-0 sm:justify-end"
+                  className="flex items-center justify-between gap-2 sm:shrink-0 sm:justify-end sm:gap-3"
                 >
-                  <div className="flex min-w-0 items-center gap-1.5">
+                  {/* Column 3: Aşama */}
+                  <div className="flex min-w-0 items-center gap-1.5 sm:w-36 sm:shrink-0">
                     <span className="sm:hidden">
                       <QuickStageMenu
                         customer={c}
@@ -796,16 +859,16 @@ export function CustomersListView() {
                         onSelectLost={(lossType) => setLossTarget({ customer: c, lossType })}
                       />
                     </span>
-                    {formatCompactLastContact(c.updatedAt) && (
+                    {lastContactLabel && (
                       <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 sm:hidden">
-                        · {formatCompactLastContact(c.updatedAt)}
+                        · {lastContactLabel}
                       </span>
                     )}
                     <span className="hidden sm:inline-flex">
                       <QuickStageMenu
                         customer={c}
                         writable={writable}
-                        labelVariant="full"
+                        labelVariant="short"
                         onSelectStage={(stage) => handleQuickStageChange(c.id, stage)}
                         onSelectPassive={() => setPassiveTarget(c)}
                         onSelectLost={(lossType) => setLossTarget({ customer: c, lossType })}
@@ -816,21 +879,22 @@ export function CustomersListView() {
                       <button
                         type="button"
                         onClick={() => handleQuickStageChange(c.id, getReopenStageForPassive())}
-                        className="hidden shrink-0 items-center gap-1 rounded-lg bg-[#1D1D1D] px-2 py-1 text-[11px] font-bold text-[#F39211] transition hover:bg-zinc-800 dark:bg-[#F39211] dark:text-[#1D1D1D] sm:inline-flex"
+                        aria-label={`${c.companyName} kaydını aktifleştir`}
+                        title="Aktifleştir"
+                        className="hidden shrink-0 items-center rounded-md bg-[#1D1D1D] p-1 text-[#F39211] transition hover:bg-zinc-800 dark:bg-[#F39211] dark:text-[#1D1D1D] sm:inline-flex"
                       >
                         <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                        <span>Aktifleştir</span>
                       </button>
-                    )}
-
-                    {openTaskCount > 0 && (
-                      <span className="hidden shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900 dark:bg-amber-950/70 dark:text-amber-200 sm:inline-flex">
-                        {openTaskCount} görev
-                      </span>
                     )}
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-1.5">
+                  {/* Column 4: Son Temas */}
+                  <div className="hidden w-24 shrink-0 whitespace-nowrap text-[11px] font-medium text-zinc-500 dark:text-zinc-400 lg:block">
+                    {lastContactLabel || '—'}
+                  </div>
+
+                  {/* Column 5: Eylem (Mail rozeti + WhatsApp + Ara + Menü — fixed slots) */}
+                  <div className="flex shrink-0 items-center justify-end gap-1 sm:w-40">
                     {mailUnread.count > 0 && (
                       <button
                         type="button"
@@ -841,30 +905,43 @@ export function CustomersListView() {
                             ? `${mailUnread.count} yeni e-posta (Spam dahil)`
                             : `${mailUnread.count} yeni e-posta`
                         }
-                        className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-[11px] font-extrabold transition ${
+                        className={`inline-flex h-7 shrink-0 items-center gap-0.5 rounded-lg px-1.5 text-[10px] font-extrabold transition ${
                           mailUnread.hasSpam
                             ? 'bg-rose-100 text-rose-800 hover:bg-rose-200 dark:bg-rose-950/70 dark:text-rose-200'
                             : 'bg-sky-100 text-sky-900 hover:bg-sky-200 dark:bg-sky-950/70 dark:text-sky-200'
                         }`}
                       >
-                        <Mail className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span className="hidden sm:inline">Yeni Mail</span>
-                        <span className="rounded-full bg-white/80 px-1.5 text-[10px] font-extrabold text-zinc-900 dark:bg-black/30 dark:text-white">
-                          {mailUnread.count > 9 ? '9+' : mailUnread.count}
-                        </span>
+                        <Mail className="h-3 w-3" aria-hidden="true" />
+                        <span>{mailUnread.count > 9 ? '9+' : mailUnread.count}</span>
                       </button>
                     )}
-                    {Boolean(c.phone.trim()) && (
+
+                    {c.phone.trim() ? (
                       <a
                         href={buildWhatsAppUrl(c.phone)}
                         target="_blank"
                         rel="noopener noreferrer"
                         aria-label={`${c.companyName} ile WhatsApp üzerinden yazış`}
                         title="WhatsApp"
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50/70 text-emerald-700 transition hover:border-emerald-600 hover:bg-emerald-600 hover:text-white dark:border-emerald-800/80 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-600 dark:hover:text-white"
+                        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50/70 text-emerald-700 transition hover:border-emerald-600 hover:bg-emerald-600 hover:text-white dark:border-emerald-800/80 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-600 dark:hover:text-white"
                       >
-                        <MessageCircle className="h-3.5 w-3.5" />
+                        <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
                       </a>
+                    ) : (
+                      <span aria-hidden="true" className="hidden h-7 w-7 shrink-0 sm:inline-block" />
+                    )}
+
+                    {telHref ? (
+                      <a
+                        href={telHref}
+                        aria-label={`${c.companyName} telefonunu ara (${c.phone})`}
+                        title={`Ara: ${c.phone}`}
+                        className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-600 transition hover:border-[#F39211] hover:text-[#9A5200] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:border-[#F39211] dark:hover:text-[#F39211] sm:inline-flex"
+                      >
+                        <Phone className="h-3.5 w-3.5" aria-hidden="true" />
+                      </a>
+                    ) : (
+                      <span aria-hidden="true" className="hidden h-7 w-7 shrink-0 sm:inline-block" />
                     )}
 
                     <div ref={rowMenuId === c.id ? rowMenuRef : undefined} className="relative">
@@ -987,6 +1064,8 @@ export function CustomersListView() {
               </div>
             );
           })}
+            </div>
+          </div>
         </div>
       ) : null}
 

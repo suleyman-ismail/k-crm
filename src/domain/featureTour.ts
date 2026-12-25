@@ -35,6 +35,32 @@ export interface FeatureTourStep {
 }
 
 const VERSION_TOUR_STEPS: Record<string, FeatureTourStep[]> = {
+  '1.5.1': [
+    {
+      id: 'v151-zebra-rows',
+      badge: 'v1.5.1',
+      title: 'İnce zebra satırlar ve aşama çizgisi',
+      description:
+        'Müşteri listesi artık daha ince, dönüşümlü zebra zeminli ve sol kenarda aşama renk çizgili; tek bakışta ayrım kolaylaştı.',
+      navigateTab: 'customers',
+    },
+    {
+      id: 'v151-aligned-columns',
+      badge: 'v1.5.1',
+      title: 'Sabit hizalı sütunlar ve mail noktası',
+      description:
+        'Firma, Ülke, Aşama, Son Temas ve WhatsApp/Ara eylemleri aynı hizaya sabitlendi; okunmamış mail varsa firma yanında küçük nokta görünür.',
+      navigateTab: 'customers',
+    },
+    {
+      id: 'v151-compact-tabs',
+      badge: 'v1.5.1',
+      title: 'Daha sade müşteri sekmeleri',
+      description:
+        'Müşteri kartında önde Özet, Yazışmalar, Dosya/Teklif ve Görevler duruyor; Notlar, Teklifler, Projeler, Fiyat & PDF ve Lojistik Diğer menüsünde.',
+      navigateTab: 'customers',
+    },
+  ],
   '1.5.0': [
     {
       id: 'v150-clean-customers',

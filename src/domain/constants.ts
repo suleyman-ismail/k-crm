@@ -12,7 +12,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.5.0';
+export const APP_VERSION = '1.5.1';
 export const GENERAL_CHAT_ID = '__team_general__';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
@@ -276,6 +276,16 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.5.1',
+    releasedAt: '2026-12-25',
+    title: 'K CRM v1.5.1 — İnce Zebra Liste ve Sade Müşteri Sekmeleri',
+    highlights: [
+      'Müşteri listesi ve tablosu ince zebra satırlara ve sol kenarda aşama renk çizgisine geçirildi',
+      'Firma, Ülke, Aşama, Son Temas ve hızlı eylem (WhatsApp/Ara) sütunları aynı hizaya sabitlendi; okunmamış mail için küçük nokta eklendi',
+      'Müşteri kartındaki sekmeler 4 ana sekmeye (Özet, Yazışmalar, Dosya/Teklif, Görevler) indirildi; diğerleri Diğer menüsünde toplandı',
+    ],
+  },
   {
     version: '1.5.0',
     releasedAt: '2026-12-24',

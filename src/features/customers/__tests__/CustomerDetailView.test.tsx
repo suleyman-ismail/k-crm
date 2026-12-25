@@ -126,7 +126,7 @@ describe('CustomerDetailView tab strip overflow', () => {
     Element.prototype.scrollIntoView = scrollIntoViewMock;
 
     render(<CustomerDetailView customer={SAMPLE_CUSTOMER} mode="modal" />);
-    fireEvent.click(screen.getByRole('button', { name: 'Notlar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yazışmalar' }));
 
     expect(scrollIntoViewMock).toHaveBeenCalledWith({
       behavior: 'smooth',
@@ -201,7 +201,7 @@ describe('CustomerDetailView tab strip overflow', () => {
     });
 
     const { rerender } = render(<CustomerDetailView customer={SAMPLE_CUSTOMER} mode="page" />);
-    const unreadBtn = screen.getByRole('button', { name: /E-postalar 2 okunmamış/i });
+    const unreadBtn = screen.getByRole('button', { name: /Yazışmalar 2 okunmamış/i });
     const unreadBadge = unreadBtn.querySelector('span[title="2 okunmamış, toplam 3 e-posta"]');
     expect(unreadBadge).toBeInTheDocument();
     expect(unreadBadge?.className).toContain('bg-sky-600');
@@ -211,7 +211,7 @@ describe('CustomerDetailView tab strip overflow', () => {
     });
     rerender(<CustomerDetailView customer={SAMPLE_CUSTOMER} mode="page" />);
 
-    const readBtn = screen.getByRole('button', { name: 'E-postalar 3' });
+    const readBtn = screen.getByRole('button', { name: 'Yazışmalar 3' });
     const readBadge = readBtn.querySelector('span.rounded-full');
     expect(readBadge?.textContent).toBe('3');
     expect(readBadge?.className).not.toContain('bg-sky-600');
