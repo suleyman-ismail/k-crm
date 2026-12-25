@@ -12,7 +12,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.5.1';
+export const APP_VERSION = '1.5.2';
 export const GENERAL_CHAT_ID = '__team_general__';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
@@ -276,6 +276,16 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.5.2',
+    releasedAt: '2026-12-25',
+    title: 'K CRM v1.5.2 — Gmail Okundu Durumu Eşitlemesi',
+    highlights: [
+      "Gmail'de okunmuş olan gelen e-postalar müşteri listesinde otomatik olarak okundu algılanıyor",
+      'Daha önce çekilmiş maillerin Gmail okundu durumu sonraki senkronizasyonda otomatik güncelleniyor',
+      "Elle 'Okunmadı' olarak işaretlenen e-postalar önceliğini koruyor",
+    ],
+  },
   {
     version: '1.5.1',
     releasedAt: '2026-12-25',

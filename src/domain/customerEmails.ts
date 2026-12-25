@@ -215,7 +215,10 @@ export function saveInboundReadIds(userId: string | undefined, ids: string[]): v
 }
 
 export function isInboundEmailUnread(
-  em: Pick<CustomerEmailRecord, 'id' | 'customerId' | 'direction' | 'occurredAt' | 'createdAt'>,
+  em: Pick<
+    CustomerEmailRecord,
+    'id' | 'customerId' | 'direction' | 'occurredAt' | 'createdAt' | 'gmailRead'
+  >,
   readAtMap: Record<string, string>,
   manualReadIds: string[] = [],
   manualUnreadIds: string[] = [],
@@ -224,6 +227,7 @@ export function isInboundEmailUnread(
   if (em.direction !== 'inbound') return false;
   if (manualUnreadIds.includes(em.id)) return true;
   if (manualReadIds.includes(em.id)) return false;
+  if (em.gmailRead === true) return false;
   const rawReadAt = readAtMap[em.customerId];
   const readMs = rawReadAt ? Date.parse(rawReadAt) : NaN;
   const cutoffMs = Number.isFinite(readMs) ? readMs : nowMs - UNREAD_EMAIL_DEFAULT_WINDOW_MS;

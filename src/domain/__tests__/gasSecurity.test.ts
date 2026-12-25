@@ -2856,4 +2856,23 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
     const actRows = sheets.get('activity_logs')!.rows;
     expect(actRows.some((r: unknown[]) => String(r[4]).includes('Pasif'))).toBe(true);
   });
+
+  it('tracks Gmail read state via isGmailMessageRead_ and bumps customerEmails version on gmailReadUpdated', () => {
+    const { ctx } = createGasHarness();
+    const isGmailMessageRead = ctx.isGmailMessageRead_ as (
+      msg: { isUnread?: () => boolean } | null,
+      thread: { isUnread?: () => boolean } | null,
+    ) => boolean;
+
+    expect(isGmailMessageRead({ isUnread: () => false }, null)).toBe(true);
+    expect(isGmailMessageRead({ isUnread: () => true }, null)).toBe(false);
+    expect(isGmailMessageRead(null, { isUnread: () => false })).toBe(true);
+    expect(isGmailMessageRead(null, null)).toBe(false);
+
+    const gasSource = fs.readFileSync(path.resolve(__dirname, '../../../gas/Code.gs'), 'utf8');
+    expect(gasSource).toContain('else if (inboundSyncRes.gmailReadUpdated > 0)');
+    expect(gasSource).toContain('gmailRead: isGmailMessageRead_(gmailMsg, null)');
+    const matches = gasSource.match(/gmailRead:\s*isGmailMessageRead_\(gmailMsg,\s*null\)/g) ?? [];
+    expect(matches.length).toBeGreaterThanOrEqual(3);
+  });
 });

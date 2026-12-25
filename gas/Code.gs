@@ -194,7 +194,7 @@ const SHEET_SCHEMAS = {
   quote_templates: ['id', 'name', 'productGroup', 'modelName', 'language', 'headerTitle', 'introText', 'technicalSpecs', 'paymentTerms', 'deliveryTerms', 'validityDays', 'footerNote', 'letterheadDataUrl', 'letterheadFileName', 'letterheadDriveFileId', 'letterheadUrl', 'createdBy', 'createdAt', 'updatedAt'],
   customer_projects: ['id', 'customerId', 'projectName', 'productGroup', 'modelName', 'country', 'city', 'deliveryAddress', 'stage', 'estimatedValueEur', 'includesInstallation', 'notes', 'createdBy', 'createdAt', 'updatedAt'],
   inbound_emails: ['id', 'gmailMessageId', 'threadId', 'fromName', 'fromEmail', 'toEmail', 'subject', 'snippet', 'attachmentsJson', 'status', 'matchedCustomerId', 'receivedAt', 'processedAt', 'isSpam'],
-  customer_emails: ['id', 'customerId', 'gmailMessageId', 'threadId', 'direction', 'source', 'fromName', 'fromEmail', 'toEmail', 'ccEmail', 'subject', 'bodyText', 'attachmentsJson', 'sentByUserId', 'occurredAt', 'createdAt', 'isSpam'],
+  customer_emails: ['id', 'customerId', 'gmailMessageId', 'threadId', 'direction', 'source', 'fromName', 'fromEmail', 'toEmail', 'ccEmail', 'subject', 'bodyText', 'attachmentsJson', 'sentByUserId', 'occurredAt', 'createdAt', 'isSpam', 'gmailRead'],
   workspace_items: ['id', 'customerId', 'bucket', 'title', 'content', 'color', 'pinned', 'fileName', 'mimeType', 'fileSize', 'driveFileId', 'driveUrl', 'versionLabel', 'createdBy', 'createdAt', 'updatedAt'],
   item_comments: ['id', 'itemId', 'customerId', 'authorId', 'body', 'createdAt'],
   pricing_items: ['id', 'customerId', 'itemName', 'unit', 'quantity', 'supplierName', 'costPrice', 'costCurrency', 'sellPrice', 'sellCurrency', 'fxUsdToEur', 'fxTryToEur', 'notes', 'updatedAt'],
@@ -2778,6 +2778,7 @@ function serializeCustomerEmailRow_(row) {
     occurredAt: String(row.occurredAt || row.createdAt || ''),
     createdAt: String(row.createdAt || row.occurredAt || ''),
     isSpam: toBool_(row.isSpam),
+    gmailRead: toBool_(row.gmailRead),
   };
 }
 
@@ -2789,6 +2790,18 @@ function readCustomerEmailsForBootstrap_(ss) {
     return String(b.id || '').localeCompare(String(a.id || ''));
   });
   return all.slice(0, 600);
+}
+
+function isGmailMessageRead_(msg, thread) {
+  try {
+    if (msg && typeof msg.isUnread === 'function') {
+      return !Boolean(msg.isUnread());
+    }
+    if (thread && typeof thread.isUnread === 'function') {
+      return !Boolean(thread.isUnread());
+    }
+  } catch (eRead) {}
+  return false;
 }
 
 function appendCustomerEmailRecord_(ss, fields) {
@@ -2811,6 +2824,7 @@ function appendCustomerEmailRecord_(ss, fields) {
     occurredAt: String(fields.occurredAt || nowIso),
     createdAt: String(fields.createdAt || nowIso),
     isSpam: toBool_(fields.isSpam),
+    gmailRead: toBool_(fields.gmailRead),
   };
   appendRow_(ss, 'customer_emails', row);
   return serializeCustomerEmailRow_(row);
@@ -3562,11 +3576,20 @@ function syncInboundEmailsInternal_(ss, opts) {
     return cachedWorkspaceItems;
   };
 
+  const existingInboundEmailByGmailId = {};
+  for (let cei = 0; cei < existingCustomerEmails.length; cei++) {
+    const cem = existingCustomerEmails[cei];
+    if (cem && cem.direction === 'inbound' && cem.gmailMessageId) {
+      existingInboundEmailByGmailId[String(cem.gmailMessageId)] = cem;
+    }
+  }
+
   let scannedMessages = 0;
   let matchedCount = autoRematched.matchedCount;
   let outboundCount = 0;
   let candidateCount = 0;
   let attachmentsSaved = 0;
+  let gmailReadUpdated = 0;
 
   for (let ti = 0; ti < threads.length; ti++) {
     const thread = threads[ti];
@@ -3605,7 +3628,18 @@ function syncInboundEmailsInternal_(ss, opts) {
       } catch (e5) {
         continue;
       }
-      if (!msgId || processedSet[msgId]) continue;
+      if (!msgId) continue;
+      if (processedSet[msgId]) {
+        const existingInbRow = existingInboundEmailByGmailId[msgId];
+        if (existingInbRow && !toBool_(existingInbRow.gmailRead)) {
+          if (isGmailMessageRead_(msg, thread)) {
+            updateRowById_(ss, 'customer_emails', existingInbRow.id, { gmailRead: true });
+            existingInbRow.gmailRead = true;
+            gmailReadUpdated++;
+          }
+        }
+        continue;
+      }
 
       try {
         if (typeof msg.isDraft === 'function' && msg.isDraft()) continue;
@@ -3760,6 +3794,7 @@ function syncInboundEmailsInternal_(ss, opts) {
       const cleanCcEmail = extractAllEmailsFromHeader_(rawCc).join(', ');
       const bodyText = cleanEmailPlainBody_(msg, '');
       const attMeta = inspectMessageAttachmentMeta_(msg);
+      const isGmailRead = isGmailMessageRead_(msg, thread);
 
       if (matchedCustomer) {
         const extracted = extractSupportedAttachmentsToDrive_(
@@ -3793,8 +3828,10 @@ function syncInboundEmailsInternal_(ss, opts) {
           occurredAt: msgDateIso,
           createdAt: nowIso,
           isSpam: isSpamThread,
+          gmailRead: isGmailRead,
         });
         existingCustomerEmails.push(createdInb);
+        existingInboundEmailByGmailId[msgId] = createdInb;
 
         updateRowById_(ss, 'customers', matchedCustomer.id, { updatedAt: nowIso });
         const attNote =
@@ -3898,6 +3935,7 @@ function syncInboundEmailsInternal_(ss, opts) {
     outboundCount: outboundCount,
     candidateCount: candidateCount,
     attachmentsSaved: attachmentsSaved,
+    gmailReadUpdated: gmailReadUpdated,
     gmailAvailable: true,
   };
 }
@@ -3971,6 +4009,7 @@ function rematchPendingInboundInternal_(
         occurredAt: String(row.receivedAt || nowIso),
         createdAt: nowIso,
         isSpam: toBool_(row.isSpam),
+        gmailRead: isGmailMessageRead_(gmailMsg, null),
       });
       existingCustomerEmails.push(createdEmail);
 
@@ -4173,6 +4212,7 @@ function handleApproveInboundEmail_(ss, actor, payload) {
     occurredAt: String(row.receivedAt || nowIso),
     createdAt: nowIso,
     isSpam: toBool_(row.isSpam),
+    gmailRead: isGmailMessageRead_(gmailMsg, null),
   });
 
   updateRowById_(ss, 'inbound_emails', id, {
@@ -4300,6 +4340,7 @@ function handleLinkInboundEmail_(ss, actor, payload) {
     occurredAt: String(row.receivedAt || nowIso),
     createdAt: nowIso,
     isSpam: toBool_(row.isSpam),
+    gmailRead: isGmailMessageRead_(gmailMsg, null),
   });
 
   updateRowById_(ss, 'customers', customer.id, { updatedAt: nowIso });
@@ -5411,7 +5452,13 @@ function runReminderDispatcher(nowOverride) {
       }
     }
 
-    let inboundSyncRes = { matchedCount: 0, outboundCount: 0, candidateCount: 0, attachmentsSaved: 0 };
+    let inboundSyncRes = {
+      matchedCount: 0,
+      outboundCount: 0,
+      candidateCount: 0,
+      attachmentsSaved: 0,
+      gmailReadUpdated: 0,
+    };
     try {
       inboundSyncRes = syncInboundEmailsInternal_(ss, {
         maxThreads: 15,
@@ -5428,6 +5475,8 @@ function runReminderDispatcher(nowOverride) {
     if (inboundSyncRes.matchedCount > 0 || inboundSyncRes.outboundCount > 0 || inboundSyncRes.candidateCount > 0) {
       bumped.push('inboundEmails', 'customerEmails', 'customers', 'workspaceItems', 'activityLogs');
       if (bumped.indexOf('notifications') === -1) bumped.push('notifications');
+    } else if (inboundSyncRes.gmailReadUpdated > 0) {
+      bumped.push('customerEmails');
     }
     if (bumped.length > 0) {
       bumpDomainVersions_(bumped);

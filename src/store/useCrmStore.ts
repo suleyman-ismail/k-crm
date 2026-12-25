@@ -2904,6 +2904,7 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
           }));
         }
         const outboundCount = res.outboundCount ?? 0;
+        const gmailReadUpdated = res.gmailReadUpdated ?? 0;
         if (res.matchedCount > 0 || outboundCount > 0 || res.candidateCount > 0) {
           await get().hydrate(true, false);
         } else {
@@ -2912,7 +2913,12 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
         triggerHaptic('light');
         if (!res.gmailAvailable && res.warning) {
           get().pushToast('info', res.warning);
-        } else if (res.matchedCount > 0 || outboundCount > 0 || res.candidateCount > 0) {
+        } else if (
+          res.matchedCount > 0 ||
+          outboundCount > 0 ||
+          res.candidateCount > 0 ||
+          gmailReadUpdated > 0
+        ) {
           const parts: string[] = [];
           if (res.matchedCount > 0) {
             parts.push(`${res.matchedCount} gelen e-posta müşteri kutusuna eklendi`);
@@ -2925,6 +2931,9 @@ export const useCrmStore = create<CrmStoreState>((set, get) => {
           }
           if (res.candidateCount > 0) {
             parts.push(`${res.candidateCount} yeni e-posta Genel Mailler'e düştü`);
+          }
+          if (gmailReadUpdated > 0) {
+            parts.push(`${gmailReadUpdated} mailin okundu durumu eşitlendi`);
           }
           get().pushToast('success', parts.join(' · '));
         } else {

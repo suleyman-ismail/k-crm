@@ -35,6 +35,16 @@ export interface FeatureTourStep {
 }
 
 const VERSION_TOUR_STEPS: Record<string, FeatureTourStep[]> = {
+  '1.5.2': [
+    {
+      id: 'v152-gmail-read-sync',
+      badge: 'v1.5.2',
+      title: 'Gmail okundu durumu otomatik',
+      description:
+        "Gmail'de zaten okuduğunuz gelen mailler artık müşteri listesinde okunmamış sayılmaz; sadece gerçekten okunmamış maillerin sayısı görünür.",
+      navigateTab: 'customers',
+    },
+  ],
   '1.5.1': [
     {
       id: 'v151-zebra-rows',

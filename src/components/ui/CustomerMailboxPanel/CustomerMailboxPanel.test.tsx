@@ -405,6 +405,17 @@ describe('CustomerMailboxPanel', () => {
     ).toBe(0);
   });
 
+  it('treats emails already read in Gmail as read unless manually marked unread', () => {
+    const nowMs = Date.parse('2026-12-23T12:00:00.000Z');
+    const gmailReadEmails = sampleEmails.map((em) =>
+      em.id === 'eml_1' ? { ...em, gmailRead: true } : em,
+    );
+    expect(countTotalUnreadCustomerEmails([customerA], gmailReadEmails, {}, [], [], nowMs)).toBe(1);
+    expect(
+      countTotalUnreadCustomerEmails([customerA], gmailReadEmails, {}, [], ['eml_1'], nowMs),
+    ).toBe(2);
+  });
+
   it('keeps only one email expanded at a time (accordion behavior)', () => {
     render(<CustomerMailboxPanel customer={customerA} />);
 

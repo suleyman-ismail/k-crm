@@ -496,6 +496,7 @@ export interface CustomerEmailRecord {
   occurredAt: string;
   createdAt: string;
   isSpam?: boolean;
+  gmailRead?: boolean;
 }
 
 export type InboundEmailStatus = 'pending' | 'matched' | 'approved' | 'linked' | 'dismissed';
@@ -542,6 +543,7 @@ export interface InboundEmailSyncResult {
   outboundCount?: number;
   candidateCount: number;
   attachmentsSaved: number;
+  gmailReadUpdated?: number;
   gmailAvailable: boolean;
   warning?: string;
   inboundEmails?: InboundEmailItem[];
