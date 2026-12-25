@@ -1,10 +1,10 @@
 {
-  "version": "1.5.0",
-  "releasedAt": "2026-12-24",
-  "title": "K CRM v1.5.0 — Tek Çatı Arşiv ve Silinenler (Çöp Kutusu)",
+  "version": "1.5.1",
+  "releasedAt": "2026-12-25",
+  "title": "K CRM v1.5.1 — İnce Zebra Liste ve Sade Müşteri Sekmeleri",
   "highlights": [
-    "Sol menüye Yönetim Günlüğü altına Arşiv ve Silinenler bölümleri eklendi",
-    "Süresi dolan, üretim dışı, pasif ve kaybedilen tüm talepler neden rozetiyle tek çatı altında Arşiv'e toplandı",
-    "Silinen müşteriler artık önce Silinenler'e (Çöp Kutusu) düşer; tüm düzenleyebilen kullanıcılar tek tıkla geri yükleyebilir veya kalıcı silebilir"
+    "Müşteri listesi ve tablosu ince zebra satırlara ve sol kenarda aşama renk çizgisine geçirildi",
+    "Firma, Ülke, Aşama, Son Temas ve hızlı eylem (WhatsApp/Ara) sütunları aynı hizaya sabitlendi; okunmamış mail için küçük nokta eklendi",
+    "Müşteri kartındaki sekmeler 4 ana sekmeye (Özet, Yazışmalar, Dosya/Teklif, Görevler) indirildi; diğerleri Diğer menüsünde toplandı"
   ]
 }
