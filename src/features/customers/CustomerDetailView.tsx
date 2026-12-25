@@ -13,6 +13,7 @@ import {
   FileDown,
   FileText,
   FolderKanban,
+  Globe,
   Mail,
   MapPin,
   MessageCircle,
@@ -48,6 +49,11 @@ import {
   isArchivedCustomer,
   isDeletedCustomer,
 } from '@/domain/stages';
+import {
+  getCustomerSafeSourceUrl,
+  getCustomerSourceLanguage,
+  getCustomerSourceSite,
+} from '@/domain/customerSource';
 import { buildWhatsAppUrl } from '@/domain/pricing';
 import { canWrite } from '@/domain/permissions';
 import { useCrmStore } from '@/store/useCrmStore';
@@ -428,6 +434,33 @@ export function CustomerDetailView({ customer, mode = 'page' }: CustomerDetailVi
                 {[customer.city, customer.country].filter(Boolean).join(', ')}
                 {customer.address ? ` — ${customer.address}` : ''}
               </span>
+              {(() => {
+                const sourceSite = getCustomerSourceSite(customer);
+                const sourceUrl = getCustomerSafeSourceUrl(customer);
+                const sourceLang = getCustomerSourceLanguage(customer);
+                if (!sourceSite) return null;
+                const label = sourceLang ? `${sourceSite} · ${sourceLang}` : sourceSite;
+                if (sourceUrl) {
+                  return (
+                    <a
+                      href={sourceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={`Kaynak sayfa: ${sourceUrl}`}
+                      className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-800 transition hover:bg-sky-100 dark:border-sky-800/80 dark:bg-sky-950/50 dark:text-sky-200"
+                    >
+                      <Globe className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>{label}</span>
+                    </a>
+                  );
+                }
+                return (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-800 dark:border-sky-800/80 dark:bg-sky-950/50 dark:text-sky-200">
+                    <Globe className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>{label}</span>
+                  </span>
+                );
+              })()}
             </div>
             <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
               <CustomerTagChips

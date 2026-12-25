@@ -12,7 +12,7 @@ import type {
   UserRole,
 } from '@/types/crm';
 
-export const APP_VERSION = '1.5.2';
+export const APP_VERSION = '1.5.3';
 export const GENERAL_CHAT_ID = '__team_general__';
 
 export const PRICING_UNITS: Array<{ value: PricingUnit; label: string }> = [
@@ -276,6 +276,16 @@ export const LOGISTICS_OWNER_META: Record<
 };
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: '1.5.3',
+    releasedAt: '2026-12-25',
+    title: 'K CRM v1.5.3 — Web Formu Kaynak Site Etiketi',
+    highlights: [
+      'Web formundan gelen her müşteri kaydında kaynak site (örn. kadnargroup.com) ve form dili artık saklanıyor',
+      'Müşteri listesinde (masaüstü + mobil) ve müşteri kartı başlığında kaynak site etiketi doğrudan görünüyor',
+      'Kaynak sayfa bağlantısı güvenli ise tıklanabilir olarak açılıyor',
+    ],
+  },
   {
     version: '1.5.2',
     releasedAt: '2026-12-25',

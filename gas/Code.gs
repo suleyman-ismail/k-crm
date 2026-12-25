@@ -190,7 +190,7 @@ const SHEET_SCHEMAS = {
   users: ['id', 'username', 'passwordHash', 'salt', 'fullName', 'email', 'role', 'canViewCosts', 'active', 'createdAt', 'phone'],
   sessions: ['tokenHash', 'userId', 'expiresAt', 'deviceLabel', 'createdAt'],
   push_subscriptions: ['id', 'userId', 'endpoint', 'p256dh', 'auth', 'updatedAt'],
-  customers: ['id', 'companyName', 'contactName', 'phone', 'email', 'country', 'city', 'address', 'productGroup', 'stage', 'rejectionReason', 'includesInstallation', 'assignedTo', 'driveFolderId', 'driveFolderUrl', 'createdBy', 'createdAt', 'updatedAt', 'tagsJson', 'cardColor', 'pinned', 'pinnedAt', 'archivedReason', 'archivedAt', 'deletedAt', 'deletedBy'],
+  customers: ['id', 'companyName', 'contactName', 'phone', 'email', 'country', 'city', 'address', 'productGroup', 'stage', 'rejectionReason', 'includesInstallation', 'assignedTo', 'driveFolderId', 'driveFolderUrl', 'createdBy', 'createdAt', 'updatedAt', 'tagsJson', 'cardColor', 'pinned', 'pinnedAt', 'archivedReason', 'archivedAt', 'deletedAt', 'deletedBy', 'sourceSite', 'sourceUrl', 'sourceLanguage'],
   quote_templates: ['id', 'name', 'productGroup', 'modelName', 'language', 'headerTitle', 'introText', 'technicalSpecs', 'paymentTerms', 'deliveryTerms', 'validityDays', 'footerNote', 'letterheadDataUrl', 'letterheadFileName', 'letterheadDriveFileId', 'letterheadUrl', 'createdBy', 'createdAt', 'updatedAt'],
   customer_projects: ['id', 'customerId', 'projectName', 'productGroup', 'modelName', 'country', 'city', 'deliveryAddress', 'stage', 'estimatedValueEur', 'includesInstallation', 'notes', 'createdBy', 'createdAt', 'updatedAt'],
   inbound_emails: ['id', 'gmailMessageId', 'threadId', 'fromName', 'fromEmail', 'toEmail', 'subject', 'snippet', 'attachmentsJson', 'status', 'matchedCustomerId', 'receivedAt', 'processedAt', 'isSpam'],
@@ -1050,6 +1050,9 @@ function handleBootstrap_(ss, actor, payload) {
         archivedAt: String(c.archivedAt || ''),
         deletedAt: String(c.deletedAt || ''),
         deletedBy: String(c.deletedBy || ''),
+        sourceSite: String(c.sourceSite || ''),
+        sourceUrl: String(c.sourceUrl || ''),
+        sourceLanguage: String(c.sourceLanguage || ''),
       });
     });
   }
@@ -1416,6 +1419,21 @@ function mapWebsiteProductGroup_(raw) {
   return 'other';
 }
 
+function normalizeSourceSite_(rawSite, rawUrl) {
+  function extractHost(raw) {
+    const trimmed = String(raw || '').trim().toLowerCase();
+    if (!trimmed) return '';
+    const withoutProto = trimmed.replace(/^https?:\/\//i, '');
+    const hostPort = withoutProto.split(/[/?#]/)[0] || '';
+    const hostOnly = hostPort.split(':')[0] || '';
+    const withoutWww = hostOnly.replace(/^www\./, '');
+    const sanitized = withoutWww.replace(/[^a-z0-9.-]/g, '').replace(/^\.+|\.+$/g, '');
+    if (!sanitized || sanitized.indexOf('.') === -1) return '';
+    return sanitized.slice(0, 120);
+  }
+  return extractHost(rawSite) || extractHost(rawUrl);
+}
+
 function handleWebhookCreateLead_(ss, payload) {
   const contactName = String(payload.contactName || '').trim().slice(0, 120);
   const rawCompany = String(payload.companyName || '').trim().slice(0, 160);
@@ -1434,6 +1452,7 @@ function handleWebhookCreateLead_(ss, payload) {
   const sourceUrl = /^https?:\/\//i.test(rawSourceUrl) || rawSourceUrl.indexOf('/') === 0
     ? rawSourceUrl
     : '';
+  const sourceSite = normalizeSourceSite_(payload.sourceSite, sourceUrl);
 
   if (!rawCompany && !contactName && !email && !phone) {
     throw new Error('En az firma adı, kişi adı, e-posta veya telefon bilgisi gereklidir.');
@@ -1501,11 +1520,15 @@ function handleWebhookCreateLead_(ss, payload) {
     createdAt: now,
     updatedAt: now,
     tagsJson: '[]',
+    sourceSite: sourceSite,
+    sourceUrl: sourceUrl,
+    sourceLanguage: language.toUpperCase(),
   };
   appendRow_(ss, 'customers', customer);
 
   // Save full form details as a pinned note in the customer workspace
   const noteLines = [];
+  if (sourceSite) noteLines.push('Web Sitesi: ' + sourceSite);
   if (formTitle || formId) {
     noteLines.push('Form: ' + [formTitle, formId ? '(#' + formId + ')' : ''].filter(Boolean).join(' '));
   }
@@ -1595,13 +1618,13 @@ function handleWebhookCreateLead_(ss, payload) {
     id,
     'website_form',
     'Web Sitesi Talebi',
-    'kadnargroup.com formundan otomatik eklendi (' + customer.country + ')',
+    (sourceSite || 'Web sitesi') + ' formundan otomatik eklendi (' + customer.country + ')',
   );
 
   notifyTeam_(ss, null, null, {
     type: 'new_customer',
     title: 'Yeni Web Talebi: ' + customer.companyName,
-    body: [customer.contactName, customer.country, productLine || subject]
+    body: [sourceSite, customer.contactName, customer.country, productLine || subject]
       .filter(Boolean)
       .join(' · '),
     linkPath: '/customer/' + id,
@@ -1613,6 +1636,9 @@ function handleWebhookCreateLead_(ss, payload) {
     id: id,
     companyName: customer.companyName,
     productGroup: customer.productGroup,
+    sourceSite: sourceSite,
+    sourceUrl: sourceUrl,
+    sourceLanguage: language.toUpperCase(),
     deduplicated: false,
   };
 }
@@ -4270,6 +4296,9 @@ function handleApproveInboundEmail_(ss, actor, payload) {
       archivedAt: String(customer.archivedAt || ''),
       deletedAt: String(customer.deletedAt || ''),
       deletedBy: String(customer.deletedBy || ''),
+      sourceSite: String(customer.sourceSite || ''),
+      sourceUrl: String(customer.sourceUrl || ''),
+      sourceLanguage: String(customer.sourceLanguage || ''),
       includesInstallation: toBool_(customer.includesInstallation),
       tags: parseJson_(customer.tagsJson, []),
       cardColor: sanitizeCustomerCardColor_(customer.cardColor),

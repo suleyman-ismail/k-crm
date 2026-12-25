@@ -1447,10 +1447,16 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
       id: string;
       companyName: string;
       productGroup: string;
+      sourceSite?: string;
+      sourceUrl?: string;
+      sourceLanguage?: string;
       deduplicated: boolean;
     };
     expect(b2bData.companyName).toBe('Berlin Modular GmbH');
     expect(b2bData.productGroup).toBe('flatpack_container');
+    expect(b2bData.sourceSite).toBe('kadnargroup.com');
+    expect(b2bData.sourceUrl).toBe('https://kadnargroup.com/de/modular-container-solutions/');
+    expect(b2bData.sourceLanguage).toBe('DE');
     expect(b2bData.deduplicated).toBe(false);
 
     // Verify customer row, pinned note, notification, and push tickle
@@ -1458,12 +1464,16 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
     expect(customerRows.length).toBe(2); // header + 1
     expect(customerRows[1][0]).toBe(b2bData.id);
     expect(customerRows[1][9]).toBe('new_lead');
+    expect(customerRows[1][26]).toBe('kadnargroup.com');
+    expect(customerRows[1][27]).toBe('https://kadnargroup.com/de/modular-container-solutions/');
+    expect(customerRows[1][28]).toBe('DE');
 
     const noteRows = sheets.get('workspace_items')!.rows;
     expect(noteRows.length).toBe(2);
     expect(noteRows[1][1]).toBe(b2bData.id);
     expect(noteRows[1][2]).toBe('note');
     expect(noteRows[1][3]).toBe('Web Sitesi Form Talebi');
+    expect(String(noteRows[1][4])).toContain('Web Sitesi: kadnargroup.com');
     expect(String(noteRows[1][4])).toContain('20 flat-pack units');
     expect(noteRows[1][6]).toBe(true); // pinned
 

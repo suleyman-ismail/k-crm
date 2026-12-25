@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type TouchEvent } from 'react';
 import {
   Archive,
+  Globe,
   Inbox,
   Kanban,
   List,
@@ -40,6 +41,7 @@ import {
   isLostStage,
   isPassiveStage,
 } from '@/domain/stages';
+import { getCustomerSourceLanguage, getCustomerSourceSite } from '@/domain/customerSource';
 import { getUnreadInboundEmailSummary } from '@/domain/customerEmails';
 import {
   countPendingInboundEmails,
@@ -717,6 +719,8 @@ export function CustomersListView() {
               ? colorMeta.stripeColor
               : getStageStripeColor(c.stage);
             const lastContactLabel = formatCompactLastContact(c.updatedAt);
+            const sourceSiteLabel = getCustomerSourceSite(c);
+            const sourceLangLabel = getCustomerSourceLanguage(c);
             const telHref = c.phone.trim()
               ? `tel:${c.phone.replace(/[^\d+*#]/g, '') || c.phone.trim()}`
               : '';
@@ -816,6 +820,13 @@ export function CustomersListView() {
                           {owner.fullName.split(' ')[0]}
                         </span>
                       )}
+                      {sourceSiteLabel && (
+                        <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-sky-50 px-1.5 py-px text-[10px] font-semibold text-sky-800 dark:bg-sky-950/60 dark:text-sky-200">
+                          <Globe className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                          <span>{sourceSiteLabel}</span>
+                          {sourceLangLabel && <span className="opacity-75">· {sourceLangLabel}</span>}
+                        </span>
+                      )}
                       {lost && c.rejectionReason && (
                         <span className="truncate font-medium text-rose-700 dark:text-rose-300">
                           · {c.rejectionReason}
@@ -862,6 +873,12 @@ export function CustomersListView() {
                     {lastContactLabel && (
                       <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 sm:hidden">
                         · {lastContactLabel}
+                      </span>
+                    )}
+                    {sourceSiteLabel && (
+                      <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-sky-50 px-1.5 py-px text-[10px] font-semibold text-sky-800 dark:bg-sky-950/60 dark:text-sky-200 sm:hidden">
+                        <Globe className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                        <span>{sourceSiteLabel}</span>
                       </span>
                     )}
                     <span className="hidden sm:inline-flex">

@@ -35,6 +35,16 @@ export interface FeatureTourStep {
 }
 
 const VERSION_TOUR_STEPS: Record<string, FeatureTourStep[]> = {
+  '1.5.3': [
+    {
+      id: 'v153-source-site',
+      badge: 'v1.5.3',
+      title: 'Web formu kaynak site etiketi',
+      description:
+        'Web formlarından gelen her müşteri kaydında hangi web sitesinden geldiği (ör. kadnargroup.com) ve dili hem listede hem müşteri kartında görünür.',
+      navigateTab: 'customers',
+    },
+  ],
   '1.5.2': [
     {
       id: 'v152-gmail-read-sync',

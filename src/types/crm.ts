@@ -126,6 +126,9 @@ export interface Customer {
   archivedAt?: string;
   deletedAt?: string;
   deletedBy?: string;
+  sourceSite?: string;
+  sourceUrl?: string;
+  sourceLanguage?: string;
   assignedTo: string;
   driveFolderId: string;
   driveFolderUrl: string;
