@@ -48,6 +48,7 @@ describe('customerSource', () => {
     );
     expect(getCustomerSafeSourceUrl({ sourceUrl: 'javascript:alert(1)' })).toBe('');
     expect(getCustomerSourceLanguage({ sourceLanguage: 'de' })).toBe('DE');
+    expect(getCustomerSourceLanguage({ sourceLanguage: 'tr_TR' })).toBe('TR-TR');
     expect(getCustomerSourceLanguage({ sourceLanguage: '<script>' })).toBe('');
   });
 });

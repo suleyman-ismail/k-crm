@@ -239,6 +239,7 @@ function setupKCRM(adminUsername, adminPassword, adminFullName, adminEmail) {
     }
     const headers = SHEET_SCHEMAS[name];
     if (sh.getLastRow() === 0) {
+      ensureSheetColumns_(sh, headers.length);
       sh.getRange(1, 1, 1, headers.length).setValues([headers]);
       sh.setFrozenRows(1);
     } else {
@@ -1449,9 +1450,11 @@ function handleWebhookCreateLead_(ss, payload) {
   const formTitle = String(payload.formTitle || '').trim().slice(0, 120);
   const language = String(payload.language || '').trim().slice(0, 16);
   const rawSourceUrl = String(payload.sourceUrl || '').trim().slice(0, 300);
-  const sourceUrl = /^https?:\/\//i.test(rawSourceUrl) || rawSourceUrl.indexOf('/') === 0
-    ? rawSourceUrl
-    : '';
+  const sourceUrl =
+    /^https?:\/\//i.test(rawSourceUrl) ||
+    (rawSourceUrl.indexOf('/') === 0 && rawSourceUrl.indexOf('//') !== 0)
+      ? rawSourceUrl
+      : '';
   const sourceSite = normalizeSourceSite_(payload.sourceSite, sourceUrl);
 
   if (!rawCompany && !contactName && !email && !phone) {
@@ -1481,6 +1484,9 @@ function handleWebhookCreateLead_(ss, payload) {
       id: cachedCustomerId,
       companyName: companyName,
       productGroup: productGroup,
+      sourceSite: sourceSite,
+      sourceUrl: sourceUrl,
+      sourceLanguage: language.toUpperCase(),
       deduplicated: true,
     };
   }
@@ -6169,8 +6175,21 @@ function readTable_(ss, name) {
   return rows;
 }
 
+function ensureSheetColumns_(sh, requiredCols) {
+  if (!sh || !requiredCols || requiredCols <= 0) return;
+  if (typeof sh.getMaxColumns !== 'function' || typeof sh.insertColumnsAfter !== 'function') return;
+  const maxCols = sh.getMaxColumns();
+  if (requiredCols > maxCols) {
+    sh.insertColumnsAfter(maxCols, requiredCols - maxCols);
+    if (typeof SpreadsheetApp !== 'undefined' && typeof SpreadsheetApp.flush === 'function') {
+      SpreadsheetApp.flush();
+    }
+  }
+}
+
 function ensureSheetHeaders_(sh, expectedHeaders) {
   if (!sh || sh.getLastRow() === 0) return;
+  ensureSheetColumns_(sh, expectedHeaders.length);
   const current = sh.getDataRange().getValues()[0] || [];
   if (current.length < expectedHeaders.length) {
     sh.getRange(1, 1, 1, expectedHeaders.length).setValues([expectedHeaders]);
@@ -6183,6 +6202,7 @@ function getOrCreateSheet_(ss, name) {
   if (!sh) {
     sh = ss.insertSheet(name);
     if (headers && headers.length > 0) {
+      ensureSheetColumns_(sh, headers.length);
       sh.getRange(1, 1, 1, headers.length).setValues([headers]);
       sh.setFrozenRows(1);
     }
@@ -6190,6 +6210,7 @@ function getOrCreateSheet_(ss, name) {
   }
   if (headers && headers.length > 0) {
     if (sh.getLastRow() === 0) {
+      ensureSheetColumns_(sh, headers.length);
       sh.getRange(1, 1, 1, headers.length).setValues([headers]);
       sh.setFrozenRows(1);
     } else {

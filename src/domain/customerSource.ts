@@ -36,7 +36,7 @@ export function getCustomerSafeSourceUrl(
 export function getCustomerSourceLanguage(
   customer: Pick<Customer, 'sourceLanguage'>,
 ): string {
-  const lang = String(customer.sourceLanguage || '').trim().toUpperCase();
+  const lang = String(customer.sourceLanguage || '').trim().replace(/_/g, '-').toUpperCase();
   if (!/^[A-Z]{2,5}(?:-[A-Z]{2})?$/.test(lang)) return '';
   return lang;
 }

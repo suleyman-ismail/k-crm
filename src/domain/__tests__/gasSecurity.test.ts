@@ -9,6 +9,8 @@ interface MockSheet {
   rows: unknown[][];
   getName(): string;
   getLastRow(): number;
+  getMaxColumns(): number;
+  insertColumnsAfter(afterPosition: number, howMany: number): void;
   setFrozenRows(n: number): void;
   appendRow(row: unknown[]): void;
   deleteRow(rowNumber: number): void;
@@ -58,13 +60,24 @@ function createGasHarness(): GasHarness {
 
   const makeSheet = (name: string): MockSheet => {
     const rows: unknown[][] = [];
+    let maxColumns = 26;
     return {
       name,
       rows,
       getName: () => name,
       getLastRow: () => rows.length,
+      getMaxColumns: () => maxColumns,
+      insertColumnsAfter: (afterPosition: number, howMany: number) => {
+        if (afterPosition < 1 || howMany < 1) {
+          throw new Error('Invalid insertColumnsAfter arguments');
+        }
+        maxColumns += howMany;
+      },
       setFrozenRows: () => {},
       appendRow: (row: unknown[]) => {
+        if (row.length > maxColumns) {
+          throw new Error(`Exception: Those columns are out of bounds. (${row.length} > ${maxColumns})`);
+        }
         rows.push([...row]);
       },
       deleteRow: (rowNumber: number) => {
@@ -73,17 +86,24 @@ function createGasHarness(): GasHarness {
       getDataRange: () => ({
         getValues: () => rows.map((r) => r.map(stripLeadingSheetQuote)),
       }),
-      getRange: (row: number, col: number, numRows: number, numCols: number) => ({
-        setValues: (values: unknown[][]) => {
-          for (let r = 0; r < numRows; r++) {
-            const targetRow = row - 1 + r;
-            while (rows.length <= targetRow) rows.push([]);
-            for (let c = 0; c < numCols; c++) {
-              rows[targetRow][col - 1 + c] = values[r][c];
+      getRange: (row: number, col: number, numRows: number, numCols: number) => {
+        if (col + numCols - 1 > maxColumns) {
+          throw new Error(
+            `Exception: Those columns are out of bounds. (${col + numCols - 1} > ${maxColumns})`,
+          );
+        }
+        return {
+          setValues: (values: unknown[][]) => {
+            for (let r = 0; r < numRows; r++) {
+              const targetRow = row - 1 + r;
+              while (rows.length <= targetRow) rows.push([]);
+              for (let c = 0; c < numCols; c++) {
+                rows[targetRow][col - 1 + c] = values[r][c];
+              }
             }
-          }
-        },
-      }),
+          },
+        };
+      },
     };
   };
 
@@ -1498,7 +1518,9 @@ describe('gas/Code.gs Security, RBAC, Timezone & Push Verification', () => {
     expect(dupRetry.ok).toBe(true);
     expect((dupRetry.data as { id: string; deduplicated: boolean }).id).toBe(b2bData.id);
     expect((dupRetry.data as { deduplicated: boolean }).deduplicated).toBe(true);
+    expect((dupRetry.data as { sourceLanguage?: string }).sourceLanguage).toBe('');
     expect(sheets.get('customers')!.rows.length).toBe(2);
+    expect(sheets.get('customers')!.getMaxColumns()).toBe(29);
 
     // 4) General contact form (_wpcf7=126 / 2288) without company/phone/country falls back cleanly
     const contactRes = callDoPost(ctx, {

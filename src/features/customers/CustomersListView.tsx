@@ -372,6 +372,8 @@ export function CustomersListView() {
         c.country,
         c.city,
         c.rejectionReason,
+        getCustomerSourceSite(c),
+        getCustomerSourceLanguage(c),
         customerTagLabels,
       ]
         .join(' ')
@@ -821,10 +823,19 @@ export function CustomersListView() {
                         </span>
                       )}
                       {sourceSiteLabel && (
-                        <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-sky-50 px-1.5 py-px text-[10px] font-semibold text-sky-800 dark:bg-sky-950/60 dark:text-sky-200">
+                        <span
+                          title={
+                            sourceLangLabel
+                              ? `${sourceSiteLabel} · ${sourceLangLabel}`
+                              : sourceSiteLabel
+                          }
+                          className="inline-flex max-w-[180px] shrink-0 items-center gap-0.5 rounded bg-sky-50 px-1.5 py-px text-[10px] font-semibold text-sky-800 dark:bg-sky-950/60 dark:text-sky-200"
+                        >
                           <Globe className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
-                          <span>{sourceSiteLabel}</span>
-                          {sourceLangLabel && <span className="opacity-75">· {sourceLangLabel}</span>}
+                          <span className="truncate">{sourceSiteLabel}</span>
+                          {sourceLangLabel && (
+                            <span className="shrink-0 opacity-75">· {sourceLangLabel}</span>
+                          )}
                         </span>
                       )}
                       {lost && c.rejectionReason && (
@@ -871,14 +882,17 @@ export function CustomersListView() {
                       />
                     </span>
                     {lastContactLabel && (
-                      <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 sm:hidden">
+                      <span className="whitespace-nowrap text-[11px] font-medium text-zinc-500 dark:text-zinc-400 sm:hidden">
                         · {lastContactLabel}
                       </span>
                     )}
                     {sourceSiteLabel && (
-                      <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-sky-50 px-1.5 py-px text-[10px] font-semibold text-sky-800 dark:bg-sky-950/60 dark:text-sky-200 sm:hidden">
+                      <span
+                        title={sourceSiteLabel}
+                        className="inline-flex min-w-0 max-w-[115px] items-center gap-0.5 rounded bg-sky-50 px-1.5 py-px text-[10px] font-semibold text-sky-800 dark:bg-sky-950/60 dark:text-sky-200 sm:hidden"
+                      >
                         <Globe className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
-                        <span>{sourceSiteLabel}</span>
+                        <span className="truncate">{sourceSiteLabel}</span>
                       </span>
                     )}
                     <span className="hidden sm:inline-flex">
