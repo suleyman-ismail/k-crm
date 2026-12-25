@@ -1,10 +1,10 @@
 {
-  "version": "1.5.1",
+  "version": "1.5.2",
   "releasedAt": "2026-12-25",
-  "title": "K CRM v1.5.1 — İnce Zebra Liste ve Sade Müşteri Sekmeleri",
+  "title": "K CRM v1.5.2 — Gmail Okundu Durumu Eşitlemesi",
   "highlights": [
-    "Müşteri listesi ve tablosu ince zebra satırlara ve sol kenarda aşama renk çizgisine geçirildi",
-    "Firma, Ülke, Aşama, Son Temas ve hızlı eylem (WhatsApp/Ara) sütunları aynı hizaya sabitlendi; okunmamış mail için küçük nokta eklendi",
-    "Müşteri kartındaki sekmeler 4 ana sekmeye (Özet, Yazışmalar, Dosya/Teklif, Görevler) indirildi; diğerleri Diğer menüsünde toplandı"
+    "Gmail'de okunmuş olan gelen e-postalar müşteri listesinde otomatik olarak okundu algılanıyor",
+    "Daha önce çekilmiş maillerin Gmail okundu durumu sonraki senkronizasyonda otomatik güncelleniyor",
+    "Elle 'Okunmadı' olarak işaretlenen e-postalar önceliğini koruyor"
   ]
 }
